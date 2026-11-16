@@ -15,8 +15,10 @@ import {
     saveFailedGeneration,
     readDatabaseChecks,
     saveDatabaseChecks,
+    getRunProblems,
 } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { fixNotAllowedRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionFix.js";
+import { maxCorrectionRounds, runHarness } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyHarness.js";
 import {
     ontologyModelId,
     ontologyReasoningEffort,
@@ -559,6 +561,7 @@ export default function () {
             let restrictionChecks = null;
             let restrictionCheckError = null;
             let restrictionFix = null;
+            let harness = null;
             let savedAnswerText = answerText;
             let saveError = null;
             function getSavedRun() {
@@ -591,6 +594,7 @@ export default function () {
                     answerError: answerError,
                     answerProblems: answerOntology?.problems ?? null,
                     restrictionFix: restrictionFix,
+                    harness: harness,
                     // the graph of the source stays validated until the next validation
                     validatedAt: previousSavedRun?.validatedAt,
                     validatedGraphHash: previousSavedRun?.validatedGraphHash,
@@ -605,6 +609,19 @@ export default function () {
                     console.warn("[ai/ontologyFromDb] answer not saved: " + writeError.message);
                     saveError = writeError.message;
                 }
+            }
+            // a later version of the answer replaces the draft, loaded and checked as the generated one; throws when it cannot be written as Turtle
+            async function loadAnswerVersion(versionAnswer) {
+                const versionOntology = getAnswerTurtle(versionAnswer, source, sourceConfig, termNamespace, upperOntologyGraphUris);
+                ontologyAnswer = versionAnswer;
+                answerOntology = versionOntology;
+                turtle = versionOntology.turtle;
+                savedAnswerText = toJsonBlock(versionAnswer);
+                await saveRunBeforeLoad();
+                ({ graphTripleCount, graphError, restrictionChecks, restrictionCheckError } = await loadAndCheckTurtle(turtle, runGraphUri, source, upperOntologies, {
+                    user: userInfo,
+                    userSources: userSources,
+                }));
             }
             // last moment a stop leaves the draft and the run file as they are, even with a whole answer written
             if (stopSignal.aborted) {
@@ -651,28 +668,18 @@ export default function () {
                 sendProgress({ type: "stepStart", step: "restrictionFix", model: ontologyModelId, reasoningEffort: ontologyReasoningEffort });
                 let fixedAnswer = null;
                 ({ fixedAnswer, restrictionFix } = await fixNotAllowedRestrictions(ontologyAnswer, refusedChecks, stopSignal));
-                let fixedAnswerOntology = null;
                 if (fixedAnswer) {
+                    // the generated answer stays in the record of the turn
+                    restrictionFix.generatedAnswer = answerText;
                     try {
-                        fixedAnswerOntology = getAnswerTurtle(fixedAnswer, source, sourceConfig, termNamespace, upperOntologyGraphUris);
+                        await loadAnswerVersion(fixedAnswer);
                     } catch (conversionError) {
                         // the ontology keeps the generated answer: no fix of the turn is applied
+                        delete restrictionFix.generatedAnswer;
                         restrictionFix.error = "fixed answer not turned into Turtle: " + conversionError.message;
                         restrictionFix.replacedCount = 0;
                         restrictionFix.removedCount = 0;
                     }
-                }
-                if (fixedAnswerOntology) {
-                    answerOntology = fixedAnswerOntology;
-                    turtle = fixedAnswerOntology.turtle;
-                    // the generated answer stays in the record of the turn
-                    restrictionFix.generatedAnswer = answerText;
-                    savedAnswerText = toJsonBlock(fixedAnswer);
-                    await saveRunBeforeLoad();
-                    ({ graphTripleCount, graphError, restrictionChecks, restrictionCheckError } = await loadAndCheckTurtle(turtle, runGraphUri, source, upperOntologies, {
-                        user: userInfo,
-                        userSources: userSources,
-                    }));
                 }
                 const stillRefusedChecks = (restrictionChecks || []).filter((restrictionCheck) => restrictionCheck.status == "notAllowed");
                 endStep("restrictionFix", restrictionFixStart, {
@@ -681,6 +688,42 @@ export default function () {
                     removedCount: restrictionFix.removedCount,
                     notAllowedCount: stillRefusedChecks.length,
                     error: restrictionFix.error ?? graphError ?? restrictionCheckError,
+                    isStopped: stopSignal.aborted,
+                });
+            }
+
+            // three critics score what no code judges and the author corrects from their findings, see ontologyHarness.js
+            // an answer given by the caller is loaded without paying for its review
+            if (graphTripleCount && !req.body.answer && !stopSignal.aborted) {
+                const harnessStart = Date.now();
+                sendProgress({ type: "stepStart", step: "harness", model: ontologyModelId, reasoningEffort: ontologyReasoningEffort });
+                harness = await runHarness({
+                    brief: prompt,
+                    ontologyAnswer: ontologyAnswer,
+                    codeProblems: getRunProblems(getSavedRun()),
+                    loadVersion: async function (versionAnswer) {
+                        try {
+                            await loadAnswerVersion(versionAnswer);
+                        } catch (conversionError) {
+                            return { conversionError: conversionError.message };
+                        }
+                        return { graphError: graphError, codeProblems: getRunProblems(getSavedRun()) };
+                    },
+                    abortSignal: stopSignal,
+                    onProgress: function (round, roundPhase) {
+                        sendProgress({ type: "progress", step: "harness", done: round, total: maxCorrectionRounds, item: roundPhase });
+                    },
+                });
+                // each provider words an abort its own way
+                if (stopSignal.aborted) {
+                    harness.error = generationStoppedMessage;
+                }
+                endStep("harness", harnessStart, {
+                    usage: harness.usage,
+                    initialScore: harness.initialReview?.score ?? null,
+                    score: harness.review?.score ?? null,
+                    openPointCount: harness.review?.openPoints.length ?? 0,
+                    error: harness.error,
                     isStopped: stopSignal.aborted,
                 });
             }
@@ -708,6 +751,10 @@ export default function () {
             // a stop is no failure, and the error of a cut restriction fix is only that stop
             const modelFailure = stopSignal.aborted ? null : failure;
             restrictionFixError = stopSignal.aborted ? null : (restrictionFix?.error ?? null);
+            let harnessError = null;
+            if (harness && !stopSignal.aborted) {
+                harnessError = harness.error;
+            }
             generationFailure = modelFailure ?? answerError ?? graphError ?? saveError;
             sendProgress({
                 type: "result",
@@ -715,6 +762,7 @@ export default function () {
                 isStopped: stopSignal.aborted,
                 // the ontology is there, this reaches the page as an error of the run and not as its failure
                 restrictionFixError: restrictionFixError,
+                harnessError: harnessError,
                 failure: modelFailure,
                 model: completion?.model ?? null,
                 answerError: answerError,
@@ -765,8 +813,11 @@ export default function () {
             "Each restriction of the draft is then checked with OntologyModels.getAllowedPropertiesBetweenNodes against the domains and ranges of the upper ontologies, inherited ones included: allowed, notAllowed, or unchecked when the property has no named domain nor range. " +
             "When some are notAllowed, a second call of the same model (`bin/AI/ontologyFromDb/prompts/ontology_restriction_fix.md`) gets them, with the properties whose domain or range fit each class and target, and chooses for each one of those properties or its removal, a property outside them being refused; " +
             "the Turtle is written again, loaded and checked once more, and the run file keeps that turn under restrictionFix, the generated answer included. " +
+            "A harness then scores what no code checks, unless the answer was given by the caller: the model scores its own ontology while three reviewers (`ontology_critic_classes.md`, `ontology_critic_relations.md`, `ontology_critic_properties.md`, two families of criteria each) score it from 0 to 10 per family and list their findings; " +
+            "the model answers each finding (applied, rejected, undecided) with set, remove and rename operations (`ontology_correction.md`), the corrected version is loaded and checked by the code again, refused whole when it brings a problem the ontology did not have, then reviewed again, three corrections at most. " +
+            "A correction is kept only when the reviewers score it higher: the draft ends on the best scored version, and the run file keeps every round under harness, with harness.review holding the scores, the findings still open and the hesitations of the model. " +
             "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, link candidate nor overlap is read, and the `bin/AI/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
-            "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, linkCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix) with their seconds, " +
+            "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, linkCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix, harness) with their seconds, " +
             "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseChecks.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +
             "POST /ai/ontologyFromDb/stop stops it: before the answer of the model is whole, the draft stays and what the model wrote is kept as a failed generation; once its load has started, the load ends and the steps after it are skipped; isStopped is set on the result event.",
         operationId: "postOntologyFromDb",

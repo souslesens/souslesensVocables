@@ -33,6 +33,8 @@ export default function () {
             hasUnvalidatedChanges: Boolean(draftTriples) && getGraphHash(draftTriples) != savedRun.validatedGraphHash,
             lastChatbotChange: chatbotChanges.length > 0 ? chatbotChanges[chatbotChanges.length - 1].summary : null,
             problems: getRunProblems(savedRun),
+            review: savedRun.harness?.review ?? null,
+            reviewError: savedRun.harness?.error ?? null,
         };
     }
 
@@ -87,11 +89,14 @@ export default function () {
     }
 
     const ontologyFields =
-        "{ runName, database, graphUri, model, totalSeconds, usage, isLoadPending, isValidated, validatedAt, hasUnvalidatedChanges, lastChatbotChange, problems }, " +
+        "{ runName, database, graphUri, model, totalSeconds, usage, isLoadPending, isValidated, validatedAt, hasUnvalidatedChanges, lastChatbotChange, problems, review, reviewError }, " +
         "isLoadPending when a Turtle waits to be loaded in the draft, hasUnvalidatedChanges when the draft differs from what the last validation wrote, " +
         "lastChatbotChange the summary of the change POST /ai/ontologyFromDb/undo would take back, " +
         "problems the texts of what keeps the draft from being validated, as its last check found them: once its graph is checked, a class without parent, a reference to a local term the graph does not declare, " +
-        "before, the problems met writing its Turtle; then the restrictions outside the domain or range of their property, or restrictions not checked.";
+        "before, the problems met writing its Turtle; then the restrictions outside the domain or range of their property, or restrictions not checked. " +
+        "review is what the harness of the generation left for the ontologist, null when it did not run: { score, selfScore, scores, openPoints, hesitations }, " +
+        "the scores of the reviewers and of the model per family of criteria, the findings of the reviewers still open with the answer of the model, and the choices the model hesitated on. " +
+        "reviewError is what cut the harness short, a stop by the user included: the review is then that of the best version reached before.";
 
     GET.apiDoc = {
         security: [{ restrictAdmin: [] }],

@@ -2,18 +2,21 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { ontologyModelId, ontologyReasoningEffort, modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText, toJsonBlock } from "./ontologyAnswer.js";
+import { answerRules, loadCheckRule, checkAnswerRules } from "./ruleChecks.js";
 import { applyOperations } from "../revision/answerOperations.js";
 
-// after the code checks, three critics score what no code can judge and the author corrects its ontology from their findings:
-// the version the critics score best stays, with what is left for the ontologist to decide
+// a generated ontology is taken through tours of three stages. Code checks the building rules it can verify (ruleChecks.js) and a corrector
+// fixes what they hold; three reviewers judge the other rules and the corrector answers their findings; a verifier then says whether the
+// corrections damaged the coherence of the whole and sorts what is left open. The draft ends on the last version found coherent
 
 const promptsDirectory = join(dirname(fileURLToPath(import.meta.url)), "../prompts");
 // each has its prompt ontology_critic_<name>.md, holding its two families of criteria
-const criticNames = ["classes", "relations", "properties"];
-const maxCorrectionRounds = 3;
-const maxFamilyScore = 10;
-// left to the ontologist: the author is not asked to change it
+const reviewerNames = ["classes", "relations", "properties"];
+const maxTours = 3;
+const maxScore = 10;
+// left to the ontologist: the corrector is not asked to change it
 const questionSeverity = "question";
+const notFeasibleCategory = "notFeasible";
 // the brief, long and holding the output format of a generation, comes between the instructions of a call and its answer
 const answerReminder = "\n\n# Answer\n\nAnswer now in the output format of your instructions, given before the brief: the format the building rules describe is not yours.";
 
@@ -59,21 +62,7 @@ function toObjectList(answerField) {
     return answerField.filter((answerItem) => answerItem !== null && typeof answerItem == "object");
 }
 
-// null unless each score is an integer of the scale for a named family
-function readScores(answer) {
-    const scores = toObjectList(answer.scores);
-    const scaleScores = scores.filter((familyScore) => typeof familyScore.family == "string" && Number.isInteger(familyScore.score) && familyScore.score >= 0 && familyScore.score <= maxFamilyScore);
-    if (scores.length == 0 || scaleScores.length < scores.length) {
-        return null;
-    }
-    return scores;
-}
-
-// null for an author that gave no score
 function getMeanScore(scores) {
-    if (scores.length == 0) {
-        return null;
-    }
     let scoreSum = 0;
     scores.forEach(function (familyScore) {
         scoreSum += familyScore.score;
@@ -81,219 +70,306 @@ function getMeanScore(scores) {
     return Math.round((scoreSum / scores.length) * 10) / 10;
 }
 
-// each finding with what the author answered to it, null before a correction answers it
-function getAnsweredFindings(findings, decisions) {
+function countViolationsByRule(violations) {
+    const violationCountByRule = {};
+    violations.forEach(function (violation) {
+        violationCountByRule[violation.rule] = (violationCountByRule[violation.rule] ?? 0) + 1;
+    });
+    return violationCountByRule;
+}
+
+// the share of the rules checked by code that a version respects, out of maxScore
+function getCodeScore(violations) {
+    const brokenRules = new Set(violations.map((violation) => violation.rule));
+    const checkedRuleCount = answerRules.length + 1;
+    return Math.round(((checkedRuleCount - brokenRules.size) / checkedRuleCount) * maxScore * 10) / 10;
+}
+
+// each finding with the decision of the corrector and the category the verifier sorted it in, null when it got none
+function getAnsweredFindings(findings, decisions, sortedItems) {
     return findings.map(function (finding) {
         const findingDecision = decisions.find((decision) => decision.findingId == finding.id);
-        return { ...finding, authorDecision: findingDecision?.decision ?? null, authorReason: findingDecision?.reason ?? null };
+        const sortedItem = sortedItems.find((verifierItem) => verifierItem.id == finding.id);
+        return {
+            ...finding,
+            correctorDecision: findingDecision?.decision ?? null,
+            correctorReason: findingDecision?.reason ?? null,
+            category: sortedItem?.category ?? null,
+            dependsOn: sortedItem?.dependsOn ?? null,
+        };
     });
 }
 
-// the three critics at once, all awaited: none is left running, its tokens uncounted, when another fails.
-// previousReview: the review they gave of the version before, answeredFindings its findings with the answers of the author; null for a first review
-async function reviewOntology(criticSystems, reviewedText, previousReview, answeredFindings, usage, abortSignal, askModel) {
-    const criticOutcomes = await Promise.allSettled(
-        criticNames.map(async function (criticName) {
-            let reviewContent = reviewedText;
-            if (previousReview) {
-                const previousCriticReview = {
-                    scores: previousReview.scoresByCritic[criticName],
-                    findings: answeredFindings.filter((finding) => finding.critic == criticName),
+// the three reviewers at once, all awaited: none is left running, its tokens uncounted, when another fails.
+// previousTour: the review of the tour before with its answered findings, null for a first review
+async function reviewOntology(reviewerSystems, reviewContent, previousTour, usage, abortSignal, askModel) {
+    const reviewerOutcomes = await Promise.allSettled(
+        reviewerNames.map(async function (reviewerName) {
+            let reviewerContent = reviewContent;
+            if (previousTour) {
+                const previousReview = {
+                    scores: previousTour.review.scoresByReviewer[reviewerName],
+                    findings: previousTour.answeredFindings.filter((finding) => finding.reviewer == reviewerName),
                 };
-                reviewContent += "\n\n# Your previous review, with the answers of the author\n\n" + toJsonBlock(previousCriticReview);
+                reviewerContent += "\n\n# Your previous review, with the answers of the corrector and of the verifier\n\n" + toJsonBlock(previousReview);
             }
-            const criticAnswer = await askModel(criticSystems[criticName], reviewContent, usage, abortSignal);
-            const scores = readScores(criticAnswer);
-            if (!scores) {
-                throw new Error("the reviewer of the " + criticName + " gave no score from 0 to " + maxFamilyScore + " for each family");
+            const reviewerAnswer = await askModel(reviewerSystems[reviewerName], reviewerContent, usage, abortSignal);
+            const scores = toObjectList(reviewerAnswer.scores);
+            const scaleScores = scores.filter((familyScore) => typeof familyScore.family == "string" && Number.isInteger(familyScore.score) && familyScore.score >= 0 && familyScore.score <= maxScore);
+            if (scores.length == 0 || scaleScores.length < scores.length) {
+                throw new Error("the reviewer of the " + reviewerName + " gave no score from 0 to " + maxScore + " for each family");
             }
-            if (previousReview) {
-                // two reviews compare only when their means are made of the same families
-                const scoredFamilies = scores.map((familyScore) => familyScore.family);
-                const previousFamilies = previousReview.scoresByCritic[criticName].map((familyScore) => familyScore.family);
-                if (scoredFamilies.length != previousFamilies.length || !scoredFamilies.every((scoredFamily) => previousFamilies.includes(scoredFamily))) {
-                    throw new Error("the reviewer of the " + criticName + " did not score the families of its previous review");
-                }
-            }
-            // the id the author answers a finding by
-            const findings = toObjectList(criticAnswer.findings).map((finding, findingIndex) => ({ ...finding, id: criticName + "-" + (findingIndex + 1), critic: criticName }));
+            // the id the corrector answers a finding by
+            const findings = toObjectList(reviewerAnswer.findings).map((finding, findingIndex) => ({ ...finding, id: reviewerName + "-" + (findingIndex + 1), reviewer: reviewerName }));
             return { scores: scores, findings: findings };
         }),
     );
-    const failedOutcome = criticOutcomes.find((criticOutcome) => criticOutcome.status == "rejected");
+    const failedOutcome = reviewerOutcomes.find((reviewerOutcome) => reviewerOutcome.status == "rejected");
     if (failedOutcome) {
         throw failedOutcome.reason;
     }
-    const review = { scoresByCritic: {}, scores: [], findings: [], score: null };
-    criticNames.forEach(function (criticName, criticIndex) {
-        const criticReview = criticOutcomes[criticIndex].value;
-        review.scoresByCritic[criticName] = criticReview.scores;
-        review.scores.push(...criticReview.scores);
-        review.findings.push(...criticReview.findings);
+    const review = { scoresByReviewer: {}, scores: [], findings: [], score: null };
+    reviewerNames.forEach(function (reviewerName, reviewerIndex) {
+        const reviewerReview = reviewerOutcomes[reviewerIndex].value;
+        review.scoresByReviewer[reviewerName] = reviewerReview.scores;
+        review.scores.push(...reviewerReview.scores);
+        review.findings.push(...reviewerReview.findings);
     });
     review.score = getMeanScore(review.scores);
     return review;
 }
 
-// brief: the prompt the ontology was generated with. codeProblems: what the code checks hold against ontologyAnswer.
-// loadVersion(answer) replaces the draft with a version and answers { conversionError } when it cannot be written as Turtle, { graphError, codeProblems } otherwise.
-// Answers the record the run file keeps; the draft is left on the best scored version
-async function runHarness({ brief, ontologyAnswer, codeProblems, loadVersion, abortSignal, onProgress, askModel = askModelJson }) {
-    const harness = { usage: { input_tokens: 0, output_tokens: 0 }, initialReview: null, rounds: [], review: null, error: null };
+// brief: the prompt the ontology was generated with. codeProblems: what its load in the draft met. checkInputs: what checkAnswerRules reads.
+// loadVersion(answer) replaces the draft with a version and answers { conversionError } when it cannot be written as Turtle, { graphError, restrictionCheckError, codeProblems } otherwise.
+// Answers the record the run file keeps; the draft is left on the last version the verifier found coherent
+async function runHarness({ brief, ontologyAnswer, codeProblems, checkInputs, loadVersion, abortSignal, onProgress, askModel = askModelJson }) {
+    const harness = { usage: { input_tokens: 0, output_tokens: 0 }, tours: [], corrections: [], review: null, error: null };
     function getReviewedText(reviewedAnswer) {
         return "# Brief\n\n" + brief + "\n\n# Ontology\n\n" + toJsonBlock(reviewedAnswer);
     }
+    // what code holds against a version: the rules checked on its answer, then what its load in the draft met
+    function getViolations(versionAnswer, versionCodeProblems) {
+        const ruleViolations = checkAnswerRules(versionAnswer, checkInputs);
+        const loadViolations = versionCodeProblems.map((codeProblem) => ({ rule: loadCheckRule.rule, terms: [], text: codeProblem }));
+        const violations = [...ruleViolations, ...loadViolations];
+        return violations.map((violation, violationIndex) => ({ id: "code-" + (violationIndex + 1), ...violation }));
+    }
 
-    let bestVersion = null;
+    // a version is named by its answer: the doubts it holds are those of the corrections it went through, a correction undone taking its doubts with it
+    const doubtsByAnswer = new Map([[ontologyAnswer, []]]);
+    // the violations of the generated version are read below, where a failure is caught
+    let currentVersion = { answer: ontologyAnswer, violations: [] };
+    let coherentVersion = currentVersion;
+    // the corrections made since coherentVersion, which the verifier weighs together
+    let coherentCorrectionCount = 0;
     let loadedAnswer = ontologyAnswer;
-    try {
-        const scale = readPrompt("review_scale");
-        const criticSystems = {};
-        criticNames.forEach(function (criticName) {
-            criticSystems[criticName] = [readPrompt("critic"), scale, readPrompt("critic_" + criticName)].join("\n");
+    let lastReviewScore = null;
+
+    // asks the corrector to answer the items of the sections, applies its operations and loads the result in the draft.
+    // currentVersion changes only when the correction is not refused; answers the record of the correction
+    async function correctVersion(tour, stage, itemSections) {
+        let correctionContent = getReviewedText(currentVersion.answer);
+        itemSections.forEach(function (itemSection) {
+            correctionContent += "\n\n# " + itemSection.title + "\n\n" + toJsonBlock(itemSection.items);
         });
-        // the author scores itself on the criteria of the three critics
-        const criticCriteria = criticNames.map((criticName) => readPrompt("critic_" + criticName));
-        const authorScoring = [readPrompt("author_scoring"), scale, ...criticCriteria].join("\n");
-
-        onProgress(0, "review");
-        const generatedText = getReviewedText(ontologyAnswer);
-        const [selfEvaluationOutcome, initialReviewOutcome] = await Promise.allSettled([
-            askModel(readPrompt("self_evaluation") + "\n" + authorScoring, generatedText, harness.usage, abortSignal),
-            reviewOntology(criticSystems, generatedText, null, null, harness.usage, abortSignal, askModel),
-        ]);
-        if (initialReviewOutcome.status == "rejected") {
-            throw initialReviewOutcome.reason;
+        const stageCorrections = harness.corrections.filter((stageCorrection) => stageCorrection.stage == stage);
+        const previousCorrection = stageCorrections[stageCorrections.length - 1];
+        if (previousCorrection && previousCorrection.refusalReasons.length > 0) {
+            correctionContent +=
+                "\n\n# The previous correction was refused whole\n\n" + previousCorrection.refusalReasons.join("\n") + "\n\nIts operations:\n\n" + toJsonBlock(previousCorrection.operations);
         }
-        // the critics are the reference: an author that fails to score itself does not stop the review
-        let selfEvaluation = {};
-        if (selfEvaluationOutcome.status == "fulfilled") {
-            selfEvaluation = selfEvaluationOutcome.value;
-        } else {
-            harness.error = "the author did not score its ontology: " + selfEvaluationOutcome.reason.message;
+        const correctionAnswer = await askModel(readPrompt("correction"), correctionContent, harness.usage, abortSignal);
+        const correction = {
+            tour: tour,
+            stage: stage,
+            decisions: toObjectList(correctionAnswer.decisions),
+            operations: toObjectList(correctionAnswer.operations),
+            doubts: toObjectList(correctionAnswer.doubts),
+            refusalReasons: [],
+            isApplied: false,
+        };
+        harness.corrections.push(correction);
+        // the corrector changes nothing: its doubts are about the version as it stays
+        if (correction.operations.length == 0) {
+            doubtsByAnswer.get(currentVersion.answer).push(...correction.doubts);
+            return correction;
         }
-        // decisions: the answers of the author to the findings of the review, once a correction was asked from it
-        bestVersion = {
-            answer: ontologyAnswer,
-            codeProblems: codeProblems,
-            review: initialReviewOutcome.value,
-            selfScores: readScores(selfEvaluation) ?? [],
-            hesitations: toObjectList(selfEvaluation.hesitations),
-            decisions: [],
-        };
-        harness.initialReview = {
-            score: bestVersion.review.score,
-            selfScore: getMeanScore(bestVersion.selfScores),
-            scores: bestVersion.review.scores,
-            findings: bestVersion.review.findings,
-        };
+        const { revisedAnswer, operationErrors } = applyOperations(currentVersion.answer, correction.operations);
+        if (operationErrors.length > 0) {
+            correction.refusalReasons = operationErrors;
+            return correction;
+        }
+        if (correctionAnswer.report !== null && typeof correctionAnswer.report == "object" && Object.keys(correctionAnswer.report).length > 0) {
+            revisedAnswer.report = correctionAnswer.report;
+        }
+        const loadedVersion = await loadVersion(revisedAnswer);
+        if (loadedVersion.conversionError) {
+            correction.refusalReasons = ["correction not turned into Turtle: " + loadedVersion.conversionError];
+            return correction;
+        }
+        loadedAnswer = revisedAnswer;
+        // the triple store or the code runner failed, not the correction: nothing the corrector could fix
+        const loadFailure = loadedVersion.graphError ?? loadedVersion.restrictionCheckError;
+        if (loadFailure) {
+            throw new Error("corrected version not loaded nor checked in the draft: " + loadFailure);
+        }
+        const versionViolations = getViolations(revisedAnswer, loadedVersion.codeProblems);
+        const knownCountByRule = countViolationsByRule(currentVersion.violations);
+        const versionCountByRule = countViolationsByRule(versionViolations);
+        // a rename changes the text of the violations of a term, not how many of them a rule holds
+        const increasedRules = Object.keys(versionCountByRule).filter((ruleName) => versionCountByRule[ruleName] > (knownCountByRule[ruleName] ?? 0));
+        if (increasedRules.length > 0) {
+            const increasedViolations = versionViolations.filter((violation) => increasedRules.includes(violation.rule));
+            correction.refusalReasons = increasedViolations.map((violation) => violation.text);
+            return correction;
+        }
+        correction.isApplied = true;
+        doubtsByAnswer.set(revisedAnswer, [...doubtsByAnswer.get(currentVersion.answer), ...correction.doubts]);
+        currentVersion = { answer: revisedAnswer, violations: versionViolations };
+        return correction;
+    }
 
-        for (let round = 1; round <= maxCorrectionRounds; round++) {
-            const correctableFindings = bestVersion.review.findings.filter((finding) => finding.severity != questionSeverity);
-            if (correctableFindings.length == 0) {
-                break;
-            }
-            onProgress(round, "correction");
-            let correctionContent =
-                getReviewedText(bestVersion.answer) +
-                "\n\n# Your own scores\n\n" +
-                toJsonBlock(bestVersion.selfScores) +
-                "\n\n# Scores and findings of the reviewers\n\n" +
-                toJsonBlock({ scores: bestVersion.review.scores, findings: bestVersion.review.findings });
-            if (bestVersion.codeProblems.length > 0) {
-                correctionContent += "\n\n# Problems the code checks found on the ontology\n\n" + bestVersion.codeProblems.join("\n");
-            }
-            // a round that was not refused either ended the loop or left no reason
-            const previousRound = harness.rounds[harness.rounds.length - 1];
-            if (previousRound && previousRound.refusalReasons.length > 0) {
-                correctionContent +=
-                    "\n\n# Your previous correction was refused whole\n\n" + previousRound.refusalReasons.join("\n") + "\n\nIts operations:\n\n" + toJsonBlock(previousRound.operations);
-            }
-            const correction = await askModel(readPrompt("correction") + "\n" + authorScoring, correctionContent, harness.usage, abortSignal);
-            const roundRecord = {
-                round: round,
-                decisions: toObjectList(correction.decisions),
-                operations: toObjectList(correction.operations),
-                refusalReasons: [],
-                review: null,
-                selfScore: null,
-                isKept: false,
-            };
-            harness.rounds.push(roundRecord);
-            bestVersion.decisions = roundRecord.decisions;
-            // the author stands by its ontology: what is left is for the ontologist
-            if (roundRecord.operations.length == 0) {
-                break;
-            }
+    try {
+        currentVersion.violations = getViolations(ontologyAnswer, codeProblems);
+        const scale = readPrompt("review_scale");
+        const reviewerSystems = {};
+        reviewerNames.forEach(function (reviewerName) {
+            reviewerSystems[reviewerName] = [readPrompt("critic"), scale, readPrompt("critic_" + reviewerName)].join("\n");
+        });
+        const checkedRules = [...answerRules, loadCheckRule];
+        const checkedRuleLines = checkedRules.map((checkedRule) => "- " + checkedRule.description + " (sections " + checkedRule.sections.join(", ") + ")");
 
-            const { revisedAnswer, operationErrors } = applyOperations(bestVersion.answer, roundRecord.operations);
-            if (correction.report !== null && typeof correction.report == "object" && Object.keys(correction.report).length > 0) {
-                revisedAnswer.report = correction.report;
-            }
-            roundRecord.refusalReasons = operationErrors;
-            let versionProblems = [];
-            if (operationErrors.length == 0) {
-                const loadedVersion = await loadVersion(revisedAnswer);
-                if (loadedVersion.conversionError) {
-                    roundRecord.refusalReasons = ["correction not turned into Turtle: " + loadedVersion.conversionError];
-                } else {
-                    loadedAnswer = revisedAnswer;
-                    // the triple store failed, not the correction: nothing the author could fix
-                    if (loadedVersion.graphError) {
-                        throw new Error("corrected version not loaded in the draft: " + loadedVersion.graphError);
-                    }
-                    versionProblems = loadedVersion.codeProblems;
-                    // as in the chatbot, a change is never kept with a problem it brings
-                    roundRecord.refusalReasons = versionProblems.filter((versionProblem) => !bestVersion.codeProblems.includes(versionProblem));
+        let previousTour = null;
+        let review = null;
+        let reviewedAnswer = null;
+        let codeAnsweredAnswer = null;
+        for (let tour = 1; tour <= maxTours; tour++) {
+            const tourRecord = { tour: tour, codeScore: null, review: null, verification: null };
+            harness.tours.push(tourRecord);
+            const tourStartAnswer = currentVersion.answer;
+
+            onProgress(tour, "code checks");
+            // violations the corrector already answered on this very version, without being refused, are not asked again
+            if (currentVersion.violations.length > 0 && codeAnsweredAnswer !== currentVersion.answer) {
+                const codeCorrection = await correctVersion(tour, "code", [{ title: "Violations found by the code checks", items: currentVersion.violations }]);
+                if (codeCorrection.refusalReasons.length == 0) {
+                    codeAnsweredAnswer = currentVersion.answer;
                 }
             }
-            if (roundRecord.refusalReasons.length > 0) {
-                continue;
+            tourRecord.codeScore = getCodeScore(currentVersion.violations);
+
+            // a version no correction changed since its review, the last one being refused, is not reviewed again
+            if (reviewedAnswer !== currentVersion.answer) {
+                onProgress(tour, "review");
+                const violationTexts = currentVersion.violations.map((violation) => violation.text);
+                let reviewContent =
+                    getReviewedText(currentVersion.answer) +
+                    "\n\n# Rules checked by code\n\nThe code checks give the ontology " +
+                    tourRecord.codeScore +
+                    " out of " +
+                    maxScore +
+                    ". They verify these rules, which you do not judge:\n" +
+                    checkedRuleLines.join("\n");
+                if (violationTexts.length > 0) {
+                    reviewContent += "\n\nWhat they still hold against the ontology:\n" + violationTexts.join("\n");
+                }
+                review = await reviewOntology(reviewerSystems, reviewContent, previousTour, harness.usage, abortSignal, askModel);
+                reviewedAnswer = currentVersion.answer;
+            }
+            tourRecord.review = { score: review.score, scores: review.scores, findings: review.findings };
+            lastReviewScore = review.score;
+
+            const correctableFindings = review.findings.filter((finding) => finding.severity != questionSeverity);
+            const coherenceIssues = previousTour ? previousTour.coherenceIssues : [];
+            // the decisions of a correction refused whole do not count, and a finding is fixed only by a correction that was applied
+            let reviewDecisions = [];
+            let fixedFindingIds = [];
+            if (correctableFindings.length > 0 || coherenceIssues.length > 0) {
+                onProgress(tour, "correction");
+                const itemSections = [{ title: "Findings of the reviewers", items: review.findings }];
+                if (coherenceIssues.length > 0) {
+                    itemSections.push({ title: "Coherence issues the last verification found", items: coherenceIssues });
+                }
+                if (currentVersion.violations.length > 0) {
+                    itemSections.push({ title: "Violations found by the code checks", items: currentVersion.violations });
+                }
+                const reviewCorrection = await correctVersion(tour, "review", itemSections);
+                if (reviewCorrection.refusalReasons.length == 0) {
+                    reviewDecisions = reviewCorrection.decisions;
+                }
+                if (reviewCorrection.isApplied) {
+                    const appliedDecisions = reviewCorrection.decisions.filter((decision) => decision.decision == "applied");
+                    fixedFindingIds = appliedDecisions.map((decision) => decision.findingId);
+                }
             }
 
-            onProgress(round, "review");
-            const answeredFindings = getAnsweredFindings(bestVersion.review.findings, roundRecord.decisions);
-            const versionReview = await reviewOntology(criticSystems, getReviewedText(revisedAnswer), bestVersion.review, answeredFindings, harness.usage, abortSignal, askModel);
-            const versionSelfScores = readScores(correction) ?? [];
-            roundRecord.review = { score: versionReview.score, scores: versionReview.scores, findings: versionReview.findings };
-            roundRecord.selfScore = getMeanScore(versionSelfScores);
-            if (versionReview.score <= bestVersion.review.score) {
+            const hasTourChanged = currentVersion.answer !== tourStartAnswer;
+            const refusedCorrections = harness.corrections.filter((correction) => correction.tour == tour && correction.refusalReasons.length > 0);
+            // the corrector is given another try, with the reasons of the refusal
+            if (!hasTourChanged && refusedCorrections.length > 0) {
+                continue;
+            }
+            // the version is the one the previous verification weighed, or the generated one: nothing is left to verify
+            if (!hasTourChanged) {
                 break;
             }
-            roundRecord.isKept = true;
-            bestVersion = {
-                answer: revisedAnswer,
-                codeProblems: versionProblems,
-                review: versionReview,
-                selfScores: versionSelfScores,
-                hesitations: toObjectList(correction.hesitations),
-                decisions: [],
+            const openFindings = review.findings.filter((finding) => !fixedFindingIds.includes(finding.id));
+            // the ids of the violations are those of the version as it now stands
+            const openItems = [...getAnsweredFindings(openFindings, reviewDecisions, []), ...currentVersion.violations];
+
+            onProgress(tour, "verification");
+            // weighed together: a later tour may repair what an earlier one damaged, or leave it
+            const correctionsSinceCoherent = harness.corrections.slice(coherentCorrectionCount);
+            const appliedCorrections = correctionsSinceCoherent.filter((correction) => correction.isApplied);
+            const verificationContent =
+                getReviewedText(currentVersion.answer) +
+                "\n\n# Corrections applied since the last version found coherent\n\n" +
+                toJsonBlock(appliedCorrections) +
+                "\n\n# Items left open\n\n" +
+                toJsonBlock(openItems);
+            const verificationAnswer = await askModel(readPrompt("verification"), verificationContent, harness.usage, abortSignal);
+            if (typeof verificationAnswer.coherence?.isDamaged != "boolean") {
+                throw new Error("the verifier did not say whether the coherence of the ontology is damaged");
+            }
+            const verification = {
+                isDamaged: verificationAnswer.coherence.isDamaged,
+                issues: toObjectList(verificationAnswer.coherence.issues),
+                openItems: toObjectList(verificationAnswer.openItems),
+            };
+            tourRecord.verification = verification;
+            if (!verification.isDamaged) {
+                coherentVersion = currentVersion;
+                coherentCorrectionCount = harness.corrections.length;
+            }
+            // nothing is left that a correction could settle
+            const notFeasibleItems = verification.openItems.filter((sortedItem) => sortedItem.category == notFeasibleCategory);
+            const notFeasibleIds = notFeasibleItems.map((sortedItem) => sortedItem.id);
+            const settleableItems = openItems.filter((openItem) => openItem.severity != questionSeverity && !notFeasibleIds.includes(openItem.id));
+            if (!verification.isDamaged && settleableItems.length == 0) {
+                break;
+            }
+            previousTour = {
+                review: review,
+                answeredFindings: getAnsweredFindings(review.findings, reviewDecisions, verification.openItems),
+                // the id the corrector answers an issue by
+                coherenceIssues: verification.issues.map((coherenceIssue, issueIndex) => ({ id: "coherence-" + (issueIndex + 1), ...coherenceIssue })),
             };
         }
     } catch (harnessError) {
         harness.error = harnessError.message;
     }
 
-    if (!bestVersion) {
-        return harness;
+    // a correction refused, or one the verifier found damaging, is still in the draft
+    if (loadedAnswer !== coherentVersion.answer) {
+        await loadVersion(coherentVersion.answer);
     }
-    // a correction refused or scored lower is still in the draft
-    if (loadedAnswer !== bestVersion.answer) {
-        await loadVersion(bestVersion.answer);
-    }
-    const bestScores = bestVersion.review.scores.map(function (familyScore) {
-        const selfFamilyScore = bestVersion.selfScores.find((selfScore) => selfScore.family == familyScore.family);
-        return { ...familyScore, selfScore: selfFamilyScore?.score ?? null };
-    });
     harness.review = {
-        score: bestVersion.review.score,
-        selfScore: getMeanScore(bestVersion.selfScores),
-        scores: bestScores,
-        // what the critics still hold against the version kept, with the answer of the author when it was asked to correct it
-        openPoints: getAnsweredFindings(bestVersion.review.findings, bestVersion.decisions),
-        hesitations: bestVersion.hesitations,
+        codeScore: getCodeScore(coherentVersion.violations),
+        reviewScore: lastReviewScore,
+        violations: coherentVersion.violations,
+        doubts: doubtsByAnswer.get(coherentVersion.answer),
     };
     return harness;
 }
 
-export { maxCorrectionRounds, runHarness };
+export { maxTours, runHarness };

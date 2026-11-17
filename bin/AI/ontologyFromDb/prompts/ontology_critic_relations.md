@@ -5,7 +5,7 @@ Family "relationship meaning" (sections 9, 12, 13, 14, 15, 16 and 24 of the buil
     • Hierarchies: part of, located in, member of or subclass, by what the nodes are.
     • The class that carries each restriction, and its direction.
     • The kind of each restriction and its cardinality, against the nullability, the keys and the null counts.
-    • A relationship the data supports and the model lacks, a class left isolated above all; two restrictions that say the same link.
+    • A relationship the data supports and the model lacks, a class left isolated above all.
     • A generic property used where the upper ontologies hold a more exact one, or an exact one whose meaning the evidence does not support.
 Family "dates and processes" (sections 8, 10 and 11)
     • Each date column read as what it is: actual boundary, scheduled, forecast, due, validity or audit timestamp.

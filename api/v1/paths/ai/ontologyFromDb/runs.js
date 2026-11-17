@@ -94,9 +94,9 @@ export default function () {
         "lastChatbotChange the summary of the change POST /ai/ontologyFromDb/undo would take back, " +
         "problems the texts of what keeps the draft from being validated, as its last check found them: once its graph is checked, a class without parent, a reference to a local term the graph does not declare, " +
         "before, the problems met writing its Turtle; then the restrictions outside the domain or range of their property, or restrictions not checked. " +
-        "review is what the harness of the generation left for the ontologist, null when it did not run: { score, selfScore, scores, openPoints, hesitations }, " +
-        "the scores of the reviewers and of the model per family of criteria, the findings of the reviewers still open with the answer of the model, and the choices the model hesitated on. " +
-        "reviewError is what cut the harness short, a stop by the user included: the review is then that of the best version reached before.";
+        "review is what the harness of the generation left, null when it did not run: { codeScore, reviewScore, violations, doubts }, " +
+        "the share out of 10 of the building rules verified by code that the ontology respects, the note of the reviewers at their last review, what the code checks still hold against it, and the doubts the corrector had while correcting. " +
+        "reviewError is what cut the harness short, a stop by the user included: the review is then that of the last version found coherent before.";
 
     GET.apiDoc = {
         security: [{ restrictAdmin: [] }],

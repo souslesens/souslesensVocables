@@ -1,53 +1,65 @@
 import { runHarness } from "../../bin/AI/ontologyFromDb/ontology/ontologyHarness.js";
 
 const upperClass = "http://example.org/upper/Thing";
-const generatedAnswer = { classes: [{ label: "Pump", parent: upperClass }], report: { assumptions: ["a"] } };
+const pumpClass = { label: "Pump", parent: upperClass, definition: "a thing that moves a fluid", sourceColumns: ["pump.id"], interpretationStatus: "grounded in the key of pump" };
+const generatedAnswer = { classes: [pumpClass], report: { assumptions: ["a"] } };
+const checkInputs = {
+    columnNames: new Set(["pump.id"]),
+    tableNames: ["pump"],
+    distinctCountByColumn: {},
+    sharingPairKeys: new Set(),
+    importedClassLabelByIri: { [upperClass]: "thing" },
+    importedPropertyLabelByIri: {},
+    isImportedModelComplete: true,
+};
 const reviewFamilies = ["class type and place", "table breakdown"];
-const criticCallsPerReview = 3;
+const reviewerCallsPerReview = 3;
+const pumpFinding = { family: "class type and place", severity: "major", terms: ["Pump"], issue: "too general", evidence: "pump.kind", suggestion: "a deeper parent" };
+const pumpDoubt = { terms: ["Pump"], choice: "c", alternative: "a", why: "w" };
+const coherentVerification = { coherence: { isDamaged: false, issues: [] }, openItems: [] };
+const damagedVerification = { coherence: { isDamaged: true, issues: [{ terms: ["Pump"], issue: "its definition no longer fits its parent", suggestion: "rewrite it" }] }, openItems: [] };
 
-function getScores(score) {
-    return reviewFamilies.map((family) => ({ family: family, score: score }));
-}
-
-function getSetPumpCorrection(parent) {
+// a correction that answers the finding against Pump by giving it another parent
+function getParentCorrection(parent) {
     return {
         decisions: [{ findingId: "classes-1", decision: "applied", reason: "the finding holds" }],
-        operations: [{ action: "set", kind: "class", label: "Pump", term: { label: "Pump", parent: parent } }],
-        scores: getScores(9),
-        hesitations: [],
+        operations: [{ action: "set", kind: "class", label: "Pump", term: { ...pumpClass, parent: parent } }],
+        doubts: [{ ...pumpDoubt, choice: parent }],
     };
 }
 
-// a model answering by its role: each review scores reviewScores in turn, the reviewer of the classes holding one finding against Pump.
+// a model answering by its role. reviewFindings: what the reviewer of the classes holds at each review, the two others holding nothing.
+// corrections, verifications: the answers of the corrector and of the verifier, in the order they are asked.
 // versionLoads: what loading a version answers, by the parent it gives to Pump. failingRole: the role whose calls fail
-function getHarnessRun({ reviewScores, corrections = [], versionLoads = {}, findingSeverity = "major", failingRole = null }) {
-    const calls = { reviewCount: 0, correctionContents: [], loadedParents: [] };
-    let criticCallCount = 0;
+function getHarnessRun({ answer = generatedAnswer, reviewFindings = [], corrections = [], verifications = [], versionLoads = {}, failingRole = null }) {
+    const calls = { reviewCount: 0, correctionContents: [], verificationContents: [], loadedParents: [] };
+    let reviewerCallCount = 0;
     const askModel = async function (system, content) {
-        let role = "self";
+        let role = "verifier";
         if (system.includes("You review an ontology")) {
-            role = "critic";
-        } else if (system.includes("Three reviewers scored it")) {
-            role = "correction";
+            role = "reviewer";
+        } else if (system.includes("You correct an ontology")) {
+            role = "corrector";
         }
         if (role == failingRole) {
             throw new Error("the answer holds no JSON block");
         }
-        if (role == "critic") {
-            const reviewIndex = Math.floor(criticCallCount / criticCallsPerReview);
-            criticCallCount++;
+        if (role == "reviewer") {
+            const reviewIndex = Math.floor(reviewerCallCount / reviewerCallsPerReview);
+            reviewerCallCount++;
             calls.reviewCount = reviewIndex + 1;
-            const findings = [];
+            let findings = [];
             if (system.includes("Criteria: the classes")) {
-                findings.push({ family: "class type and place", severity: findingSeverity, terms: ["Pump"], issue: "too general", evidence: "pump.kind", suggestion: "a deeper parent" });
+                findings = reviewFindings[reviewIndex] || [];
             }
-            return { scores: getScores(reviewScores[reviewIndex]), findings: findings };
+            return { scores: reviewFamilies.map((family) => ({ family: family, score: 7 })), findings: findings };
         }
-        if (role == "correction") {
+        if (role == "corrector") {
             calls.correctionContents.push(content);
             return corrections[calls.correctionContents.length - 1];
         }
-        return { scores: getScores(9), hesitations: [{ terms: ["Pump"], choice: "c", alternative: "a", why: "w" }] };
+        calls.verificationContents.push(content);
+        return verifications[calls.verificationContents.length - 1];
     };
     const loadVersion = async function (versionAnswer) {
         const pumpParent = versionAnswer.classes[0].parent;
@@ -56,8 +68,9 @@ function getHarnessRun({ reviewScores, corrections = [], versionLoads = {}, find
     };
     const harnessPromise = runHarness({
         brief: "brief",
-        ontologyAnswer: generatedAnswer,
+        ontologyAnswer: answer,
         codeProblems: [],
+        checkInputs: checkInputs,
         loadVersion: loadVersion,
         abortSignal: new AbortController().signal,
         onProgress: function () {},
@@ -67,126 +80,210 @@ function getHarnessRun({ reviewScores, corrections = [], versionLoads = {}, find
 }
 
 describe("runHarness", () => {
-    test("keeps the correction the reviewers score higher and stops when the next one scores lower", async () => {
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5, 7, 6], corrections: [getSetPumpCorrection("first"), getSetPumpCorrection("second")] });
+    test("asks no correction nor verification for an ontology nothing is held against", async () => {
+        const { calls, harnessPromise } = getHarnessRun({});
         const harness = await harnessPromise;
 
         expect(harness.error).toBeNull();
-        expect(harness.initialReview.score).toBe(5);
-        expect(harness.rounds.map((round) => round.isKept)).toEqual([true, false]);
-        expect(harness.review.score).toBe(7);
-        expect(harness.review.selfScore).toBe(9);
-        // the second correction was loaded to be checked: the best scored version is loaded back
-        expect(calls.loadedParents).toEqual(["first", "second", "first"]);
-        // the model agreed with the finding of the kept version, its correction was not kept
-        expect(harness.review.openPoints[0]).toMatchObject({ id: "classes-1", critic: "classes", authorDecision: "applied" });
+        expect(calls.reviewCount).toBe(1);
+        expect(calls.correctionContents).toHaveLength(0);
+        expect(calls.verificationContents).toHaveLength(0);
+        expect(harness.review).toMatchObject({ codeScore: 10, reviewScore: 7, violations: [], doubts: [] });
     });
 
-    test("does not keep a correction the reviewers score the same", async () => {
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5, 5], corrections: [getSetPumpCorrection("first")] });
+    test("has the violations found by code corrected first, and notes the rules respected", async () => {
+        const answerWithoutDefinition = { classes: [{ ...pumpClass, definition: "" }], report: {} };
+        const definitionCorrection = {
+            decisions: [{ findingId: "code-1", decision: "applied", reason: "a fact" }],
+            operations: [{ action: "set", kind: "class", label: "Pump", term: { ...pumpClass, parent: "defined" } }],
+            doubts: [pumpDoubt],
+        };
+        const { calls, harnessPromise } = getHarnessRun({ answer: answerWithoutDefinition, corrections: [definitionCorrection], verifications: [coherentVerification] });
         const harness = await harnessPromise;
 
-        expect(harness.rounds).toHaveLength(1);
-        expect(harness.rounds[0].isKept).toBe(false);
-        expect(calls.loadedParents).toEqual(["first", upperClass]);
+        expect(calls.correctionContents[0]).toContain("# Violations found by the code checks");
+        expect(calls.correctionContents[0]).toContain("Pump has no definition");
+        expect(harness.corrections[0]).toMatchObject({ tour: 1, stage: "code", isApplied: true });
+        expect(harness.tours[0].codeScore).toBe(10);
+        expect(harness.tours).toHaveLength(1);
+        expect(harness.review.doubts).toEqual([pumpDoubt]);
+        expect(calls.loadedParents).toEqual(["defined"]);
     });
 
-    test("refuses a correction that brings a code problem and gives the author its reasons and its operations", async () => {
+    test("has the findings of the reviewers corrected, then stops when the verifier finds the whole coherent", async () => {
+        const { calls, harnessPromise } = getHarnessRun({ reviewFindings: [[pumpFinding]], corrections: [getParentCorrection("first")], verifications: [coherentVerification] });
+        const harness = await harnessPromise;
+
+        expect(calls.correctionContents[0]).toContain("# Findings of the reviewers");
+        expect(calls.verificationContents[0]).toContain("# Corrections applied since the last version found coherent");
+        expect(harness.corrections[0]).toMatchObject({ stage: "review", isApplied: true });
+        expect(harness.tours).toHaveLength(1);
+        expect(harness.review.doubts).toEqual([{ ...pumpDoubt, choice: "first" }]);
+        expect(calls.loadedParents).toEqual(["first"]);
+    });
+
+    test("gives the coherence issues of the verifier to the next tour, and keeps the version it then finds coherent", async () => {
+        const repair = { decisions: [{ findingId: "coherence-1", decision: "applied", reason: "restored" }], operations: getParentCorrection("repaired").operations, doubts: [] };
         const { calls, harnessPromise } = getHarnessRun({
-            reviewScores: [5, 8],
-            corrections: [getSetPumpCorrection("broken"), getSetPumpCorrection("fixed")],
-            versionLoads: { broken: { graphError: null, codeProblems: ["class without parent: Pump"] } },
+            reviewFindings: [[pumpFinding]],
+            corrections: [getParentCorrection("first"), repair],
+            verifications: [damagedVerification, coherentVerification],
         });
         const harness = await harnessPromise;
 
-        expect(harness.rounds[0].refusalReasons).toEqual(["class without parent: Pump"]);
-        expect(harness.rounds[0].review).toBeNull();
-        expect(calls.correctionContents[1]).toContain("Your previous correction was refused whole\n\nclass without parent: Pump");
+        expect(calls.correctionContents[1]).toContain("# Coherence issues the last verification found");
+        expect(calls.correctionContents[1]).toContain('"id": "coherence-1"');
+        // the damaging correction of the first tour is weighed again with the repair
+        expect(calls.verificationContents[1]).toContain('"parent": "first"');
+        expect(calls.verificationContents[1]).toContain('"parent": "repaired"');
+        expect(harness.tours).toHaveLength(2);
+        expect(calls.loadedParents).toEqual(["first", "repaired"]);
+        expect(harness.review.doubts).toEqual([{ ...pumpDoubt, choice: "first" }]);
+    });
+
+    test("weighs only the corrections made since the last version found coherent", async () => {
+        // the finding stays open and settleable after the first tour: a second tour runs
+        const firstFindingOpen = { decisions: [{ findingId: "classes-1", decision: "undecided", reason: "not sure" }], operations: getParentCorrection("first").operations, doubts: [] };
+        const { calls, harnessPromise } = getHarnessRun({
+            reviewFindings: [[pumpFinding], [pumpFinding]],
+            corrections: [firstFindingOpen, getParentCorrection("second")],
+            verifications: [coherentVerification, coherentVerification],
+        });
+        const harness = await harnessPromise;
+
+        expect(harness.tours).toHaveLength(2);
+        expect(calls.reviewCount).toBe(2);
+        expect(calls.verificationContents[1]).toContain('"parent": "second"');
+        expect(calls.verificationContents[1]).not.toContain('"parent": "first"');
+        expect(harness.review.doubts).toEqual([{ ...pumpDoubt, choice: "second" }]);
+    });
+
+    test("does not refuse a rename that changes the text of a violation it leaves", async () => {
+        const misnamedAnswer = { classes: [{ ...pumpClass, label: "pump_unit", definition: "" }], report: {} };
+        const renameOnly = {
+            decisions: [
+                { findingId: "code-1", decision: "applied", reason: "a capital letter and no underscore" },
+                { findingId: "code-2", decision: "undecided", reason: "the database does not say what a pump is" },
+            ],
+            operations: [{ action: "rename", kind: "class", label: "pump_unit", newLabel: "Pump unit" }],
+            doubts: [],
+        };
+        const { harnessPromise } = getHarnessRun({ answer: misnamedAnswer, corrections: [renameOnly], verifications: [coherentVerification] });
+        const harness = await harnessPromise;
+
+        expect(harness.corrections[0]).toMatchObject({ stage: "code", isApplied: true, refusalReasons: [] });
+        expect(harness.review.violations.map((violation) => violation.text)).toEqual(["Pump unit has no definition"]);
+    });
+
+    test("stops when the restrictions of a corrected version could not be checked", async () => {
+        const { calls, harnessPromise } = getHarnessRun({
+            reviewFindings: [[pumpFinding]],
+            corrections: [getParentCorrection("first")],
+            versionLoads: { first: { graphError: null, restrictionCheckError: "code runner failed", codeProblems: ["restrictions not checked: code runner failed"] } },
+        });
+        const harness = await harnessPromise;
+
+        expect(harness.error).toBe("corrected version not loaded nor checked in the draft: code runner failed");
+        expect(calls.loadedParents).toEqual(["first", upperClass]);
+    });
+
+    test("loads back the last coherent version when the corrections keep damaging the whole", async () => {
+        const { calls, harnessPromise } = getHarnessRun({
+            reviewFindings: [[pumpFinding], [pumpFinding], [pumpFinding]],
+            corrections: [getParentCorrection("first"), getParentCorrection("second"), getParentCorrection("third")],
+            verifications: [damagedVerification, damagedVerification, damagedVerification],
+        });
+        const harness = await harnessPromise;
+
+        expect(harness.tours).toHaveLength(3);
+        expect(calls.loadedParents).toEqual(["first", "second", "third", upperClass]);
+        expect(harness.review.doubts).toEqual([]);
+    });
+
+    test("refuses a correction that brings a violation and gives the next one its reasons and its operations", async () => {
+        const brokenCorrection = { ...getParentCorrection("broken"), operations: [{ action: "set", kind: "class", label: "Pump", term: { ...pumpClass, parent: "broken", sourceColumns: [] } }] };
+        const { calls, harnessPromise } = getHarnessRun({
+            reviewFindings: [[pumpFinding]],
+            corrections: [brokenCorrection, getParentCorrection("fixed")],
+            verifications: [coherentVerification],
+        });
+        const harness = await harnessPromise;
+
+        expect(harness.corrections[0]).toMatchObject({
+            isApplied: false,
+            refusalReasons: ["Pump has no sourceColumns", "the table pump is the source of no class nor datatype property, and the report does not name it"],
+        });
+        expect(harness.tours[0].verification).toBeNull();
+        expect(calls.correctionContents[1]).toContain("# The previous correction was refused whole\n\nPump has no sourceColumns");
         expect(calls.correctionContents[1]).toContain('"parent": "broken"');
-        expect(harness.rounds[1].isKept).toBe(true);
-        expect(harness.review.score).toBe(8);
+        // the version did not change: the second tour corrects from the review of the first
+        expect(calls.reviewCount).toBe(1);
+        expect(harness.corrections[1]).toMatchObject({ tour: 2, isApplied: true });
         expect(calls.loadedParents).toEqual(["broken", "fixed"]);
     });
 
-    test("refuses a correction that cannot be written as Turtle", async () => {
-        const { harnessPromise } = getHarnessRun({
-            reviewScores: [5, 8],
-            corrections: [getSetPumpCorrection("unwritable"), getSetPumpCorrection("fixed")],
-            versionLoads: { unwritable: { conversionError: "no label" } },
-        });
+    test("loads the generated version back when every correction is refused", async () => {
+        const brokenCorrection = { ...getParentCorrection("broken"), operations: [{ action: "remove", kind: "class", label: "Valve" }] };
+        const { calls, harnessPromise } = getHarnessRun({ reviewFindings: [[pumpFinding]], corrections: [brokenCorrection, brokenCorrection, brokenCorrection] });
         const harness = await harnessPromise;
 
-        expect(harness.rounds[0].refusalReasons).toEqual(["correction not turned into Turtle: no label"]);
-        expect(harness.rounds[1].isKept).toBe(true);
-    });
-
-    test("refuses an operation that does not apply without loading anything", async () => {
-        const unknownClassCorrection = { ...getSetPumpCorrection("first"), operations: [{ action: "remove", kind: "class", label: "Valve" }] };
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5], corrections: [unknownClassCorrection, unknownClassCorrection, unknownClassCorrection] });
-        const harness = await harnessPromise;
-
-        expect(harness.rounds).toHaveLength(3);
-        expect(harness.rounds[2].refusalReasons).toEqual(["operation 0: no class labelled Valve"]);
+        expect(harness.tours).toHaveLength(3);
+        expect(harness.corrections[2].refusalReasons).toEqual(["operation 0: no class labelled Valve"]);
+        expect(calls.reviewCount).toBe(1);
         expect(calls.loadedParents).toEqual([]);
-        expect(harness.review.score).toBe(5);
+        expect(harness.review.doubts).toEqual([]);
     });
 
-    test("stops on a draft that could not be loaded and loads the best version back", async () => {
+    test("keeps the doubts of a corrector that changes nothing, and stops without verifying", async () => {
+        const undecided = { decisions: [{ findingId: "classes-1", decision: "undecided", reason: "the samples do not tell" }], operations: [], doubts: [pumpDoubt] };
+        const { calls, harnessPromise } = getHarnessRun({ reviewFindings: [[pumpFinding]], corrections: [undecided] });
+        const harness = await harnessPromise;
+
+        expect(harness.tours).toHaveLength(1);
+        expect(calls.verificationContents).toHaveLength(0);
+        expect(harness.review.doubts).toEqual([pumpDoubt]);
+        expect(calls.loadedParents).toEqual([]);
+    });
+
+    test("stops when the verifier sorts what is left as not feasible", async () => {
+        const firstFindingOpen = { decisions: [{ findingId: "classes-1", decision: "undecided", reason: "not sure" }], operations: getParentCorrection("first").operations, doubts: [pumpDoubt] };
+        const notFeasibleVerification = { coherence: { isDamaged: false, issues: [] }, openItems: [{ id: "classes-1", category: "notFeasible", reason: "no column tells the kind of pump" }] };
+        const { calls, harnessPromise } = getHarnessRun({ reviewFindings: [[pumpFinding]], corrections: [firstFindingOpen], verifications: [notFeasibleVerification] });
+        const harness = await harnessPromise;
+
+        expect(calls.verificationContents[0]).toContain('"correctorDecision": "undecided"');
+        expect(harness.tours).toHaveLength(1);
+        expect(harness.tours[0].verification.openItems[0].category).toBe("notFeasible");
+        expect(harness.review.doubts).toEqual([pumpDoubt]);
+    });
+
+    test("stops on a draft that could not be loaded and loads the generated version back", async () => {
         const { calls, harnessPromise } = getHarnessRun({
-            reviewScores: [5],
-            corrections: [getSetPumpCorrection("first")],
-            versionLoads: { first: { graphError: "triple store down", codeProblems: ["restrictions not checked: triple store down"] } },
+            reviewFindings: [[pumpFinding]],
+            corrections: [getParentCorrection("first")],
+            versionLoads: { first: { graphError: "triple store down", codeProblems: [] } },
         });
         const harness = await harnessPromise;
 
-        expect(harness.error).toBe("corrected version not loaded in the draft: triple store down");
-        expect(calls.correctionContents).toHaveLength(1);
+        expect(harness.error).toBe("corrected version not loaded nor checked in the draft: triple store down");
         expect(calls.loadedParents).toEqual(["first", upperClass]);
     });
 
-    test("stops when the author changes nothing, its reasons going with the open points", async () => {
-        const rejection = { decisions: [{ findingId: "classes-1", decision: "rejected", reason: "the definition does not hold" }], operations: [], scores: getScores(9), hesitations: [] };
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5], corrections: [rejection] });
-        const harness = await harnessPromise;
-
-        expect(harness.rounds).toHaveLength(1);
-        expect(calls.reviewCount).toBe(1);
-        expect(harness.review.openPoints[0]).toMatchObject({ authorDecision: "rejected", authorReason: "the definition does not hold" });
-        expect(harness.review.hesitations).toHaveLength(1);
-    });
-
-    test("asks no correction for findings left to the ontologist", async () => {
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5], findingSeverity: "question" });
-        const harness = await harnessPromise;
-
-        expect(calls.correctionContents).toHaveLength(0);
-        expect(harness.review.openPoints).toHaveLength(1);
-    });
-
-    test("goes on with the reviewers when the author fails to score itself", async () => {
-        const { harnessPromise } = getHarnessRun({ reviewScores: [5, 7, 6], corrections: [getSetPumpCorrection("first"), getSetPumpCorrection("second")], failingRole: "self" });
-        const harness = await harnessPromise;
-
-        expect(harness.error).toBe("the author did not score its ontology: the answer holds no JSON block");
-        expect(harness.initialReview.selfScore).toBeNull();
-        expect(harness.review.score).toBe(7);
-    });
-
-    test("leaves no review when the reviewers fail", async () => {
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5], failingRole: "critic" });
+    test("keeps the generated ontology and its code note when the reviewers fail", async () => {
+        const { calls, harnessPromise } = getHarnessRun({ failingRole: "reviewer" });
         const harness = await harnessPromise;
 
         expect(harness.error).toBe("the answer holds no JSON block");
-        expect(harness.review).toBeNull();
+        expect(harness.review).toMatchObject({ codeScore: 10, reviewScore: null, doubts: [] });
         expect(calls.loadedParents).toEqual([]);
     });
 
-    test("keeps the generated ontology and its review when the correction fails", async () => {
-        const { calls, harnessPromise } = getHarnessRun({ reviewScores: [5], failingRole: "correction" });
+    test("loads back the last coherent version when the verifier fails", async () => {
+        const { calls, harnessPromise } = getHarnessRun({ reviewFindings: [[pumpFinding]], corrections: [getParentCorrection("first")], failingRole: "verifier" });
         const harness = await harnessPromise;
 
         expect(harness.error).toBe("the answer holds no JSON block");
-        expect(harness.review.score).toBe(5);
-        expect(calls.loadedParents).toEqual([]);
+        expect(calls.loadedParents).toEqual(["first", upperClass]);
+        expect(harness.review.doubts).toEqual([]);
     });
 });

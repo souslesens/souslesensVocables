@@ -18,7 +18,7 @@ import {
     getRunProblems,
 } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { fixNotAllowedRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionFix.js";
-import { maxCorrectionRounds, runHarness } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyHarness.js";
+import { maxTours, runHarness } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyHarness.js";
 import {
     ontologyModelId,
     ontologyReasoningEffort,
@@ -37,6 +37,7 @@ import { databaseModel } from "../../../../model/databases.js";
 import { sourceModel } from "../../../../model/sources.js";
 import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyFromDb/upperOntologyModel.js";
 import { checkRunRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
+import { getCheckInputs } from "../../../../bin/AI/ontologyFromDb/ontology/ruleChecks.js";
 import { describeDatabase, getSampleTexts } from "../../../../bin/AI/ontologyFromDb/databaseDescription.js";
 import { readSchemaFile } from "../../../../bin/AI/ontologyFromDb/schemaFile.js";
 import { deleteVersionConversations } from "../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
@@ -692,37 +693,45 @@ export default function () {
                 });
             }
 
-            // three critics score what no code judges and the author corrects from their findings, see ontologyHarness.js
-            // an answer given by the caller is loaded without paying for its review
-            if (graphTripleCount && !req.body.answer && !stopSignal.aborted) {
+            // code checks the building rules it can verify, reviewers judge the others, a corrector fixes and a verifier closes each tour: see ontologyHarness.js
+            // an answer given by the caller is loaded without paying for its review; a draft whose restrictions could not be checked gives the code checks nothing to stand on
+            if (graphTripleCount && !restrictionCheckError && !req.body.answer && !stopSignal.aborted) {
                 const harnessStart = Date.now();
                 sendProgress({ type: "stepStart", step: "harness", model: ontologyModelId, reasoningEffort: ontologyReasoningEffort });
-                harness = await runHarness({
-                    brief: prompt,
-                    ontologyAnswer: ontologyAnswer,
-                    codeProblems: getRunProblems(getSavedRun()),
-                    loadVersion: async function (versionAnswer) {
-                        try {
-                            await loadAnswerVersion(versionAnswer);
-                        } catch (conversionError) {
-                            return { conversionError: conversionError.message };
-                        }
-                        return { graphError: graphError, codeProblems: getRunProblems(getSavedRun()) };
-                    },
-                    abortSignal: stopSignal,
-                    onProgress: function (round, roundPhase) {
-                        sendProgress({ type: "progress", step: "harness", done: round, total: maxCorrectionRounds, item: roundPhase });
-                    },
-                });
+                try {
+                    const userContext = { user: userInfo, userSources: userSources };
+                    const checkInputs = await getCheckInputs({ columnsByTable, tableInspections, sharingOverlaps, upperOntologies, userContext });
+                    harness = await runHarness({
+                        brief: prompt,
+                        ontologyAnswer: ontologyAnswer,
+                        codeProblems: getRunProblems(getSavedRun()),
+                        checkInputs: checkInputs,
+                        loadVersion: async function (versionAnswer) {
+                            try {
+                                await loadAnswerVersion(versionAnswer);
+                            } catch (conversionError) {
+                                return { conversionError: conversionError.message };
+                            }
+                            return { graphError: graphError, restrictionCheckError: restrictionCheckError, codeProblems: getRunProblems(getSavedRun()) };
+                        },
+                        abortSignal: stopSignal,
+                        onProgress: function (tour, tourStage) {
+                            sendProgress({ type: "progress", step: "harness", done: tour, total: maxTours, item: tourStage });
+                        },
+                    });
+                } catch (harnessError) {
+                    // a paid generation is saved whatever its harness met
+                    harness = { review: null, error: harnessError.message };
+                }
                 // each provider words an abort its own way
                 if (stopSignal.aborted) {
                     harness.error = generationStoppedMessage;
                 }
                 endStep("harness", harnessStart, {
                     usage: harness.usage,
-                    initialScore: harness.initialReview?.score ?? null,
-                    score: harness.review?.score ?? null,
-                    openPointCount: harness.review?.openPoints.length ?? 0,
+                    codeScore: harness.review?.codeScore ?? null,
+                    reviewScore: harness.review?.reviewScore ?? null,
+                    doubtCount: harness.review?.doubts.length ?? 0,
                     error: harness.error,
                     isStopped: stopSignal.aborted,
                 });
@@ -813,9 +822,12 @@ export default function () {
             "Each restriction of the draft is then checked with OntologyModels.getAllowedPropertiesBetweenNodes against the domains and ranges of the upper ontologies, inherited ones included: allowed, notAllowed, or unchecked when the property has no named domain nor range. " +
             "When some are notAllowed, a second call of the same model (`bin/AI/ontologyFromDb/prompts/ontology_restriction_fix.md`) gets them, with the properties whose domain or range fit each class and target, and chooses for each one of those properties or its removal, a property outside them being refused; " +
             "the Turtle is written again, loaded and checked once more, and the run file keeps that turn under restrictionFix, the generated answer included. " +
-            "A harness then scores what no code checks, unless the answer was given by the caller: the model scores its own ontology while three reviewers (`ontology_critic_classes.md`, `ontology_critic_relations.md`, `ontology_critic_properties.md`, two families of criteria each) score it from 0 to 10 per family and list their findings; " +
-            "the model answers each finding (applied, rejected, undecided) with set, remove and rename operations (`ontology_correction.md`), the corrected version is loaded and checked by the code again, refused whole when it brings a problem the ontology did not have, then reviewed again, three corrections at most. " +
-            "A correction is kept only when the reviewers score it higher: the draft ends on the best scored version, and the run file keeps every round under harness, with harness.review holding the scores, the findings still open and the hesitations of the model. " +
+            "A harness then takes the ontology through three tours at most, unless the answer was given by the caller, each of three stages. " +
+            "First the building rules that code can verify are checked (`bin/AI/ontologyFromDb/ontology/ruleChecks.js`), a corrector (`ontology_correction.md`) fixes what they hold with set, remove and rename operations, and the share of the rules respected gives a note out of 10. " +
+            "Then three reviewers (`ontology_critic_classes.md`, `ontology_critic_relations.md`, `ontology_critic_properties.md`, two families of criteria each) judge the rules no code verifies, score them from 0 to 10 and list their findings, which the corrector answers (applied, rejected, undecided), listing the doubts it had. " +
+            "A correction is loaded and checked by the code again, and refused whole when a rule checked by code holds more violations after it. " +
+            "Last a verifier (`ontology_verification.md`) says whether the corrections of the tour damaged the coherence of the ontology as a whole, and sorts what is left open: not feasible, standalone, or dependent on other items. " +
+            "The draft ends on the last version found coherent, and the run file keeps every tour and correction under harness, with harness.review holding the two notes, the violations left and the doubts of the corrector. " +
             "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, link candidate nor overlap is read, and the `bin/AI/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
             "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, linkCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix, harness) with their seconds, " +
             "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseChecks.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +

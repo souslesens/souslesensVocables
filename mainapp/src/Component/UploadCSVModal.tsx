@@ -1,8 +1,8 @@
 import { Done, Close, Folder, UploadFile } from "@mui/icons-material";
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, IconButton, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Grid, IconButton, Stack, TextField } from "@mui/material";
 import { ChangeEvent, MouseEvent, useState } from "react";
 
-import { firstDuplicateTable, getSheetSummaries, normalizeTableName, SheetSummary, tableNameError } from "../Excel";
+import { firstDuplicateTable, getSheetSummaries, normalizeTableName, SheetSummary, tableNameError, targetTableHelperText } from "../Excel";
 import { fetchMe, VisuallyHiddenInput } from "../Utils";
 
 type UploadCSVModalProps = {
@@ -227,20 +227,25 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                                 <Stack spacing={2}>
                                     {sheetsLoading ? <FormHelperText sx={{ mx: 0 }}>Loading sheets…</FormHelperText> : null}
                                     {sheets.map((sheet) => (
-                                        <Stack key={sheet.name} alignItems="center" direction="row" spacing={1}>
-                                            <FormControlLabel
-                                                control={<Checkbox checked={selectedSheets.has(sheet.name)} disabled={loading || sheetsLoading} onChange={() => toggleSheet(sheet.name)} />}
-                                                label={`${sheet.name} (${sheet.rowCount} rows)`}
-                                            />
-                                            <TextField
-                                                error={selectedSheets.has(sheet.name) && !!tableNameError(targets[sheet.name])}
-                                                fullWidth
-                                                label="Target table"
-                                                onChange={(event) => setTarget(sheet.name, event.target.value)}
-                                                size="small"
-                                                value={targets[sheet.name] ?? ""}
-                                            />
-                                        </Stack>
+                                        <Grid key={sheet.name} alignItems="flex-start" container spacing={2}>
+                                            <Grid item xs={5}>
+                                                <FormControlLabel
+                                                    control={<Checkbox checked={selectedSheets.has(sheet.name)} disabled={loading || sheetsLoading} onChange={() => toggleSheet(sheet.name)} />}
+                                                    label={`${sheet.name} (${sheet.rowCount} rows)`}
+                                                />
+                                            </Grid>
+                                            <Grid item xs={7}>
+                                                <TextField
+                                                    error={selectedSheets.has(sheet.name) && !!tableNameError(targets[sheet.name])}
+                                                    fullWidth
+                                                    helperText={targetTableHelperText(selectedSheets.has(sheet.name), targets[sheet.name] ?? "")}
+                                                    label="Target table"
+                                                    onChange={(event) => setTarget(sheet.name, event.target.value)}
+                                                    size="small"
+                                                    value={targets[sheet.name] ?? ""}
+                                                />
+                                            </Grid>
+                                        </Grid>
                                     ))}
                                 </Stack>
                             ) : (

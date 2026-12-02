@@ -122,6 +122,10 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
             setErrorMessage("Excel multi-sheet import is unavailable: the local fallback only handles CSV.");
             return;
         }
+        if (workbookOpen && sheets.length === 0) {
+            setErrorMessage("Could not read the workbook; select a valid .xlsx file.");
+            return;
+        }
         if (sheets.length > 0) {
             const reason = workbookError();
             if (reason) {
@@ -229,7 +233,7 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                                                 label={`${sheet.name} (${sheet.rowCount} rows)`}
                                             />
                                             <TextField
-                                                error={!!tableNameError(targets[sheet.name])}
+                                                error={selectedSheets.has(sheet.name) && !!tableNameError(targets[sheet.name])}
                                                 fullWidth
                                                 label="Target table"
                                                 onChange={(event) => setTarget(sheet.name, event.target.value)}

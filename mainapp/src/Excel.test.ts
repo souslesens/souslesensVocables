@@ -31,9 +31,10 @@ describe("normalizeTableName", () => {
 });
 
 describe("rowCountFromRef", () => {
-    it("parses the last row of a range", () => {
+    it("parses the row span of a range", () => {
         expect(rowCountFromRef("A1:C4")).toBe(4);
-        expect(rowCountFromRef("A5")).toBe(5);
+        expect(rowCountFromRef("A5")).toBe(1);
+        expect(rowCountFromRef("A3:C7")).toBe(5);
     });
 
     it("returns 0 for missing or unparsable refs", () => {

@@ -15,16 +15,12 @@ export const rowCountFromRef = (ref?: string): number => {
     if (!ref) {
         return 0;
     }
-    const lastCell = ref.split(":").pop();
-    if (!lastCell) {
+    const range = XLSX.utils.decode_range(ref);
+    // SheetJS yields a negative start row for empty/invalid refs (`:` etc).
+    if (range.s.r < 0 || range.e.r < 0) {
         return 0;
     }
-    const rowMatch = /(\d+)$/.exec(lastCell);
-    if (!rowMatch) {
-        return 0;
-    }
-    const row = Number(rowMatch[1]);
-    return Number.isFinite(row) ? row : 0;
+    return range.e.r - range.s.r + 1;
 };
 
 export const sheetSummariesFromWorkbook = (wb: XLSX.WorkBook): SheetSummary[] =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 
-import { firstDuplicateTable, normalizeTableName, rowCountFromRef, sheetSummariesFromWorkbook, tableNameError } from "./Excel";
+import { firstDuplicateTable, normalizeTableName, rowCountFromRef, sheetSummariesFromWorkbook, tableNameError, targetTableHelperText } from "./Excel";
 
 describe("normalizeTableName", () => {
     it("lowercases and replaces separators with underscores", () => {
@@ -81,6 +81,21 @@ describe("tableNameError", () => {
     it("rejects trailing and consecutive underscores", () => {
         expect(tableNameError("assets_")).not.toBeNull();
         expect(tableNameError("asset__2024")).not.toBeNull();
+    });
+});
+
+describe("targetTableHelperText", () => {
+    it("returns the invalid-name message for a selected sheet", () => {
+        expect(targetTableHelperText(true, "2025")).toBe(tableNameError("2025"));
+        expect(targetTableHelperText(true, "2025")).not.toBeUndefined();
+    });
+
+    it("returns undefined for a valid name", () => {
+        expect(targetTableHelperText(true, "ventes_2024")).toBeUndefined();
+    });
+
+    it("returns undefined for an unselected sheet", () => {
+        expect(targetTableHelperText(false, "2025")).toBeUndefined();
     });
 });
 

@@ -73,6 +73,11 @@ export const tableNameError = (name: string): string | null => {
 };
 
 /**
+ * Helper text shown under a sheet's target table field, or undefined.
+ */
+export const targetTableHelperText = (selected: boolean, name: string): string | undefined => (selected ? (tableNameError(name) ?? undefined) : undefined);
+
+/**
  * First target table name shared by two selected sheets, else null.
  */
 export const firstDuplicateTable = (summaries: SheetSummary[], targets: Record<string, string>): string | null => {

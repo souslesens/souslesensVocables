@@ -128,7 +128,7 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                 setErrorMessage(reason);
                 return;
             }
-        } else if (!table) {
+        } else if (!workbookOpen && !table) {
             setErrorMessage("Please provide a table name");
             return;
         }
@@ -178,7 +178,7 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
             if (sheets.length > 0) {
                 const json = (await response.json()) as { tables?: string[] };
                 const tables = json.tables ?? [];
-                setSuccessMessage(`Data uploaded to tables ${tables.join(", ")}`);
+                setSuccessMessage(tables.length > 0 ? `Data uploaded to tables ${tables.join(", ")}` : "Data uploaded successfully.");
             } else {
                 setSuccessMessage(`Data uploaded to table ${table}`);
             }
@@ -211,7 +211,7 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                             </Alert>
                         ) : null}
                         <Stack spacing={1} sx={{ pt: 1 }}>
-                            <Button color="info" component="label" disabled={loading} fullWidth role={undefined} startIcon={<Folder />} tabIndex={-1} variant="outlined">
+                            <Button color="info" component="label" disabled={loading || sheetsLoading} fullWidth role={undefined} startIcon={<Folder />} tabIndex={-1} variant="outlined">
                                 {file ? file.name : `Select a CSV${isPythonApi ? " or Excel" : ""} file…`}
                                 <VisuallyHiddenInput
                                     onChange={handleFileChange}
@@ -242,14 +242,7 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                             ) : (
                                 <>
                                     <TextField fullWidth id="table" label="Table" onChange={(event) => setTable(event.target.value)} required value={table} />
-                                    <TextField
-                                        disabled={file?.name.toLowerCase().endsWith(".xlsx") ?? false}
-                                        fullWidth
-                                        id="delimiter"
-                                        label="Delimiter"
-                                        onChange={(event) => setDelimiter(event.target.value)}
-                                        value={delimiter}
-                                    />
+                                    <TextField disabled={isXlsx(file)} fullWidth id="delimiter" label="Delimiter" onChange={(event) => setDelimiter(event.target.value)} value={delimiter} />
                                 </>
                             )}
                         </Stack>

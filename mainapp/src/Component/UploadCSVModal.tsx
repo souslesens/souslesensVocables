@@ -1,7 +1,8 @@
 import { Done, Close, Folder, UploadFile } from "@mui/icons-material";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, IconButton, Stack, TextField } from "@mui/material";
 import { ChangeEvent, MouseEvent, useState } from "react";
 
+import { firstDuplicateTable, getSheetSummaries, normalizeTableName, SheetSummary, tableNameError } from "../Excel";
 import { fetchMe, VisuallyHiddenInput } from "../Utils";
 
 type UploadCSVModalProps = {
@@ -14,10 +15,15 @@ type UploadCSVModalProps = {
 export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: UploadCSVModalProps) => {
     // The Python API handles Excel; the local fallback route only handles CSV.
     const isPythonApi = apiUrl !== "/";
+    const isXlsx = (selected: File | null): boolean => selected?.name.toLowerCase().endsWith(".xlsx") ?? false;
     const [open, setOpen] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [table, setTable] = useState("");
     const [delimiter, setDelimiter] = useState(",");
+    const [sheets, setSheets] = useState<SheetSummary[]>([]);
+    const [selectedSheets, setSelectedSheets] = useState<Set<string>>(new Set());
+    const [targets, setTargets] = useState<Record<string, string>>({});
+    const [sheetsLoading, setSheetsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
     const [loading, setLoading] = useState(false);
@@ -28,6 +34,9 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
         setFile(null);
         setTable("");
         setDelimiter(",");
+        setSheets([]);
+        setSelectedSheets(new Set());
+        setTargets({});
         setOpen(true);
     };
 
@@ -36,12 +45,71 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
         onClose();
     };
 
-    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const setTarget = (sheetName: string, value: string) => {
+        setTargets((prev) => ({ ...prev, [sheetName]: value }));
+    };
+
+    const toggleSheet = (sheetName: string) => {
+        setSelectedSheets((prev) => {
+            const next = new Set(prev);
+            if (next.has(sheetName)) {
+                next.delete(sheetName);
+            } else {
+                next.add(sheetName);
+            }
+            return next;
+        });
+    };
+
+    // Blocking validation for the multi-sheet branch, matching the server's rules.
+    const workbookError = (): string | null => {
+        const selected = sheets.filter((sheet) => selectedSheets.has(sheet.name));
+        if (selected.length === 0) {
+            return "Please select at least one sheet to import.";
+        }
+        for (const { name } of selected) {
+            const error = tableNameError(targets[name]);
+            if (error) {
+                return error;
+            }
+        }
+        const duplicate = firstDuplicateTable(selected, targets);
+        if (duplicate) {
+            return `Multiple sheets target the same table "${duplicate}"; choose distinct target table names.`;
+        }
+        return null;
+    };
+
+    const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
         const selectedFile = event.currentTarget.files?.[0] ?? null;
         setFile(selectedFile);
-        if (selectedFile) {
-            setTable(selectedFile.name.replace(/\.[^.]+$/, ""));
+        if (!selectedFile) {
+            return;
         }
+        if (isXlsx(selectedFile)) {
+            if (!isPythonApi) {
+                setErrorMessage("Excel multi-sheet import is unavailable: the local fallback only handles CSV.");
+                return;
+            }
+            setErrorMessage("");
+            setSheetsLoading(true);
+            try {
+                const summaries = await getSheetSummaries(selectedFile);
+                setSheets(summaries);
+                setSelectedSheets(new Set(summaries.filter((s) => s.rowCount > 0).map((s) => s.name)));
+                setTargets(Object.fromEntries(summaries.map((s) => [s.name, normalizeTableName(s.name)])));
+            } catch (reason) {
+                setErrorMessage((reason as Error).message);
+            } finally {
+                setSheetsLoading(false);
+            }
+            return;
+        }
+        // CSV path tracks the single table and delimiter fields.
+        setSheets([]);
+        setSelectedSheets(new Set());
+        setTargets({});
+        setTable(selectedFile.name.replace(/\.[^.]+$/, ""));
     };
 
     const handleSubmit = async (event: MouseEvent) => {
@@ -50,7 +118,17 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
             setErrorMessage(isPythonApi ? "Please select a CSV or Excel file" : "Please select a CSV file");
             return;
         }
-        if (!table) {
+        if (isXlsx(file) && !isPythonApi) {
+            setErrorMessage("Excel multi-sheet import is unavailable: the local fallback only handles CSV.");
+            return;
+        }
+        if (sheets.length > 0) {
+            const reason = workbookError();
+            if (reason) {
+                setErrorMessage(reason);
+                return;
+            }
+        } else if (!table) {
             setErrorMessage("Please provide a table name");
             return;
         }
@@ -64,8 +142,21 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
             const formData = new FormData();
             formData.append("data", file);
             formData.append("database", databaseId);
-            formData.append("table", table);
-            formData.append("delimiter", delimiter);
+            if (sheets.length > 0) {
+                const selected = sheets.filter((sheet) => selectedSheets.has(sheet.name));
+                selected.forEach((sheet) => formData.append("sheets", sheet.name));
+                // Only send targets that override the server-side default normalization.
+                const sheetTables: Record<string, string> = {};
+                selected.forEach((sheet) => {
+                    if (targets[sheet.name] !== normalizeTableName(sheet.name)) {
+                        sheetTables[sheet.name] = targets[sheet.name];
+                    }
+                });
+                formData.append("sheet_tables", JSON.stringify(sheetTables));
+            } else {
+                formData.append("table", table);
+                formData.append("delimiter", delimiter);
+            }
 
             const response = await fetch(`${apiUrl}api/v1/csv-to-db`, {
                 method: "POST",
@@ -84,13 +175,21 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                 throw new Error(reason);
             }
 
-            setSuccessMessage(`Data uploaded to table ${table}`);
+            if (sheets.length > 0) {
+                const json = (await response.json()) as { tables?: string[] };
+                const tables = json.tables ?? [];
+                setSuccessMessage(`Data uploaded to tables ${tables.join(", ")}`);
+            } else {
+                setSuccessMessage(`Data uploaded to table ${table}`);
+            }
         } catch (err) {
             setErrorMessage((err as Error).message);
         } finally {
             setLoading(false);
         }
     };
+
+    const workbookOpen = isXlsx(file) && isPythonApi;
 
     return (
         <>
@@ -120,20 +219,44 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                                     accept={isPythonApi ? ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : ".csv,text/csv"}
                                 />
                             </Button>
-                            <TextField fullWidth id="table" label="Table" onChange={(event) => setTable(event.target.value)} required value={table} />
-                            <TextField
-                                disabled={file?.name.toLowerCase().endsWith(".xlsx") ?? false}
-                                fullWidth
-                                id="delimiter"
-                                label="Delimiter"
-                                onChange={(event) => setDelimiter(event.target.value)}
-                                value={delimiter}
-                            />
+                            {workbookOpen ? (
+                                <Stack spacing={2}>
+                                    {sheetsLoading ? <FormHelperText sx={{ mx: 0 }}>Loading sheets…</FormHelperText> : null}
+                                    {sheets.map((sheet) => (
+                                        <Stack key={sheet.name} alignItems="center" direction="row" spacing={1}>
+                                            <FormControlLabel
+                                                control={<Checkbox checked={selectedSheets.has(sheet.name)} disabled={loading || sheetsLoading} onChange={() => toggleSheet(sheet.name)} />}
+                                                label={`${sheet.name} (${sheet.rowCount} rows)`}
+                                            />
+                                            <TextField
+                                                error={!!tableNameError(targets[sheet.name])}
+                                                fullWidth
+                                                label="Target table"
+                                                onChange={(event) => setTarget(sheet.name, event.target.value)}
+                                                size="small"
+                                                value={targets[sheet.name] ?? ""}
+                                            />
+                                        </Stack>
+                                    ))}
+                                </Stack>
+                            ) : (
+                                <>
+                                    <TextField fullWidth id="table" label="Table" onChange={(event) => setTable(event.target.value)} required value={table} />
+                                    <TextField
+                                        disabled={file?.name.toLowerCase().endsWith(".xlsx") ?? false}
+                                        fullWidth
+                                        id="delimiter"
+                                        label="Delimiter"
+                                        onChange={(event) => setDelimiter(event.target.value)}
+                                        value={delimiter}
+                                    />
+                                </>
+                            )}
                         </Stack>
                     </Stack>
                 </DialogContent>
                 <DialogActions>
-                    <Button color="primary" disabled={loading} onClick={handleSubmit} startIcon={<Done />} type="submit" variant="contained">
+                    <Button color="primary" disabled={loading || sheetsLoading} onClick={handleSubmit} startIcon={<Done />} type="submit" variant="contained">
                         Submit
                     </Button>
                     <Button color="error" onClick={handleClose} startIcon={<Close />} variant="outlined">

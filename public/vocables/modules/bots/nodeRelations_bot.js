@@ -53,6 +53,9 @@ var NodeRelations_bot = (function () {
                 listRestrictions: { drawRestrictions: {} },
             },
             "Inverse Restrictions": { listInverseRestrictions: { drawInverseRestrictions: {} } },
+            Individuals: {
+                drawIndividualsFn: {},
+            },
             "Similars (same label)": {
                 similarsFn: {},
             },
@@ -83,6 +86,19 @@ var NodeRelations_bot = (function () {
             Lineage_whiteboard.drawDataTypeProperties(null, [self.params.currentClass], {}, function (err, result) {
                 self.myBotEngine.nextStep();
             });
+        },
+        /**
+         * Draws on the whiteboard the individuals typed by the selected class.
+         * @function
+         * @name drawIndividualsFn
+         * @memberof module:NodeRelations_bot
+         * @returns {void}
+         */
+        drawIndividualsFn: function () {
+            Lineage_whiteboard.addChildrenToGraph(self.params.source, [self.params.currentClass], {
+                specificPredicates: ["http://www.w3.org/1999/02/22-rdf-syntax-ns#type"],
+            });
+            self.myBotEngine.nextStep();
         },
         containersMembersFn: function () {
             Containers_graph.graphResources(self.params.source, { id: self.params.currentClass }, { leaves: true });

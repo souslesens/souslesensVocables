@@ -4,6 +4,8 @@ import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+import AIDataSourceManager from "../aiMappingModeler/aiDataSourcesManager.js";
+import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
 import AIMappingWorkflowChat from "./aiMappingWorkflowChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import AIMappingBuild from "./aiMappingBuild.js";
@@ -167,6 +169,12 @@ var AIMappingWorkflow = (function () {
     self.uriSeparators = ["/", "-", "_", "#", ":"];
     self.propertySearchResultCount = 8;
     self.shownSampleValueCount = 3;
+    // read and set by the React dialog a database is added with, as DataSourceManager.uploadFormData
+    self.uploadFormData = { displayForm: "", currentSource: "", selectedDatabase: "", selectedFiles: [] };
+    self.createApp = null;
+    self.unmountUploadApp = null;
+    // sets createApp, see mainapp/src/aiMappingWorkflow-upload-app.tsx
+    import("/assets/aiMappingWorkflow_upload_app.js");
     self.currentStepIndex = 0;
     // step 4: the link open on the card, and the links each edge of the links graph draws
     self.currentLinkCard = null;
@@ -183,6 +191,8 @@ var AIMappingWorkflow = (function () {
     self.linkAssumptionByNodeId = {};
     // { databaseId, columnsByTable } of the database open, read by the forms of the changes made by hand
     self.databaseColumns = null;
+    // the database whose schema the dialog draws, whose tables show their sample rows from the graph
+    self.schemaDialogDataSource = null;
     // the links graph, in canvas pixels: the distance between two rings of class trees around the center, the trees a
     // ring holds per ring of distance, the height of a superclass above its class, and the line of a link by its key
     self.linkRingSpacing = 500;
@@ -232,20 +242,24 @@ var AIMappingWorkflow = (function () {
             self.drawWorkflowTabs();
             AIMappingWorkflowChat.mount(self.getChatContext, self.replaceGuess);
             $("#lateralPanelDiv").load("./modules/tools/aiMappingWorkflow/html/aiMappingWorkflowLeftPanel.html", function () {
-                $("#aiMappingWorkflow_changeDatabaseButton").on("click", self.showDatabaseList);
                 $("#aiMappingWorkflow_deleteAllButton").on("click", self.deleteAllAiKeys);
                 self.readMappingDatabases(function (error) {
                     if (error) {
                         return self.showExplanation("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
                     }
+                    self.loadDataSourcesJstree();
                     var databaseIds = Object.keys(self.databaseSources);
                     if (databaseIds.length == 0) {
-                        return self.showUserDatabases();
+                        return self.showExplanation(
+                            "The mapping of " +
+                                self.currentSource +
+                                " holds no data source yet: right-click databaseSources to add the database the AI reads, or sqlSchemaFiles to add a SQL schema file.",
+                        );
                     }
                     if (databaseIds.length == 1) {
                         return self.openDatabase(databaseIds[0]);
                     }
-                    self.showDatabaseList();
+                    self.showExplanation("Click the database the AI reads.");
                 });
             });
         });
@@ -375,45 +389,87 @@ var AIMappingWorkflow = (function () {
             }
             var mappingConfig = mapping && mapping.options && mapping.options.config;
             self.databaseSources = (mappingConfig && mappingConfig.databaseSources) || {};
+            self.csvSources = (mappingConfig && mappingConfig.csvSources) || {};
             callback();
         });
     };
 
-    // a source never mapped, or whose mapping holds no database yet: the databases the user can read
-    self.showUserDatabases = function () {
-        self.showExplanation("The mapping of " + self.currentSource + " holds no database yet: choose the one the AI reads.");
-        $.ajax({
-            type: "GET",
-            url: Config.apiUrl + "/databases",
-            dataType: "json",
-            success: function (result) {
-                if (result.resources.length == 0) {
-                    return self.showExplanation("You can read no database: add one in ConfigEditor > Databases first.");
-                }
-                var databaseList = $("#aiMappingWorkflow_databaseList").empty();
-                result.resources.forEach(function (database) {
-                    var databaseButton = $("<button class='slsv-button-3'>").text(database.name);
-                    databaseButton.on("click", function () {
-                        databaseList.empty();
-                        self.addDatabaseToMapping(database);
-                    });
-                    databaseList.append(databaseButton);
-                });
+    // the dialog MappingModeler adds a database ("database") or uploads a CSV file ("file") with
+    self.showUploadDialog = function (displayForm, title) {
+        self.uploadFormData.displayForm = displayForm;
+        self.uploadFormData.currentSource = self.currentSource;
+        $("#smallDialogDiv").html("<div id='mount-aiMappingWorkflow-upload-app-here'></div>");
+        $("#smallDialogDiv").dialog({
+            open: function () {
+                self.unmountUploadApp = self.createApp();
             },
-            error: function (error) {
-                self.showExplanation("Databases not read: " + AIColumnClassSuggestion.getErrorText(error));
+            beforeClose: function () {
+                self.unmountUploadApp();
+                // the dialog serves the other tools: React leaves it, its handlers go
+                $("#smallDialogDiv").dialog({ open: function () {}, beforeClose: function () {} });
             },
         });
+        UI.openDialog("smallDialogDiv", { title: title });
+        UI.clampAndCenterDialog("smallDialogDiv");
     };
 
-    // the database is written in the mapping the AI Mapping Modeler opens, where the server writes the keys the AI finds in it
-    self.addDatabaseToMapping = function (database) {
+    // the database picked in the dialog, called by the React app
+    self.createDataBaseSourceMappings = function () {
+        $("#smallDialogDiv").dialog("close");
+        var database = self.uploadFormData.selectedDatabase;
+        self.addDataSourceToMapping("databaseSources", database.id, { name: database.name });
+    };
+
+    // the CSV file the dialog uploaded in data/CSV/<source>/, called by the React app
+    self.createCsvSourceMappings = function () {
+        $("#smallDialogDiv").dialog("close");
+        self.addDataSourceToMapping("csvSources", self.uploadFormData.selectedFiles[0], {});
+    };
+
+    // a plain SQL dump of a Postgres schema, read and saved by the server, then added to the mapping as a database whose rows
+    // the steps never read
+    self.showSchemaFileDialog = function () {
+        var schemaFileInput = $("<input type='file' accept='.sql'>");
+        var submitButton = $("<button class='slsv-button-1' style='margin-top: 12px'>").text("Submit");
+        var errorText = $("<div style='color: #c0392b; margin-top: 8px'>");
+        submitButton.on("click", function () {
+            var file = schemaFileInput[0].files[0];
+            if (!file) {
+                return errorText.text("Choose a .sql file first.");
+            }
+            var reader = new FileReader();
+            reader.onload = function () {
+                $.ajax({
+                    type: "POST",
+                    url: Config.apiUrl + "/ai/aiMappingWorkflow/schemaFile",
+                    data: JSON.stringify({ source: self.currentSource, fileName: file.name, text: reader.result }),
+                    contentType: "application/json",
+                    dataType: "json",
+                    success: function (savedSchemaFile) {
+                        $("#smallDialogDiv").dialog("close");
+                        self.addDataSourceToMapping("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
+                    },
+                    error: function (error) {
+                        errorText.text("SQL schema file not read: " + AIColumnClassSuggestion.getErrorText(error));
+                    },
+                });
+            };
+            reader.readAsText(file);
+        });
+        $("#smallDialogDiv").empty().append($("<div>").append(schemaFileInput), submitButton, errorText);
+        UI.openDialog("smallDialogDiv", { title: "Add SQL schema file" });
+        UI.clampAndCenterDialog("smallDialogDiv");
+    };
+
+    // the data source is written in the mapping MappingModeler opens, where the server writes the keys the AI finds in a
+    // database; one already there keeps its keys and guesses
+    self.addDataSourceToMapping = function (sourceType, dataSourceId, dataSourceConfig) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
                 return self.showExplanation("Mapping not read: " + AIColumnClassSuggestion.getErrorText(error));
             }
             var sourceConfig = Config.sources[self.currentSource];
-            // the mapping the AI Mapping Modeler starts a source with
+            // the mapping MappingModeler starts a source with
             var savedMapping = mapping || {
                 nodes: [],
                 edges: [],
@@ -432,45 +488,149 @@ var AIMappingWorkflow = (function () {
                 },
             };
             var mappingConfig = savedMapping.options.config;
-            if (!mappingConfig.databaseSources) {
-                mappingConfig.databaseSources = {};
+            if (!mappingConfig[sourceType]) {
+                mappingConfig[sourceType] = {};
             }
-            mappingConfig.databaseSources[database.id] = { name: database.name };
+            if (!mappingConfig[sourceType][dataSourceId]) {
+                mappingConfig[sourceType][dataSourceId] = dataSourceConfig;
+            }
             $.ajax({
                 type: "POST",
                 url: Config.apiUrl + "/data/file",
                 data: { dir: "graphs/", fileName: self.getMappingFileName(), data: JSON.stringify(savedMapping, null, 2) },
                 dataType: "json",
                 success: function () {
-                    self.databaseSources = mappingConfig.databaseSources;
-                    self.openDatabase(database.id);
+                    self.databaseSources = mappingConfig.databaseSources || {};
+                    self.csvSources = mappingConfig.csvSources || {};
+                    self.loadDataSourcesJstree();
+                    if (sourceType == "databaseSources") {
+                        self.openDatabase(dataSourceId);
+                    }
                 },
                 error: function (saveError) {
-                    self.showExplanation("Database not added to the mapping: " + AIColumnClassSuggestion.getErrorText(saveError));
+                    self.showExplanation("Data source not added to the mapping: " + AIColumnClassSuggestion.getErrorText(saveError));
                 },
             });
         });
     };
 
-    self.showDatabaseList = function () {
-        var databaseList = $("#aiMappingWorkflow_databaseList");
-        // a second click closes the list
-        if (databaseList.children().length > 0) {
-            return databaseList.empty();
-        }
+    // the data sources of the mapping, in the tree of MappingModeler with a third branch for the SQL schema files: a click
+    // opens a database or a schema file, the menu of each branch adds one
+    self.loadDataSourcesJstree = function () {
+        var jstreeData = [
+            { id: "databaseSources", text: "databaseSources", parent: "#", type: "databaseSources", data: { type: "sourceType" } },
+            { id: "csvSources", text: "csvSources", parent: "#", type: "CSVS", data: { type: "sourceType" } },
+            { id: "sqlSchemaFiles", text: "sqlSchemaFiles", parent: "#", type: "databaseSources", data: { type: "sourceType" } },
+        ];
         Object.keys(self.databaseSources).forEach(function (databaseId) {
-            var databaseButton = $("<button class='slsv-button-3'>").text(self.databaseSources[databaseId].name || databaseId);
-            databaseButton.on("click", function () {
-                databaseList.empty();
-                self.openDatabase(databaseId);
-            });
-            databaseList.append(databaseButton);
+            var branchId = self.databaseSources[databaseId].schemaFile ? "sqlSchemaFiles" : "databaseSources";
+            jstreeData.push({ id: databaseId, text: self.databaseSources[databaseId].name || databaseId, parent: branchId, data: { type: "databaseSource" } });
         });
+        Object.keys(self.csvSources).forEach(function (csvFileName) {
+            jstreeData.push({ id: csvFileName, text: csvFileName, parent: "csvSources", type: "CSV", data: { type: "csvSource" } });
+        });
+        // the tables of the database open only, as MappingModeler lists those of the database selected
+        var isDatabaseColumnsRead = self.databaseColumns && self.databaseColumns.databaseId == self.currentDatabaseId;
+        var openTables = isDatabaseColumnsRead ? Object.keys(self.databaseColumns.columnsByTable) : [];
+        openTables.forEach(function (table) {
+            var tableNodeId = self.currentDatabaseId + "|" + table;
+            jstreeData.push({ id: tableNodeId, text: table, parent: self.currentDatabaseId, type: "Table", data: { type: "table", id: table, datasource: self.currentDatabaseId } });
+        });
+        var options = {
+            openAll: true,
+            selectTreeNodeFn: function (event, obj) {
+                if (obj.node.data.type == "csvSource") {
+                    return self.showExplanation("The AI steps read a database or a SQL schema file, not a CSV file yet.");
+                }
+                if (obj.node.data.type == "databaseSource" && obj.node.id != self.currentDatabaseId) {
+                    self.openDatabase(obj.node.id);
+                }
+            },
+            contextMenu: function (node) {
+                var items = {};
+                // a SQL schema file holds no rows
+                var isTableWithRows = node.data.type == "table" && !self.databaseSources[node.data.datasource].schemaFile;
+                if (node.id == "databaseSources") {
+                    items.addDatabaseSource = { label: "addDatabaseSources", action: () => self.showUploadDialog("database", "Add DataBase") };
+                } else if (node.id == "csvSources") {
+                    items.addCsvSource = { label: "add Csv Sources", action: () => self.showUploadDialog("file", "Add CSV file") };
+                } else if (node.id == "sqlSchemaFiles") {
+                    items.addSchemaFile = { label: "add SQL schema file", action: self.showSchemaFileDialog };
+                } else if (node.data.type == "databaseSource") {
+                    items.viewSchema = { label: "view schema", action: () => self.showDatabaseSchema(node.id) };
+                } else if (node.data.type == "csvSource" || isTableWithRows) {
+                    items.viewSampleData = { label: "view sample data", action: () => self.showSampleData(node) };
+                }
+                return items;
+            },
+        };
+        JstreeWidget.loadJsTree("aiMappingWorkflow_dataSourcesJstreeDiv", jstreeData, options, function () {
+            // the tree is built again once a database opens, which clears its selection
+            $("#aiMappingWorkflow_dataSourcesJstreeDiv").jstree(true).select_node(self.currentDatabaseId, true);
+        });
+    };
+
+    // the schema graph and the sample rows of the AI Mapping Modeler read their data source in its manager, which that tool
+    // empties when it opens
+    self.setAiMappingModelerDataSources = function () {
+        AIDataSourceManager.currentSlsvSource = self.currentSource;
+        AIDataSourceManager.currentConfig = { csvSources: self.csvSources, currentDataSource: self.schemaDialogDataSource };
+    };
+
+    // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found
+    self.showDatabaseSchema = function (databaseId) {
+        var dataSource = { id: databaseId, schemaFile: self.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, tableKeys: null };
+        async.series(
+            [
+                function (callbackSeries) {
+                    self.readDatabaseColumns(databaseId, function (error, databaseColumns) {
+                        if (error) {
+                            return callbackSeries(error);
+                        }
+                        dataSource.tables = databaseColumns.tables;
+                        dataSource.columnTypes = databaseColumns.columnTypes;
+                        callbackSeries();
+                    });
+                },
+                function (callbackSeries) {
+                    $.ajax({
+                        type: "GET",
+                        url: self.getTableKeysUrl(databaseId),
+                        dataType: "json",
+                        success: function (tableKeys) {
+                            dataSource.tableKeys = tableKeys;
+                            callbackSeries();
+                        },
+                        error: function (error) {
+                            callbackSeries(AIColumnClassSuggestion.getErrorText(error));
+                        },
+                    });
+                },
+            ],
+            function (error) {
+                if (error) {
+                    return MainController.errorAlert("Schema not read: " + error);
+                }
+                self.schemaDialogDataSource = dataSource;
+                self.setAiMappingModelerDataSources();
+                $("#mainDialogDiv").html("<div id='aiMappingWorkflow_schemaGraphDiv' style='width: 90vw; height: 80vh'></div>");
+                UI.openDialog("mainDialogDiv", { title: "Schema of " + (self.databaseSources[databaseId].name || databaseId) });
+                AIDatabaseSchemaGraph.drawDatabaseSchema("aiMappingWorkflow_schemaGraphDiv");
+            },
+        );
+    };
+
+    // tableNode: a table of a database or a CSV file of the tree
+    self.showSampleData = function (tableNode) {
+        self.setAiMappingModelerDataSources();
+        AIMappingModeler.showSampleData(tableNode);
     };
 
     self.openDatabase = function (databaseId) {
         clearTimeout(self.tableKeysPollTimer);
         self.currentDatabaseId = databaseId;
+        // read again, else the tree would be built again inside the click that opens the database
+        self.databaseColumns = null;
         self.currentAiKeys = null;
         self.currentGuess = null;
         self.entryCard = null;
@@ -487,6 +647,12 @@ var AIMappingWorkflow = (function () {
         AIMappingWorkflowChat.hide();
         self.prepareSource(databaseId);
         self.readTableKeys(databaseId);
+        self.loadDatabaseColumns(function (error) {
+            if (error) {
+                return UI.message("Tables of the database not read: " + error);
+            }
+            self.loadDataSourcesJstree();
+        });
     };
 
     // the keys, the guesses with their decisions and the chat of the database go, then the AI reads it again from scratch
@@ -503,10 +669,9 @@ var AIMappingWorkflow = (function () {
         if (!confirm(confirmationText)) {
             return;
         }
-        var deleteParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource });
         $.ajax({
             type: "DELETE",
-            url: Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + deleteParams.toString(),
+            url: self.getTableKeysUrl(databaseId),
             dataType: "json",
             success: function () {
                 self.openDatabase(databaseId);
@@ -539,11 +704,17 @@ var AIMappingWorkflow = (function () {
         });
     };
 
-    self.readTableKeys = function (databaseId) {
+    // the socket of the page follows the steps of a running key detection
+    self.getTableKeysUrl = function (databaseId) {
         var tableKeysParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource, clientSocketId: Config.clientSocketId || "" });
+        var tableKeysUrl = Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + tableKeysParams.toString();
+        return tableKeysUrl;
+    };
+
+    self.readTableKeys = function (databaseId) {
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + tableKeysParams.toString(),
+            url: self.getTableKeysUrl(databaseId),
             dataType: "json",
             success: function (tableKeys) {
                 // another database was opened meanwhile
@@ -1978,6 +2149,9 @@ var AIMappingWorkflow = (function () {
         if (!evidence) {
             return "";
         }
+        if (evidence.isSchemaOnly) {
+            return evidence.type + ", no rows read: the source is a SQL schema file";
+        }
         var frequentTexts = evidence.frequentValues.map((frequentValue) => frequentValue.value + " (" + frequentValue.rowCount + ")");
         var shownSampleValues = evidence.sampleValues.slice(0, self.shownSampleValueCount);
         var evidenceText =
@@ -2883,23 +3057,49 @@ var AIMappingWorkflow = (function () {
         self.changeGuessByHand("remove_link", { link: link.id });
     };
 
+    // databaseColumns: { tables: { table: [columns] }, columnTypes: { table: { column: type } } }
+    self.readDatabaseColumns = function (databaseId, callback) {
+        var columnsUrl = null;
+        if (self.databaseSources[databaseId].schemaFile) {
+            var schemaFileParams = new URLSearchParams({ source: self.currentSource, databaseId: databaseId });
+            columnsUrl = Config.apiUrl + "/ai/aiMappingWorkflow/schemaFile?" + schemaFileParams.toString();
+        } else {
+            var modelParams = new URLSearchParams({ name: databaseId, type: "sql", withTypes: true });
+            columnsUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();
+        }
+        $.ajax({
+            type: "GET",
+            url: columnsUrl,
+            dataType: "json",
+            success: function (columnTypesByTable) {
+                var databaseColumns = { tables: {}, columnTypes: columnTypesByTable };
+                for (var table in columnTypesByTable) {
+                    databaseColumns.tables[table] = Object.keys(columnTypesByTable[table]);
+                }
+                callback(null, databaseColumns);
+            },
+            error: function (error) {
+                callback(AIColumnClassSuggestion.getErrorText(error));
+            },
+        });
+    };
+
     // the tables of the database open, with their columns, read once per database for the forms
     self.loadDatabaseColumns = function (callback) {
         if (self.databaseColumns && self.databaseColumns.databaseId == self.currentDatabaseId) {
             return callback(null, self.databaseColumns.columnsByTable);
         }
         var databaseId = self.currentDatabaseId;
-        $.ajax({
-            type: "GET",
-            url: Config.apiUrl + "/databases/model?" + new URLSearchParams({ name: databaseId, type: "sql" }).toString(),
-            dataType: "json",
-            success: function (columnsByTable) {
-                self.databaseColumns = { databaseId: databaseId, columnsByTable: columnsByTable };
-                callback(null, columnsByTable);
-            },
-            error: function (error) {
-                callback(AIColumnClassSuggestion.getErrorText(error));
-            },
+        self.readDatabaseColumns(databaseId, function (error, databaseColumns) {
+            if (error) {
+                return callback(error);
+            }
+            // another database was opened meanwhile
+            if (self.currentDatabaseId != databaseId) {
+                return;
+            }
+            self.databaseColumns = { databaseId: databaseId, columnsByTable: databaseColumns.tables };
+            callback(null, databaseColumns.tables);
         });
     };
 

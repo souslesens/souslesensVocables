@@ -64,6 +64,9 @@ function readText(value) {
 // { columns, rows } of at most evidenceRowLimit rows, values as text, or { error }: the query of the model runs in a read-only
 // transaction, on the public schema the tables are read in, and is stopped after evidenceQueryTimeoutMs
 async function runEvidenceQuery(connection, clientDriver, writtenSql) {
+    if (!connection) {
+        return { error: "the source is a SQL schema file, it holds no rows to query" };
+    }
     if (clientDriver != evidenceClientDriver) {
         return { error: "evidence queries run on Postgres databases only" };
     }
@@ -562,7 +565,7 @@ async function guessImportantClasses(source, databaseId, userInfo, tellStep) {
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(databaseId, userInfo);
+    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const importantClassesPrompt =
         readFileSync(importantClassesGuessPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
@@ -1424,7 +1427,7 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
         return { error: getNotPreparedError(source) };
     }
     const aiKeys = keyDetection.aiKeys;
-    const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(databaseId, userContext.user) : null;
+    const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
     const entriesBefore = changedGuessKey == "entries" ? getEntriesGuessedFrom([guess]) : null;
     const newLabel = readText(changeInput.newLabel);
     if (changeName == "update_class" && newLabel) {

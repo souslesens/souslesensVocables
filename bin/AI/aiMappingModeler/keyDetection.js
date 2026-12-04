@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
-import { rename, writeFile } from "fs/promises";
-import { dirname, join } from "path";
+import { readFile, rename, writeFile } from "fs/promises";
+import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { getSchemaDescription, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
@@ -10,15 +10,20 @@ import { getMappingModelerPath, readMappingModelerFile } from "../ontologyFromDb
 import { modelMaxOutputTokens, createMessage, getAnswerText, getCutAnswerError, jsonBlockRegex } from "../ontologyFromDb/ontology/ontologyAnswer.js";
 import { describeDatabase, getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../ontologyFromDb/databaseReading.js";
+import { readSchemaFile } from "../ontologyFromDb/schemaFile.js";
 import { guessMasterData } from "./masterData.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
+// per source, the SQL schema files its mapping reads in place of a database, as data/CSV holds its CSV files
+const schemaFileDirectory = join(currentDirectory, "../../../data/schemaFile");
 const keyDetectionPromptPath = join(currentDirectory, "prompts/key_detection_from_db.md");
 const repeatJudgementPromptPath = join(currentDirectory, "prompts/key_repeat_judgement.md");
 const tableGroupsPromptPath = join(currentDirectory, "prompts/table_groups.md");
 // the groups the tree shows apart from the main list of tables, named as in table_groups.md
 const tableGroupNames = ["definition", "computed"];
 const aiForeignKeyPrefix = "found_in_the_data_";
+// readSchemaFile reads the plain dumps of Postgres only
+const schemaFileDriver = "postgres";
 // the detection reads the database to the end
 const neverStopped = new AbortController().signal;
 // per identifier whose values repeat, the values held by the most rows and the rows read for each
@@ -187,6 +192,9 @@ function readJsonAnswer(answerText) {
 // the judgement; [{ table, text }]
 async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, columnsByTable, tableInspections, tellStep) {
     const repeatTexts = [];
+    if (!connection) {
+        return repeatTexts;
+    }
     for (const [primaryKeyIndex, primaryKey] of primaryKeys.entries()) {
         tellStep("AI keys 3/6: checking the repeated values of the identifiers, table " + (primaryKeyIndex + 1) + "/" + primaryKeys.length);
         const identifierColumn = primaryKey.columns[0];
@@ -330,24 +338,36 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
     return tableGroups;
 }
 
-// the database, its connection and its schema, indexed by table
-async function readDatabaseSchema(databaseId, userInfo) {
-    const database = await databaseModel.getDatabase(databaseId);
-    const connection = await databaseModel.getUserConnection(userInfo.user, databaseId);
-    const schema = await getSchemaDescription(connection, database.driver);
+// the database, its connection and its schema, indexed by table; a SQL schema file the mapping names has no connection,
+// every reading of the rows is then skipped
+async function readDatabaseSchema(source, databaseId, userInfo) {
+    // a page may ask the keys of a database without naming a source
+    const mapping = source ? await readMappingModelerFile(source) : null;
+    const schemaFileName = mapping?.options?.config?.databaseSources?.[databaseId]?.schemaFile;
+    let database = { database: databaseId, driver: schemaFileDriver };
+    let connection = null;
+    let schema = null;
+    if (schemaFileName) {
+        const schemaFileText = await readFile(join(schemaFileDirectory, basename(source), basename(schemaFileName)), "utf8");
+        schema = readSchemaFile(schemaFileText).schema;
+    } else {
+        database = await databaseModel.getDatabase(databaseId);
+        connection = await databaseModel.getUserConnection(userInfo.user, databaseId);
+        schema = await getSchemaDescription(connection, database.driver);
+    }
     const { columnsByTable, columnsByQualifiedName } = indexSchemaColumns(schema);
     const databaseSchema = { database, connection, schema, columnsByTable, columnsByQualifiedName };
     return databaseSchema;
 }
 
 // the database, its schema and the samples of its tables, those of earlier runs read from the saved database checks
-async function readDatabaseSamples(databaseId, userInfo, tellStep) {
-    const { database, connection, schema, columnsByTable, columnsByQualifiedName } = await readDatabaseSchema(databaseId, userInfo);
+async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
+    const { database, connection, schema, columnsByTable, columnsByQualifiedName } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const databaseFolder = database.database.replace(nonNameCharacterRegex, "_");
     const databaseChecks = await readDatabaseChecks(databaseFolder);
     tellStep("AI keys 1/6: reading the samples of " + Object.keys(columnsByTable).length + " tables");
-    const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, false, neverStopped);
+    const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, !connection, neverStopped);
     const databaseSamples = { database, connection, schema, clientDriver, databaseFolder, databaseChecks, columnsByTable, columnsByQualifiedName, tableInspections };
     return databaseSamples;
 }
@@ -362,7 +382,7 @@ function hasEveryAiStep(aiKeys) {
 async function completeSavedAiKeys(source, databaseId, userInfo, savedAiKeys, tellStep) {
     const completedAiKeys = { ...savedAiKeys };
     let isCompleted = false;
-    const databaseReading = savedAiKeys.tableGroups ? await readDatabaseSchema(databaseId, userInfo) : await readDatabaseSamples(databaseId, userInfo, tellStep);
+    const databaseReading = savedAiKeys.tableGroups ? await readDatabaseSchema(source, databaseId, userInfo) : await readDatabaseSamples(source, databaseId, userInfo, tellStep);
     const { database, connection, schema, columnsByTable, tableInspections } = databaseReading;
     if (!savedAiKeys.tableGroups) {
         const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, savedAiKeys, tellStep);
@@ -393,6 +413,7 @@ function getAiStepsText(aiKeys) {
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
 async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const { database, connection, schema, clientDriver, databaseFolder, databaseChecks, columnsByTable, columnsByQualifiedName, tableInspections } = await readDatabaseSamples(
+        source,
         databaseId,
         userInfo,
         tellStep,
@@ -434,7 +455,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         columnsByQualifiedName: columnsByQualifiedName,
         tableInspections: tableInspections,
         databaseChecks: databaseChecks,
-        isSchemaFile: false,
+        isSchemaFile: !connection,
         stopSignal: neverStopped,
         sendProgress: tellReadingProgress,
         endStep: endReadingStep,
@@ -443,7 +464,9 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         givenLinkCandidates: null,
     });
     try {
-        await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
+        if (connection) {
+            await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
+        }
     } catch (writeError) {
         console.warn("[aiMappingModeler/keyDetection] database checks not saved: " + writeError.message);
     }
@@ -453,7 +476,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         readFileSync(keyDetectionPromptPath, "utf8") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
-        getOverlapsText(measuredLinks, false, pairsToDecide);
+        getOverlapsText(measuredLinks, !connection, pairsToDecide);
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));
@@ -668,6 +691,7 @@ export {
     keyDetectionModelId,
     writeMappingAiKeys,
     readDatabaseSchema,
+    schemaFileDirectory,
     keyDetectionChannel,
     aiForeignKeyPrefix,
 };

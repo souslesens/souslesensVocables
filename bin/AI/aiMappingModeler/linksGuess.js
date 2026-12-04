@@ -622,7 +622,7 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(databaseId, userInfo);
+    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const domain = masterDataGuess.domain;
     const changeLogLines = describedMasterData.changeLogLines.concat(describedImportantClasses.changeLogLines);
     const eventsPrompt =
@@ -693,7 +693,7 @@ async function guessLinks(source, databaseId, userInfo, userSources, tellStep) {
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const { schema } = await readDatabaseSchema(databaseId, userInfo);
+    const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
     const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
     const links = computeLinks(schema, aiKeys, eventsGuess);
     const userContext = { user: userInfo, userSources: userSources };

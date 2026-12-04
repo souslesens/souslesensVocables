@@ -37,6 +37,9 @@ var AIMappingBuild = (function () {
                 $("<div>").text("- The mapping of MappingModeler is replaced, exported before"),
             ),
         );
+        if (AIMappingWorkflow.databaseSources[AIMappingWorkflow.currentDatabaseId].schemaFile) {
+            buildPanel.append($("<div class='masterData-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
+        }
         var buildButton = $("<button type='button' class='slsv-button-1'>").text("Build the mapping");
         buildButton.on("click", function () {
             buildButton.prop("disabled", true);

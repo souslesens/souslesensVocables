@@ -21,6 +21,8 @@ var AIDatabaseSchemaGraph = (function () {
     self.columnKeyColor = "#b8860b";
     self.mappedColumnColor = "#1b7a1b";
     self.currentTableNode = null;
+    // false when MappingModeler+ draws the schema in its dialog: no column is mapped there, no tree of this tool is beside it
+    self.hasMappingGraph = true;
     self.foreignKeyColor = "#555";
     self.aiForeignKeyColor = "#8e44ad";
     self.aiForeignKeyLabelBackground = "#f3e8fa";
@@ -46,6 +48,9 @@ var AIDatabaseSchemaGraph = (function () {
     self.getMappedColumnsByTable = function () {
         var dataSource = AIDataSourceManager.currentConfig.currentDataSource;
         var mappedColumnsByTable = {};
+        if (!self.hasMappingGraph) {
+            return mappedColumnsByTable;
+        }
         AIMappingColumnsGraph.visjsGraph.data.nodes.forEach(function (graphNode) {
             var isDataSourceColumn = graphNode.data && graphNode.data.type == "Column" && graphNode.data.datasource == dataSource.id;
             if (!isDataSourceColumn) {
@@ -76,7 +81,10 @@ var AIDatabaseSchemaGraph = (function () {
         return orderedRows;
     };
 
-    self.drawDatabaseSchema = function () {
+    // graphDiv: the dialog of MappingModeler+
+    self.drawDatabaseSchema = function (graphDiv) {
+        self.hasMappingGraph = !graphDiv;
+        var schemaGraphDiv = graphDiv || self.graphDiv;
         var dataSource = AIDataSourceManager.currentConfig.currentDataSource;
         var tableKeys = dataSource.tableKeys || { foreignKeys: [], aiKeys: null };
         var mappedColumnsByTable = self.getMappedColumnsByTable();
@@ -192,8 +200,10 @@ var AIDatabaseSchemaGraph = (function () {
         if (self.visjsGraph) {
             self.visjsGraph.network.destroy();
         }
-        $("#" + AIMappingColumnsGraph.graphDiv).css("display", "none");
-        $("#" + self.graphDiv).css("display", "block");
+        if (self.hasMappingGraph) {
+            $("#" + AIMappingColumnsGraph.graphDiv).css("display", "none");
+            $("#" + self.graphDiv).css("display", "block");
+        }
         var graphOptions = {
             visjsOptions: {
                 // set for boxes holding only the primary key; the strong central gravity keeps the unlinked groups of tables near
@@ -203,7 +213,7 @@ var AIDatabaseSchemaGraph = (function () {
             onclickFn: self.onSchemaGraphClick,
             onRightClickFn: self.showSchemaGraphPopupMenu,
         };
-        var schemaGraph = new VisjsGraphClass(self.graphDiv, { nodes: nodes, edges: edges }, graphOptions);
+        var schemaGraph = new VisjsGraphClass(schemaGraphDiv, { nodes: nodes, edges: edges }, graphOptions);
         self.visjsGraph = schemaGraph;
         schemaGraph.draw(function () {
             // another database, or the AI keys, redrew the schema meanwhile and destroyed this network
@@ -214,14 +224,15 @@ var AIDatabaseSchemaGraph = (function () {
             schemaGraph.network.setOptions({ physics: false });
             self.separateOverlappingTables(schemaGraph);
             // after the canvas of vis.js, which would cover a legend added before it
-            LegendOverlayWidget.destroy(self.graphDiv);
-            LegendOverlayWidget.render(self.graphDiv, {
+            LegendOverlayWidget.destroy(schemaGraphDiv);
+            var legendNodes = [{ type: "table", label: "Table", color: self.tableColor.background, swatch: "box" }];
+            if (self.hasMappingGraph) {
+                legendNodes.push({ type: "mappedTable", label: "Mapped table, its mapped columns in green", color: self.mappedTableColor.background, swatch: "box" });
+            }
+            LegendOverlayWidget.render(schemaGraphDiv, {
                 title: "🔍 Legend",
                 items: {
-                    nodes: [
-                        { type: "table", label: "Table", color: self.tableColor.background, swatch: "box" },
-                        { type: "mappedTable", label: "Mapped table, its mapped columns in green", color: self.mappedTableColor.background, swatch: "box" },
-                    ],
+                    nodes: legendNodes,
                     edges: [
                         { cat: "foreignKey", label: "Foreign key declared in the database", color: self.foreignKeyColor, swatch: "line" },
                         { cat: "aiForeignKey", label: "Foreign key proposed by the AI", color: self.aiForeignKeyColor, swatch: "dashed" },
@@ -301,6 +312,9 @@ var AIDatabaseSchemaGraph = (function () {
         if (!node || !node.data) {
             return;
         }
+        if (!self.hasMappingGraph) {
+            return;
+        }
         var dataSourcesTree = $("#" + AIDataSourceManager.dataSourcejstreeDivId).jstree(true);
         dataSourcesTree.deselect_all(true);
         dataSourcesTree.select_node(node.id);
@@ -313,7 +327,10 @@ var AIDatabaseSchemaGraph = (function () {
         }
         self.currentTableNode = node;
         var html = '    <span class="popupMenuItem" onclick="AIDatabaseSchemaGraph.showTableDetails()">table details</span>';
-        html += '    <span class="popupMenuItem" onclick="AIDatabaseSchemaGraph.showSampleData()">show sample data</span>';
+        // a SQL schema file of MappingModeler+ holds no row
+        if (!AIDataSourceManager.currentConfig.currentDataSource.schemaFile) {
+            html += '    <span class="popupMenuItem" onclick="AIDatabaseSchemaGraph.showSampleData()">show sample data</span>';
+        }
         $("#popupMenuWidgetDiv").html(html);
         point.x = event.x;
         point.y = event.y;

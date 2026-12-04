@@ -20,14 +20,6 @@
         font-size: 16px;
         font-weight: bold;
     }
-    .masterData-databaseList {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-    }
-    .masterData-databaseList button {
-        text-align: left;
-    }
     /* one proposal of a card, its details folded under "More details" */
     .masterData-readingBox {
         background: #ffffff;
@@ -396,10 +388,9 @@
 <div id="aiMappingWorkflow_leftPanel">
     <div class="masterData-databaseBar">
         <span class="masterData-databaseName" id="aiMappingWorkflow_databaseName"></span>
-        <button class="slsv-button-1" id="aiMappingWorkflow_changeDatabaseButton">Change database</button>
         <button class="slsv-button-1" id="aiMappingWorkflow_deleteAllButton" title="Delete everything the AI found and decided on this database, and start again from scratch">Delete all</button>
     </div>
-    <div class="masterData-databaseList" id="aiMappingWorkflow_databaseList"></div>
     <div id="aiMappingWorkflow_explanation"></div>
+    <div id="aiMappingWorkflow_dataSourcesJstreeDiv"></div>
     <div id="aiMappingWorkflow_card"></div>
 </div>

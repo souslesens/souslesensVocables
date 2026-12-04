@@ -1,10 +1,9 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { getSchemaDescription } from "../../../../../bin/databases/dbConnector.js";
 import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { runEvidenceQuery, changeGuess, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
@@ -174,16 +173,7 @@ export default function () {
             if (!keyDetection.aiKeys || !keyDetection.aiKeys.masterDataGuess) {
                 return res.status(409).json({ error: "the master data of this database are not guessed yet" });
             }
-            const database = await databaseModel.getDatabase(databaseId);
-            const connection = await databaseModel.getUserConnection(found.userInfo.user, databaseId);
-            const schema = await getSchemaDescription(connection, database.driver);
-            const columnsByTable = {};
-            schema.columns.forEach(function (column) {
-                if (!columnsByTable[column.table_name]) {
-                    columnsByTable[column.table_name] = [];
-                }
-                columnsByTable[column.table_name].push(column);
-            });
+            const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, found.userInfo);
             // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
             const schemaOnlyInspections = {};
             Object.keys(columnsByTable).forEach((tableName) => (schemaOnlyInspections[tableName] = {}));

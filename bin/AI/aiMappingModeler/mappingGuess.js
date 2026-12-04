@@ -98,8 +98,12 @@ function getRowResources(mappedClass, mappedClasses, links) {
 }
 
 // per column of the table, what the data shows of it: { column, type, rowCount, filledCount, distinctCount,
-// frequentValues: [{ value, rowCount }], sampleValues }
+// frequentValues: [{ value, rowCount }], sampleValues }; the column and its type alone, isSchemaOnly, for a SQL schema file
 async function readColumnEvidence(connection, clientDriver, tableName, tableColumns) {
+    if (!connection) {
+        const schemaOnlyEvidences = tableColumns.map((tableColumn) => ({ column: tableColumn.column_name, type: tableColumn.data_type, isSchemaOnly: true, frequentValues: [], sampleValues: [] }));
+        return schemaOnlyEvidences;
+    }
     const columnNames = tableColumns.map((tableColumn) => tableColumn.column_name);
     const profile = await getColumnProfile(connection, clientDriver, tableName, columnNames);
     const sampleRows = await getSampleData(connection, tableName, sampleRowCount, clientDriver);
@@ -129,6 +133,9 @@ async function readColumnEvidence(connection, clientDriver, tableName, tableColu
 }
 
 function describeColumnEvidence(columnEvidence) {
+    if (columnEvidence.isSchemaOnly) {
+        return "- " + columnEvidence.column + " (" + columnEvidence.type + "): no rows read, the source is a SQL schema file";
+    }
     const frequentTexts = columnEvidence.frequentValues.map((frequentValue) => JSON.stringify(frequentValue.value) + " " + frequentValue.rowCount);
     const columnText =
         "- " +
@@ -319,7 +326,7 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const { database, connection, columnsByTable } = await readDatabaseSchema(databaseId, userInfo);
+    const { database, connection, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
     const { mappedClasses, classesWithoutTables } = getMappedClasses(classGuesses, eventsGuess);

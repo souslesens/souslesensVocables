@@ -1,7 +1,5 @@
-import { getSchemaDescription } from "../../../../../bin/databases/dbConnector.js";
-import { databaseModel } from "../../../../../model/databases.js";
 import userManager from "../../../../../bin/user.js";
-import { followKeyDetection, getKeyDetection, clearKeyDetection } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { followKeyDetection, getKeyDetection, clearKeyDetection, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 
@@ -14,9 +12,7 @@ export default function () {
     async function GET(req, res, _next) {
         try {
             const userInfo = await userManager.getUser(req.user);
-            const database = await databaseModel.getDatabase(req.query.databaseId);
-            const connection = await databaseModel.getUserConnection(userInfo.user, req.query.databaseId);
-            const schema = await getSchemaDescription(connection, database.driver);
+            const { schema } = await readDatabaseSchema(req.query.source, req.query.databaseId, userInfo);
             let keyDetection = { status: "none", aiKeys: null };
             // a page that names no source shows the declared keys only
             if (req.query.source) {

@@ -3,11 +3,11 @@ import { describeDatabase, getSampleTexts } from "../ontologyFromDb/databaseDesc
 import { getImportedOntologies } from "../ontologyFromDb/ontology/restrictionCheck.js";
 import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { getSchemaDescription, getFilledSampleData } from "../../databases/dbConnector.js";
+import { getFilledSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import csvCrawler from "../../_csvCrawler.js";
 import { databaseModel } from "../../../model/databases.js";
-import { getKnownAiKeys, addAiKeysToSchema } from "./keyDetection.js";
+import { getKnownAiKeys, addAiKeysToSchema, readDatabaseSchema } from "./keyDetection.js";
 
 // a csv file, or a database out of reach, describes its columns and its rows only
 const noSchema = { columns: [], primaryKeys: [], foreignKeys: [], comments: [] };
@@ -18,14 +18,13 @@ const sampleRowCount = 5;
 // per source, as a promise: a suggestion asked during the preparation waits for its end
 const preparedSources = {};
 
-async function readDatabaseSchemas(databaseIds, userInfo) {
+async function readDatabaseSchemas(source, databaseIds, userInfo) {
     const schemasByDatabaseId = {};
     const databaseErrors = {};
     for (const databaseId of databaseIds) {
         try {
-            const database = await databaseModel.getDatabase(databaseId);
-            const connection = await databaseModel.getUserConnection(userInfo.user, databaseId);
-            schemasByDatabaseId[databaseId] = { database: database, schema: await getSchemaDescription(connection, database.driver) };
+            const { database, schema } = await readDatabaseSchema(source, databaseId, userInfo);
+            schemasByDatabaseId[databaseId] = { database: database, schema: schema };
         } catch (databaseError) {
             databaseErrors[databaseId] = databaseError.message;
         }
@@ -40,7 +39,7 @@ async function buildPreparedSource(source, upperOntologies, databaseIds, userCon
     const upperOntologyModel = await getUpperOntologyModelText(upperOntologies, userContext);
     const checkedOntologies = getImportedOntologies(userContext.userSources[source].imports || [], userContext.userSources);
     const ontologyModels = await callVocablesFunction("OntologyModels", "registerSourcesModel", [checkedOntologies, {}], userContext);
-    const databaseSchemas = await readDatabaseSchemas(databaseIds, userContext.user);
+    const databaseSchemas = await readDatabaseSchemas(source, databaseIds, userContext.user);
     const preparedSource = {
         checkedOntologies: checkedOntologies,
         classesText: upperOntologyClasses.text,

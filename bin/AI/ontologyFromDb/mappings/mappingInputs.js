@@ -2,7 +2,7 @@ import { findSourceOntology, getValidatedSource, readDatabaseChecks } from "../o
 import { getTermNamespace } from "../ontology/ontologyAnswer.js";
 import { getMappingDocument, getLiteralRangeWarnings, checkMappingRelations } from "./mappingAnswer.js";
 import { getImportedOntologies } from "../ontology/restrictionCheck.js";
-import { getDatatypePropertyIris, getValidatedOntologyModelText } from "../upperOntologyModel.js";
+import { getDatatypePropertyIris, getValidatedOntologyModelText } from "../ontologyModelText.js";
 import { describeDatabase } from "../databaseDescription.js";
 import { callVocablesFunction } from "../../../remoteCodeRunner.js";
 import { getSchemaDescription } from "../../../databases/dbConnector.js";

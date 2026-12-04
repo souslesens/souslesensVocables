@@ -35,7 +35,7 @@ import userManager from "../../../../bin/user.js";
 import * as dbConnector from "../../../../bin/databases/dbConnector.js";
 import { databaseModel } from "../../../../model/databases.js";
 import { sourceModel } from "../../../../model/sources.js";
-import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyFromDb/upperOntologyModel.js";
+import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyFromDb/ontologyModelText.js";
 import { checkRunRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
 import { getCheckInputs } from "../../../../bin/AI/ontologyFromDb/ontology/ruleChecks.js";
 import { describeDatabase, getSampleTexts } from "../../../../bin/AI/ontologyFromDb/databaseDescription.js";

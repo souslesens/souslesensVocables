@@ -1,4 +1,4 @@
-import { getUpperOntologyClassesText, getUpperOntologyModelText } from "../ontologyFromDb/upperOntologyModel.js";
+import { getUpperOntologyClassesText, getUpperOntologyModelText } from "../ontologyFromDb/ontologyModelText.js";
 import { describeDatabase, getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 import { getImportedOntologies } from "../ontologyFromDb/ontology/restrictionCheck.js";
 import { basename, dirname, join } from "path";

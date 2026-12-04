@@ -8,10 +8,13 @@ const axiomExtractorUrl = new URL("../public/vocables/modules/tools/axioms/axiom
 const rdfsNamespace = "http://www.w3.org/2000/01/rdf-schema#";
 const skosNamespace = "http://www.w3.org/2004/02/skos/core#";
 const iofAnnotationNamespace = "https://spec.industrialontologies.org/ontology/core/meta/AnnotationVocabulary/";
+// the annotation vocabulary of the IOF releases of 2026
+const iofConstructAnnotationNamespace = "https://spec.industrialontologies.org/ontology/annotation/";
 // BFO defines with skos:definition, IOF with its own annotation vocabulary
 const textFieldByPredicate = {
     [skosNamespace + "definition"]: "definitions",
     [iofAnnotationNamespace + "naturalLanguageDefinition"]: "definitions",
+    [iofConstructAnnotationNamespace + "naturalLanguageDefinition"]: "definitions",
     [skosNamespace + "example"]: "examples",
 };
 const axiomFieldByManchesterKeyword = {
@@ -64,8 +67,39 @@ async function getEnrichedOntologyModel(source, userContext) {
     const { default: AxiomExtractor } = await import(axiomExtractorUrl);
     delete AxiomExtractor.basicAxioms[source];
     const basicAxioms = await callVocablesFunction("AxiomExtractor", "getBasicAxioms", [source], userContext);
+    // the axiom rows carry the labels of their terms, the imported ones included, which the model of the source lacks
+    const labelByTerm = {};
+    for (const axiomRows of Object.values(basicAxioms)) {
+        for (const axiomRow of axiomRows) {
+            if (axiomRow.sLabel) {
+                labelByTerm[axiomRow.s] = axiomRow.sLabel;
+            }
+            if (axiomRow.pLabel) {
+                labelByTerm[axiomRow.p] = axiomRow.pLabel;
+            }
+            if (axiomRow.oLabel) {
+                labelByTerm[axiomRow.o] = axiomRow.oLabel;
+            }
+        }
+    }
+
+    // the parents the Lineage tree is indexed with, read like the index without the imports: [source, ..., direct parent],
+    // an anomaly marker as direct parent of a class with several named superclasses or in a loop
+    let taxonomyClassesMap = {};
+    // a model withheld for its size has no class to place
+    if (Object.keys(enrichedModel.classes).length > 0) {
+        try {
+            const taxonomy = await callVocablesFunction("Sparql_generic", "getSourceTaxonomy", [source, { withoutImports: true }], userContext);
+            taxonomyClassesMap = taxonomy.classesMap;
+        } catch (taxonomyError) {
+            console.warn("taxonomy of " + source + " not read, its classes are ordered by label only: " + taxonomyError.message);
+        }
+    }
 
     for (const [classIri, ontologyClass] of Object.entries(enrichedModel.classes)) {
+        const taxonomyClass = taxonomyClassesMap[classIri];
+        // a class without label is left out of the taxonomy
+        ontologyClass.parents = taxonomyClass ? taxonomyClass.parents : [source];
         ontologyClass.definitions = [];
         ontologyClass.examples = [];
         ontologyClass.axioms = { subClassOf: [], equivalentTo: [], disjointWith: [], disjointUnionOf: [] };
@@ -104,9 +138,16 @@ async function getEnrichedOntologyModel(source, userContext) {
             continue;
         }
         const axiomTriples = await callVocablesFunction("AxiomExtractor", "getClassAxiomsTriples", [source, classIri], userContext);
+        // TriplesToManchester writes a term by the label its triple carries, by its IRI otherwise
+        const labelledAxiomTriples = axiomTriples.map((axiomTriple) => ({
+            ...axiomTriple,
+            sLabel: labelByTerm[axiomTriple.subject],
+            pLabel: labelByTerm[axiomTriple.predicate],
+            oLabel: labelByTerm[axiomTriple.object],
+        }));
         let axiomsBySubject = {};
         try {
-            axiomsBySubject = TriplesToManchester.getAxiomsBySubject(axiomTriples);
+            axiomsBySubject = TriplesToManchester.getAxiomsBySubject(labelledAxiomTriples);
         } catch (conversionError) {
             // a class whose axioms hold no subClassOf, equivalentClass nor disjointWith root
             continue;

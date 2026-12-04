@@ -5,7 +5,7 @@ import { rdfDataModel } from "../../../../model/rdfData.js";
 import { getDraftGraphUri, updateGraphTriples, deleteGenuineBlankNodeTriples } from "./ontologyRuns.js";
 import { getTermNamespace, getRestrictionNodeKey, anonymousNodePrefix, restrictionKinds, cardinalityKinds, localAnnotationProperties, datatypeRanges } from "./ontologyAnswer.js";
 import { isAnonymousNode, tryCheckRunRestrictions } from "./restrictionCheck.js";
-import { wellKnownPrefixes } from "../upperOntologyModel.js";
+import { wellKnownPrefixes } from "../ontologyModelText.js";
 
 // once loaded, the draft is the reference of the ontology: the whiteboard and the chatbot edit it, the checks and the validation read it
 

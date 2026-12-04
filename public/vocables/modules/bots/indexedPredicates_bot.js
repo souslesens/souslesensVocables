@@ -1,12 +1,12 @@
 import BotEngineClass from "./_botEngineClass.js";
 import OntologyModels from "../shared/ontologyModels.js";
+import Sparql_common from "../sparqlProxies/sparql_common.js";
 
 /**
  * Pre-step of every manual indexation: first asks whether the default indexed predicates are enough
  * or extra ones should be picked. Only in the second case are the indexable predicates of the source
- * looked up (the lookup probes the data, too slow to impose on a user who only wants the defaults)
- * and shown in a tree, under a single "Other predicates" folder. The chosen values are indexed into
- * the `skoslabels` field.
+ * looked up and shown in a tree, under a single "Other predicates" folder. The chosen values are
+ * indexed into the `skoslabels` field.
  */
 var IndexedPredicates_bot = (function () {
     var self = {};
@@ -25,6 +25,7 @@ var IndexedPredicates_bot = (function () {
         promptPredicatesSelectionFn: "indexed predicates",
     };
 
+    self.dialogContentWidth = 600;
     var otherPredicatesNodeId = "__otherPredicates__";
     var indexDefaultPredicatesChoiceId = "defaultPredicates";
     var pickOtherPredicatesChoiceId = "otherPredicates";
@@ -47,6 +48,7 @@ var IndexedPredicates_bot = (function () {
                 indexedPredicatesBySource: {},
                 indexationCallback: indexationCallback,
             };
+            $("#botContainerDiv").css("width", self.dialogContentWidth + "px");
             self.myBotEngine.nextStep();
         });
     };
@@ -65,14 +67,15 @@ var IndexedPredicates_bot = (function () {
 
     /**
      * First step, once per source: default predicates only, or pick extra ones. The indexable
-     * predicates lookup probes the source data, so it only runs when the user asks for extra
-     * predicates; answering "default" starts the indexation without any predicate query.
+     * predicates lookup only runs when the user asks for extra predicates; answering "default"
+     * starts the indexation without any predicate query.
      */
     function promptIndexationMode() {
         var source = getCurrentSource();
+        var defaultPredicatesList = Sparql_common.defaultIndexedPredicateNames.join(", ");
         self.myBotEngine.insertBotMessage("Predicates to index for " + source, { isQuestion: true });
         var indexationModeChoices = [
-            { id: indexDefaultPredicatesChoiceId, label: "Default predicates" },
+            { id: indexDefaultPredicatesChoiceId, label: "Default predicates (" + defaultPredicatesList + ")" },
             { id: pickOtherPredicatesChoiceId, label: "Default predicates + other indexable predicates" },
         ];
         self.myBotEngine.showList(indexationModeChoices, null, null, false, function (selectedChoiceId) {
@@ -83,8 +86,7 @@ var IndexedPredicates_bot = (function () {
         });
     }
 
-    // the default indexed predicates are not shown: they are hard-coded in the indexation queries
-    // and indexed whatever the user does, the tree only offers the extra ones
+    // not offered in the tree: the indexation queries always index the default predicates
     function buildPredicatesJstreeData(indexablePredicates) {
         // a single folder whatever the declared property types: the user picks predicates by what
         // they contain, not by how the ontology declares them

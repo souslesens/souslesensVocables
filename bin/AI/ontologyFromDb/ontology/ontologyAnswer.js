@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import rdflib from "rdflib";
 import llmClient from "../../llm/llmClient.js";
 import Util from "../../../util.js";
-import { wellKnownPrefixes } from "../upperOntologyModel.js";
+import { wellKnownPrefixes } from "../ontologyModelText.js";
 
 // the compact JSON answer the ontology prompts ask for, the calls that write it, and its Turtle
 // OpenRouter ids, fixed here: the page does not choose the models

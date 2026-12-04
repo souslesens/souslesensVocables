@@ -337,6 +337,9 @@ openapi.initialize({
             return Promise.resolve(true);
         },
         restrictAdmin: async function (req, _scopes, _definition) {
+            if (config.auth != "disabled") {
+                await resolveUserFromRequest(req);
+            }
             const currentUser = await userManager.getUser(req.user);
 
             // the path, never the URL: a query string would let any route through
@@ -353,7 +356,7 @@ openapi.initialize({
 
             if (!currentUser.user.groups.includes("admin")) {
                 throw {
-                    status: 401,
+                    status: 403,
                     message: "You must be admin to access this resource.",
                 };
             }

@@ -1385,8 +1385,16 @@ var AIMappingModeler = (function () {
         });
     };
 
+    // the start of the source name, or the whole name when another source of the mapping starts the same: sully-iof-2 and
+    // sully_table_schema would both be "sul"
     self.getClassLabelInTool = function (source, label) {
-        var classLabel = source.substring(0, 3) + ":" + label;
+        var shortPrefix = source.substring(0, 3);
+        var currentSource = MainController.currentSource;
+        var currentSourceConfig = Config.sources[currentSource] || {};
+        var mappingSources = [currentSource].concat(currentSourceConfig.imports || []);
+        var isShortPrefixShared = mappingSources.some((mappingSource) => mappingSource && mappingSource != source && mappingSource.startsWith(shortPrefix));
+        var sourcePrefix = isShortPrefixShared ? source : shortPrefix;
+        var classLabel = sourcePrefix + ":" + label;
         return classLabel;
     };
 

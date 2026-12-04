@@ -615,7 +615,7 @@ var AIMappingWorkflow = (function () {
         $("#aiMappingWorkflow_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
     };
 
-    // the label of a class as the AI Mapping Modeler writes it, prefixed by the start of its source name; a class the server
+    // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
     // found in none of the upper ontologies keeps its bare label
     self.getClassLabel = function (source, label) {
         var classLabel = source ? AIMappingModeler.getClassLabelInTool(source, label) : label;

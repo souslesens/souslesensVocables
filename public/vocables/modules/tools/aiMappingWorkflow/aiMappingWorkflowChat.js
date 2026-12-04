@@ -18,6 +18,8 @@ var AIMappingWorkflowChat = (function () {
     self.getContext = null;
     // called with the guess the chat changed on the user's request, to draw it again
     self.onGuessChange = null;
+    // prepareSource(databaseId, callback): the ontologies of the source prepared again on the server
+    self.prepareSource = null;
     self.workingLabels = {
         run_sql: "Reading the database",
         search_upper_ontologies: "Searching the upper ontologies",
@@ -34,9 +36,10 @@ var AIMappingWorkflowChat = (function () {
     self.stopIconHtml = '<svg class="vdbChat-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1" /></svg>';
 
     // graphDiv is shared with the other tools: it is wrapped in a column while the tool is open, unwrapped by unmount
-    self.mount = function (getContext, onGuessChange) {
+    self.mount = function (getContext, onGuessChange, prepareSource) {
         self.getContext = getContext;
         self.onGuessChange = onGuessChange;
+        self.prepareSource = prepareSource;
         if ($("#vdbChat-graphColumn").length > 0) {
             return self.hide();
         }
@@ -301,44 +304,54 @@ var AIMappingWorkflowChat = (function () {
         self.isWaiting = true;
         self.setSendButtonStop(true);
         self.setWorking(true, "Thinking");
-        var requestState = { hasAnswered: false, streamError: null, liveTurn: null, liveText: "", abortController: new AbortController() };
+        var requestState = { hasAnswered: false, streamError: null, liveTurn: null, liveText: "", isSourcePreparedAgain: false, abortController: new AbortController() };
         self.currentRequest = requestState;
         var requestBody = self.getContext();
         requestBody.messages = self.messages;
         requestState.context = requestBody;
-        self.postProgressStream(
-            "/ai/aiMappingWorkflow/chat",
-            requestBody,
-            requestState.abortController.signal,
-            function (progressEvent) {
-                // a request stopped by another database or a new conversation
-                if (self.currentRequest !== requestState) {
-                    return;
-                }
-                self.onProgressEvent(progressEvent, requestState);
-            },
-            function (errorText) {
-                if (self.currentRequest !== requestState) {
-                    return;
-                }
-                self.currentRequest = null;
-                self.isWaiting = false;
-                self.setSendButtonStop(false);
-                self.setWorking(false);
-                var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");
-                if (!stopError) {
-                    return self.saveConversation(requestState.context);
-                }
-                if (requestState.liveTurn) {
-                    requestState.liveTurn.remove();
-                }
-                self.appendEntry($("<div class='vdbChat-turn-error'>").text(stopError));
-                // the unanswered message goes back to the input, to be sent again
-                self.messages.pop();
-                inputElement.val(messageText);
-                self.growInput();
-            },
-        );
+        var onProgressEvent = function (progressEvent) {
+            // a request stopped by another database or a new conversation
+            if (self.currentRequest !== requestState) {
+                return;
+            }
+            self.onProgressEvent(progressEvent, requestState);
+        };
+        var onStreamEnd = function (errorText, errorBody) {
+            if (self.currentRequest !== requestState) {
+                return;
+            }
+            // a restart of the server forgets the ontologies of the source: prepared again, the question goes again, once
+            if (errorBody && errorBody.isSourceNotPrepared && !requestState.isSourcePreparedAgain) {
+                requestState.isSourcePreparedAgain = true;
+                self.setWorking(true, "Preparing the ontologies of the source");
+                return self.prepareSource(requestBody.databaseId, function (prepareError) {
+                    if (self.currentRequest !== requestState) {
+                        return;
+                    }
+                    if (prepareError) {
+                        return onStreamEnd("the ontologies of the source are not prepared: " + prepareError);
+                    }
+                    self.postProgressStream("/ai/aiMappingWorkflow/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
+                });
+            }
+            self.currentRequest = null;
+            self.isWaiting = false;
+            self.setSendButtonStop(false);
+            self.setWorking(false);
+            var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");
+            if (!stopError) {
+                return self.saveConversation(requestState.context);
+            }
+            if (requestState.liveTurn) {
+                requestState.liveTurn.remove();
+            }
+            self.appendEntry($("<div class='vdbChat-turn-error'>").text(stopError));
+            // the unanswered message goes back to the input, to be sent again
+            self.messages.pop();
+            inputElement.val(messageText);
+            self.growInput();
+        };
+        self.postProgressStream("/ai/aiMappingWorkflow/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
     };
 
     self.appendAssistantTurn = function (answerText) {
@@ -432,14 +445,15 @@ var AIMappingWorkflowChat = (function () {
                 if (!response.ok) {
                     return response.text().then(function (errorText) {
                         var errorMessage = errorText;
+                        var errorBody = null;
                         // the route answers { error }, the request validation { errors: [...] }
                         try {
-                            var errorBody = JSON.parse(errorText);
+                            errorBody = JSON.parse(errorText);
                             errorMessage = errorBody.error || JSON.stringify(errorBody.errors);
                         } catch (_parseError) {
                             errorMessage = errorText;
                         }
-                        onStreamEnd("could not start: " + errorMessage);
+                        onStreamEnd("could not start: " + errorMessage, errorBody);
                     });
                 }
                 return self.readProgressEvents(response.body.getReader(), new TextDecoder(), "", onProgressEvent, onStreamEnd);

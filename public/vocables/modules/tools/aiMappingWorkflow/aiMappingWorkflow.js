@@ -240,7 +240,7 @@ var AIMappingWorkflow = (function () {
                     "' style='flex: 1; min-height: 0; width: 100%'></div></div>",
             );
             self.drawWorkflowTabs();
-            AIMappingWorkflowChat.mount(self.getChatContext, self.replaceGuess);
+            AIMappingWorkflowChat.mount(self.getChatContext, self.replaceGuess, self.prepareSource);
             $("#lateralPanelDiv").load("./modules/tools/aiMappingWorkflow/html/aiMappingWorkflowLeftPanel.html", function () {
                 $("#aiMappingWorkflow_deleteAllButton").on("click", self.deleteAllAiKeys);
                 self.readMappingDatabases(function (error) {
@@ -684,8 +684,8 @@ var AIMappingWorkflow = (function () {
     };
 
     // starts the key detection and the master data guess of a database whose mapping holds none yet, and prepares the upper
-    // ontologies the guess classifies the master data in
-    self.prepareSource = function (databaseId) {
+    // ontologies the guess classifies the master data in; callback(error), for the chat, once they are prepared
+    self.prepareSource = function (databaseId, callback) {
         var payload = { source: self.currentSource, upperOntologies: self.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
@@ -694,12 +694,20 @@ var AIMappingWorkflow = (function () {
             contentType: "application/json",
             dataType: "json",
             success: function (result) {
-                if (result.databaseErrors[databaseId]) {
-                    self.endProgress("Schema not read: " + result.databaseErrors[databaseId]);
+                var schemaError = result.databaseErrors[databaseId] || null;
+                if (schemaError) {
+                    self.endProgress("Schema not read: " + schemaError);
+                }
+                if (callback) {
+                    callback(schemaError);
                 }
             },
             error: function (error) {
-                self.endProgress("Preparation failed: " + AIColumnClassSuggestion.getErrorText(error));
+                var preparationError = AIColumnClassSuggestion.getErrorText(error);
+                self.endProgress("Preparation failed: " + preparationError);
+                if (callback) {
+                    callback(preparationError);
+                }
             },
         });
     };

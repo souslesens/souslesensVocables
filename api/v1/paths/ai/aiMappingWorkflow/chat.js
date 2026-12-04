@@ -5,7 +5,7 @@ import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { runEvidenceQuery, changeGuess, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
-import { getPreparedSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -173,6 +173,12 @@ export default function () {
             if (!keyDetection.aiKeys || !keyDetection.aiKeys.masterDataGuess) {
                 return res.status(409).json({ error: "the master data of this database are not guessed yet" });
             }
+            // the superclasses the chat proposes are searched in the upper ontologies the guess was classified in, which a
+            // restart of the server forgets
+            const preparedSource = await getPreparedSource(source);
+            if (!preparedSource) {
+                return res.status(409).json({ error: getNotPreparedError(source), isSourceNotPrepared: true });
+            }
             const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, found.userInfo);
             // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
             const schemaOnlyInspections = {};
@@ -225,10 +231,7 @@ export default function () {
                 return { summary: changed.summary };
             };
             const toolFunctionsByName = { run_sql: runSql, change_guess: runGuessChange };
-            // the superclasses the chat proposes are searched in the upper ontologies the guess was classified in
-            const preparedSource = await getPreparedSource(source);
-            const upperOntologies = preparedSource ? preparedSource.checkedOntologies : [];
-            const upperOntologyReaders = getUpperOntologyReaders(upperOntologies, { user: found.userInfo, userSources: found.userSources }, {});
+            const upperOntologyReaders = getUpperOntologyReaders(preparedSource.checkedOntologies, { user: found.userInfo, userSources: found.userSources }, {});
             toolFunctionsByName.search_upper_ontologies = upperOntologyReaders.search_upper_ontologies;
             toolFunctionsByName.get_upper_ontology_terms = upperOntologyReaders.get_upper_ontology_terms;
             const answerText = await runAgentLoop({
@@ -295,7 +298,9 @@ export default function () {
         responses: {
             200: { description: "One JSON event per line, the last one answer or error." },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The master data of the database are not guessed yet." },
+            409: {
+                description: "The master data of the database are not guessed yet, or the ontologies of the source are not prepared since the server started: { error, isSourceNotPrepared: true }.",
+            },
         },
         tags: ["AI"],
     };

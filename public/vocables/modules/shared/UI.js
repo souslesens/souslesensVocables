@@ -157,7 +157,7 @@ var UI = (function () {
                         let rowLogo = document.createElement("div");
                         rowLogo.setAttribute("class", `${tool}-logo`);
                         let rowText = document.createElement("div");
-                        rowText.appendChild(document.createTextNode(tool));
+                        rowText.appendChild(document.createTextNode(Config.userTools[tool].label || tool));
                         rowText.setAttribute("value", tool);
 
                         let row = document.createElement("div");

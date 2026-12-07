@@ -297,8 +297,7 @@ var Lineage_whiteboard = (function () {
             $("#lateralPanelDiv").load("./modules/tools/lineage/html/lateralPanel.html", function () {
                 Lineage_whiteboard.initWhiteboardTab();
 
-                // !!!!! disable temporary chatbot
-                //  Lineage_whiteboard.mountChatbotPlugin();
+                Lineage_whiteboard.mountChatbotPlugin();
                 //  Lineage_whiteboard.initClassesTab();
 
                 if (self._pendingDataLoaded) {
@@ -5465,9 +5464,8 @@ attrs.color=self.getSourceColor(superClassValue)
      * A capability check rather than an import: plugins are discovered at boot from the plugins
      * directory, so the dock stays empty wherever the plugin is absent. It sits below the tabs
      * rather than in one of them, so the same conversation is at hand from Classes or Containers
-     * as from the Whiteboard. Mounted reduced, so it drops its frame and sends what the agent does
-     * to UI.message, and on the host whiteboard, so that nodes it is asked to show land on this
-     * graph.
+     * as from the Whiteboard. Mounted reduced, so it drops its frame and sends its status to
+     * UI.message, and on the host whiteboard, so that nodes it is asked to show land on this graph.
      * @returns {void}
      */
     self.mountChatbotPlugin = function () {

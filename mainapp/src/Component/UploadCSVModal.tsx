@@ -1,4 +1,4 @@
-import { Done, Close, Folder, UploadFile } from "@mui/icons-material";
+import { ArrowForward, Done, Close, Folder, UploadFile } from "@mui/icons-material";
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Grid, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { ChangeEvent, MouseEvent, useState } from "react";
 
@@ -234,7 +234,10 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                                             <Grid item xs={5}>
                                                 <Typography variant="subtitle2">Excel sheets ({sheets.length})</Typography>
                                             </Grid>
-                                            <Grid item xs={7}>
+                                            <Grid item xs={1} sx={{ textAlign: "center" }}>
+                                                <ArrowForward fontSize="small" />
+                                            </Grid>
+                                            <Grid item xs={6}>
                                                 <Typography variant="subtitle2">Destination tables</Typography>
                                             </Grid>
                                         </Grid>
@@ -247,7 +250,10 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                                                     label={`${sheet.name} (${sheet.rowCount} rows)`}
                                                 />
                                             </Grid>
-                                            <Grid item xs={7}>
+                                            <Grid item xs={1} sx={{ textAlign: "center", pt: 0.5 }}>
+                                                <ArrowForward fontSize="small" color="action" />
+                                            </Grid>
+                                            <Grid item xs={6}>
                                                 <TextField
                                                     error={selectedSheets.has(sheet.name) && !!tableNameError(targets[sheet.name])}
                                                     fullWidth

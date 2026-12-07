@@ -169,6 +169,10 @@ function createClaudeCodeAdapter(claudeCodeConfig) {
 
         const cliEnvironment = { ...process.env };
         apiBillingVariables.forEach((variableName) => delete cliEnvironment[variableName]);
+        if (isStreamed) {
+            // without it the API keeps each field of the structured output until it is whole: the text would come at once
+            cliEnvironment.CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING = "1";
+        }
         const outputLimit = maxTokens ?? claudeCodeConfig.maxTokens;
         if (outputLimit) {
             cliEnvironment.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(outputLimit);

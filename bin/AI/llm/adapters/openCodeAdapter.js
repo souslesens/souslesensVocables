@@ -182,7 +182,11 @@ function createOpenCodeAdapter(openCodeConfig) {
                 // a tool turn answers the JSON object of the tool protocol: only its text is for the user
                 if (onTextDelta) {
                     const partText = part.text ?? "";
-                    onTextDelta(isToolTurn ? (readStructuredTurn(partText)?.text ?? partText) : partText);
+                    const writtenText = isToolTurn ? (readStructuredTurn(partText)?.text ?? partText) : partText;
+                    // empty when the turn only calls tools
+                    if (writtenText) {
+                        onTextDelta(writtenText);
+                    }
                 }
             }
             if (part?.type == "step-finish") {

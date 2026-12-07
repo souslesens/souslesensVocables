@@ -7,6 +7,25 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 var DataController = {
+    dataDirPath: path.resolve(__dirname, "../data"),
+    pathOutsideDataError: "path outside the data folder",
+
+    /**
+     * Resolves a path given relative to `data`, refusing any path that leaves it
+     * @param {string} pathUnderData - path relative to `data`, as sent by the client
+     * @returns {string | null} absolute path, or null when it does not stay under `data`
+     */
+    resolvePathUnderData: function (pathUnderData) {
+        // join, not resolve: a leading "/" sent by the client stays relative to data
+        var resolvedPath = path.join(DataController.dataDirPath, pathUnderData);
+        var isDataDir = resolvedPath === DataController.dataDirPath;
+        var isUnderDataDir = resolvedPath.startsWith(DataController.dataDirPath + path.sep);
+        if (!isDataDir && !isUnderDataDir) {
+            return null;
+        }
+        return resolvedPath;
+    },
+
     /**
      * Gets the list of files in a sub-directory of `data`
      * @param {string} dir - directory in which to look for files
@@ -14,7 +33,10 @@ var DataController = {
      *   function to be called once the file has been saved
      */
     getFilesList: function (dir, callback) {
-        var dirPath = path.join(__dirname, "../data/" + dir + "");
+        var dirPath = DataController.resolvePathUnderData(dir + "");
+        if (!dirPath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         if (!fs.existsSync(dirPath)) {
             return callback(null, null);
         }
@@ -33,7 +55,10 @@ var DataController = {
      *   function to be called once the file has been saved
      */
     saveDataToFile: function (dir, fileName, data, callback) {
-        var filePath = path.join(__dirname, "../data/" + dir + "/" + fileName);
+        var filePath = DataController.resolvePathUnderData(dir + "/" + fileName);
+        if (!filePath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         if (fileName.indexOf(".png") > -1) {
             const jsonData = JSON.parse(data);
 
@@ -57,7 +82,10 @@ var DataController = {
      *   function to be called with the file content as second argument
      */
     readFile: function (dir, fileName, callback) {
-        var filePath = path.join(__dirname, "../data/" + dir + "/" + fileName);
+        var filePath = DataController.resolvePathUnderData(dir + "/" + fileName);
+        if (!filePath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         if (!fs.existsSync(filePath)) return callback("file does not exist", null);
         fs.readFile(filePath, function (err, result) {
             var data = "" + result;
@@ -73,7 +101,10 @@ var DataController = {
      *   function to be called once the file has been deleted
      */
     deleteFile: function (dir, fileName, callback) {
-        var filePath = path.join(__dirname, "../data/" + dir + "/" + fileName);
+        var filePath = DataController.resolvePathUnderData(dir + "/" + fileName);
+        if (!filePath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         if (!fs.existsSync(filePath)) {
             return callback("file does not exist");
         }
@@ -90,7 +121,10 @@ var DataController = {
      *   function to be called after dir creation
      */
     createDirectory: function (dir, newDirName, callback) {
-        const dirPath = path.join(__dirname, "../data/" + dir + "/" + newDirName);
+        const dirPath = DataController.resolvePathUnderData(dir + "/" + newDirName);
+        if (!dirPath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         fs.mkdir(dirPath, { recursive: false }, function (err) {
             return callback(err, "dir created");
         });
@@ -120,7 +154,10 @@ var DataController = {
             options = {};
         }
 
-        var filePath = path.join(__dirname, "../data/" + dir + "/" + fileName);
+        var filePath = DataController.resolvePathUnderData(dir + "/" + fileName);
+        if (!filePath) {
+            return callback(DataController.pathOutsideDataError);
+        }
         if (false && !fs.existsSync(filePath)) {
             return callback("file " + filePath + "does not exist", null);
         }

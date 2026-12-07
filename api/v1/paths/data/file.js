@@ -29,11 +29,10 @@ export default function () {
         summary: "Read the content of a file in the data folder",
         description: "Returns the parsed content (JSON when applicable, else raw text) of `dataDir/<dir>/<fileName>` " + "via `dataController.readFile`.",
         operationId: "dataReadFile",
-        // This route is a generic reader over the whole data folder and `dataController` joins the
-        // path without a traversal guard, so it is never exposed to agents as such: each MCP tool
-        // below freezes `dir` and derives `fileName`, and the MCP refuses any argument outside the
-        // `params` it declares. Adding a tool that lets an agent supply `dir` or `fileName` would
-        // hand it arbitrary read access to `dataDir`.
+        // This route is a generic reader over the whole data folder, so it is never exposed to
+        // agents as such: each MCP tool below freezes `dir` and derives `fileName`, and the MCP
+        // refuses any argument outside the `params` it declares. Adding a tool that lets an agent
+        // supply `dir` or `fileName` would hand it arbitrary read access to `dataDir`.
         "x-mcp": {
             tools: [
                 {

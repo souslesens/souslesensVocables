@@ -2594,52 +2594,58 @@ var Lineage_whiteboard = (function () {
      * @param {Object} sparqlResults.propLabel - The label for the property.
      * @param {Object} sparqlResults.rangeLabel - The label for the range.
      * @param {Object} sparqlResults.domainLabel - The label for the domain.
-     * @returns {void}
+     * @returns {{nodes: Array<Object>, edges: Array<Object>}} the nodes and edges added, the ones already drawn left out
      */
     self.drawProperties = function (sparqlResults, source) {
         var visjsData = { nodes: [], edges: [] };
         var existingNodes = self.lineageVisjsGraph.getExistingIdsMap();
         self.currentExpandLevel += 1;
         var physics = true;
+        var drawableUriRegex = /.+:.+|http.+|_:+/;
         sparqlResults.forEach(function (item) {
             // rows from lineage_draw_triples carry their own source, those from drawObjectProperties do not
             var itemSource = item.source || source || Lineage_sources.activeSource;
             if (!item.range) {
                 item.range = { value: "?_" + item.prop.value };
             }
-            if (!item.range.value.match(/.+:.+|http.+|_:+/)) {
+            if (!item.range.value.match(drawableUriRegex)) {
                 return;
             }
             if (!item.rangeLabel) {
                 item.rangeLabel = { value: "?" };
             }
-            if (!existingNodes[item.range.value]) {
-                existingNodes[item.range.value] = 1;
-                visjsData.nodes.push({
-                    id: item.range.value,
-                    label: item.rangeLabel.value,
-                    shadow: self.nodeShadow,
-                    shape: Lineage_whiteboard.defaultShape,
-                    size: Lineage_whiteboard.defaultShapeSize,
-                    color: self.getSourceColor(itemSource, item.range.value),
-                    level: self.currentExpandLevel,
-                    data: {
-                        source: itemSource,
-                        id: item.range.value,
-                        label: item.rangeLabel.value,
-                        varName: "range",
-                    },
-                });
-            }
             if (!item.domain) {
                 item.domain = { value: "?" };
             }
-            if (!item.range) {
-                item.range = { range: "?" };
+            var propertyEnds = [{ uri: item.range.value, label: item.rangeLabel.value, varName: "range" }];
+            // only rows from lineage_draw_triples, the ones carrying a source, may name a subject not drawn yet
+            if (item.source) {
+                propertyEnds.push({ uri: item.domain.value, label: item.domainLabel ? item.domainLabel.value : "?", varName: "domain" });
             }
+            propertyEnds.forEach(function (propertyEnd) {
+                if (existingNodes[propertyEnd.uri] || !propertyEnd.uri.match(drawableUriRegex)) {
+                    return;
+                }
+                existingNodes[propertyEnd.uri] = 1;
+                visjsData.nodes.push({
+                    id: propertyEnd.uri,
+                    label: propertyEnd.label,
+                    shadow: self.nodeShadow,
+                    shape: Lineage_whiteboard.defaultShape,
+                    size: Lineage_whiteboard.defaultShapeSize,
+                    color: self.getSourceColor(itemSource, propertyEnd.uri),
+                    level: self.currentExpandLevel,
+                    data: {
+                        source: itemSource,
+                        id: propertyEnd.uri,
+                        label: propertyEnd.label,
+                        varName: propertyEnd.varName,
+                    },
+                });
+            });
 
             var edgeId = item.domain.value + "_" + item.range.value + "_" + item.prop.value;
-            var edgeIdInv = item.range.value + "_" + item.range.value + "_" + item.prop.value;
+            var edgeIdInv = item.range.value + "_" + item.domain.value + "_" + item.prop.value;
             if (!existingNodes[edgeId]) {
                 existingNodes[edgeId] = 1;
                 if (!existingNodes[edgeIdInv]) {
@@ -2669,11 +2675,12 @@ var Lineage_whiteboard = (function () {
         });
         if (!self.lineageVisjsGraph.isGraphNotEmpty()) {
             self.drawNewGraph(visjsData);
+        } else {
+            Lineage_whiteboard.addVisDataToGraph(visjsData);
         }
-        Lineage_whiteboard.addVisDataToGraph(visjsData);
-        self.lineageVisjsGraph.data.edges.add(visjsData.edges);
         self.lineageVisjsGraph.network.fit();
         $("#waitImg").css("display", "none");
+        return visjsData;
     };
 
     /**

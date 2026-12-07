@@ -1,5 +1,5 @@
 import { Done, Close, Folder, UploadFile } from "@mui/icons-material";
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Grid, IconButton, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, Grid, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { ChangeEvent, MouseEvent, useState } from "react";
 
 import { firstDuplicateTable, getSheetSummaries, normalizeTableName, SheetSummary, tableNameError, targetTableHelperText } from "../Excel";
@@ -225,7 +225,20 @@ export const UploadCSVModal = ({ apiUrl, databaseId, databaseName, onClose }: Up
                             </Button>
                             {workbookOpen ? (
                                 <Stack spacing={2}>
+                                    <Typography variant="body2" color="text.secondary">
+                                        Select the sheets to import; each one is loaded into the destination table on its right.
+                                    </Typography>
                                     {sheetsLoading ? <FormHelperText sx={{ mx: 0 }}>Loading sheets…</FormHelperText> : null}
+                                    {!sheetsLoading ? (
+                                        <Grid container spacing={2}>
+                                            <Grid item xs={5}>
+                                                <Typography variant="subtitle2">Excel sheets ({sheets.length})</Typography>
+                                            </Grid>
+                                            <Grid item xs={7}>
+                                                <Typography variant="subtitle2">Destination tables</Typography>
+                                            </Grid>
+                                        </Grid>
+                                    ) : null}
                                     {sheets.map((sheet) => (
                                         <Grid key={sheet.name} alignItems="flex-start" container spacing={2}>
                                             <Grid item xs={5}>

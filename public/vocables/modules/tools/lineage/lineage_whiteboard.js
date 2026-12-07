@@ -5491,6 +5491,11 @@ attrs.color=self.getSourceColor(superClassValue)
             },
             self.makeChatbotDockResizable,
         );
+        // the plugin is versioned apart from SLS, an older one has no Skills tab
+        if (typeof chatbotController.mountSkillsTab === "function") {
+            $("#lineage_skillsTabButton").css("display", "");
+            chatbotController.mountSkillsTab("#skillsTab");
+        }
     };
 
     /**

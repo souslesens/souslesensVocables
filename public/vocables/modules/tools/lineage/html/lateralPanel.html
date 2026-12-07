@@ -28,6 +28,11 @@
             <!--<img src="./icons/CommonIcons/ContainerIcon.png" />-->
         </button>
     </div>
+    <!-- Its buttons ask the chat bot, so it is shown only where the sls-chatbot plugin is installed: see
+         Lineage_whiteboard.mountChatbotPlugin. -->
+    <div id="lineage_skillsTabButton" class="w3-bar-item lineage-tabDiv" style="display: none" title="Skills">
+        <button class="w3-button slsv-tabButton" onclick="UI.openTab('lineage-tab','skillsTab',null,this)">Skills</button>
+    </div>
 </div>
 
 <div id="whiteboardTab" class="w3-container lineage-tab slsv-bg-pale"></div>
@@ -39,6 +44,8 @@
 <div id="propertiesTab" class="w3-container lineage-tab slsv-bg-pale" style="display: none"></div>
 
 <div id="containersTab" class="w3-container lineage-tab slsv-bg-pale" style="display: none"></div>
+
+<div id="skillsTab" class="w3-container lineage-tab slsv-bg-pale" style="display: none"></div>
 
 <!-- Docked at the bottom of the panel, outside the tabs on purpose: the chat bot answers about the
      graph, not about the tab in front of it, so it stays reachable from Classes or Containers just

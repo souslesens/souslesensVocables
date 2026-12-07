@@ -7,6 +7,7 @@ import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
 import { readClassAnswer } from "./columnClassSuggestion.js";
 import { runAgentLoop } from "../ontologyFromDb/revision/revisionAgent.js";
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
+import { readPromptWithSkillRules } from "../skills/skills.js";
 import { changeGuessMapping, mappingChangeNames } from "./mappingGuess.js";
 import { getDecidedClassLabel, getEntriesGuessedFrom, describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, computeLinks } from "./linksGuess.js";
 
@@ -438,8 +439,13 @@ async function guessMasterData(source, database, connection, schema, columnsByTa
         console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not guessed: " + getNotPreparedError(source));
         return null;
     }
+    const guessPrompt = readPromptWithSkillRules(masterDataGuessPromptPath);
+    if (guessPrompt.error) {
+        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not guessed: " + guessPrompt.error);
+        return null;
+    }
     const tellGuessStep = (stepText) => tellStep("AI keys 5/6: " + stepText);
-    const masterDataPrompt = readFileSync(masterDataGuessPromptPath, "utf8") + "\n\n# Database\n\n" + describeGuessedDatabase(database, schema, columnsByTable, aiKeys);
+    const masterDataPrompt = guessPrompt.prompt + "\n\n# Database\n\n" + describeGuessedDatabase(database, schema, columnsByTable, aiKeys);
     tellGuessStep("the model guesses the master data of the domain, about a minute");
     const masterDataAnswer = await askKeyModel(masterDataPrompt);
     if (masterDataAnswer.error) {

@@ -1,0 +1,29 @@
+---
+name: master-data
+description: What is master data and what is not, and how to find the master data of a source. For any question on master data, core business objects, reference or transactional data, or which classes to start an ontology or a mapping with.
+---
+
+# Master data
+
+These are the rules MappingModeler+ applies to guess the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
+
+## How to use them
+
+- A general question: answer from the rules, with an example from the business of the user.
+- "Is X master data?": name the rule that settles it. When it depends on the business, say on what, and ask the user that question.
+- The master data of a source: take the source the user has open when you can see it, else ask which one. Read its model with `sls_kgquery_model`, or `sls_ontology_model` when it has none. Say in one sentence which business it serves, then keep the classes that pass the rules. The abstract classes of an upper ontology, as material entity or process, are never candidates.
+- Give each one with its URI and its reason in a few words, then the closest candidates you left out, each with the rule that excludes it.
+- No tool here reads the tables of a database, nor the choices already made in MappingModeler+. When the user asks for the master data of a database, say so and send them to step 1 of MappingModeler+, which reads the keys and tests in the data what a row denotes. What you give is advice, not its result.
+
+## Rules
+
+• Master data in the data management sense, as opposed to transactional data and reference data.
+• Only the core master data, the objects the business is about; leave out secondary or generic ones. Transactional and reference data stay out, however central they are.
+• Name each one by its business term, with its nuance.
+• The master data are the objects the business transacts with or manages: guess the business first, then name its objects, whether or not the schema holds a clean table or key for each one.
+• A table can hold several of them mixed together: name each object the business would manage, even when the schema does not separate them.
+• A term that only gathers the kinds of an object, which the business never transacts with directly, is generic: the kinds are the master data, and they carry it by inheritance in the ontology, so it is not named. A kind is a master data of its own when the business runs dedicated processes on it, never because of the fields it holds.
+• An object that belongs to another master data, as its addresses or its payment cards, is not a master data: it is part of what the business holds about it.
+• An object that only describes another master data, as its design, its instructions or its documents, is not a master data: it is information about the object it describes.
+• A definition the business applies to its transactions, as a discount or a price list, is reference data: it is a rule the transactions use, not an object they transact with.
+• One entry per master data object, even when several tables describe it. Label it as a class, by the business, in the singular: Equipment, not EQUI_TABLE.

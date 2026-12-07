@@ -22,7 +22,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, McpError, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { readSkills } from "../AI/skills/skills.js";
 import { storeRows } from "./resultStore.js";
 
 import { mcpConfig } from "./config.js";
@@ -37,7 +38,15 @@ const packageJson = requireJson("../../package.json");
 //
 // Strictly cross-cutting: what is true of one tool belongs to that tool's own description, which
 // comes from the SousLeSens code and is sent with tools/list anyway.
-const serverInstructions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "instructions.md"), "utf8");
+const instructionsTemplate = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "instructions.md"), "utf8");
+const skills = readSkills();
+const skillLines = skills.map((skill) => `- \`${skill.uri}\`: ${skill.description}`);
+// a function, or a `$` in a description would be read as a replacement pattern
+const serverInstructions = instructionsTemplate.replace("{skills}", () => skillLines.join("\n"));
+
+const skillMimeType = "text/markdown";
+// "Resource not found" in the MCP specification, absent from the ErrorCode of the SDK
+const resourceNotFoundCode = -32002;
 
 /**
  * Locate the paginable array inside an SLS answer, whatever its envelope.
@@ -265,7 +274,7 @@ function toCallToolResult(descriptor, result) {
  */
 export function buildMcpServer(catalog) {
     const catalogTools = catalog.tools;
-    const server = new Server({ name: "souslesens-vocables", version: packageJson.version }, { capabilities: { tools: { listChanged: false } }, instructions: serverInstructions });
+    const server = new Server({ name: "souslesens-vocables", version: packageJson.version }, { capabilities: { tools: { listChanged: false }, resources: {} }, instructions: serverInstructions });
 
     server.setRequestHandler(ListToolsRequestSchema, async function () {
         const tools = [];
@@ -278,6 +287,20 @@ export function buildMcpServer(catalog) {
             });
         }
         return { tools: tools };
+    });
+
+    server.setRequestHandler(ListResourcesRequestSchema, async function () {
+        const resources = skills.map((skill) => ({ uri: skill.uri, name: skill.name, description: skill.description, mimeType: skillMimeType }));
+        return { resources: resources };
+    });
+
+    server.setRequestHandler(ReadResourceRequestSchema, async function (request) {
+        const requestedSkill = skills.find((skill) => skill.uri === request.params.uri);
+        if (!requestedSkill) {
+            throw new McpError(resourceNotFoundCode, `Unknown resource "${request.params.uri}". Call resources/list to see what is available.`);
+        }
+        const skillContent = { uri: requestedSkill.uri, mimeType: skillMimeType, text: requestedSkill.text };
+        return { contents: [skillContent] };
     });
 
     server.setRequestHandler(CallToolRequestSchema, async function (request) {

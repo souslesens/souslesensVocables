@@ -11,16 +11,7 @@ Domain
 • One sentence naming the business the database serves, as maintenance of offshore equipment, retail sales or hospital admissions.
 
 Master data
-• Master data in the data management sense, as opposed to transactional data and reference data.
-• Only the core master data, the objects the business is about; leave out secondary or generic ones. Transactional and reference data stay out, however central they are.
-• Name each one by its business term, with its nuance.
-• The master data are the objects the business transacts with or manages: guess the business first, then name its objects, whether or not the schema holds a clean table or key for each one.
-• A table can hold several of them mixed together: name each object the business would manage, even when the schema does not separate them.
-• A term that only gathers the kinds of an object, which the business never transacts with directly, is generic: the kinds are the master data, and they carry it by inheritance in the ontology, so it is not named. A kind is a master data of its own when the business runs dedicated processes on it, never because of the fields it holds.
-• An object that belongs to another master data, as its addresses or its payment cards, is not a master data: it is part of what the business holds about it.
-• An object that only describes another master data, as its design, its instructions or its documents, is not a master data: it is information about the object it describes.
-• A definition the business applies to its transactions, as a discount or a price list, is reference data: it is a rule the transactions use, not an object they transact with.
-• One entry per master data object, even when several tables describe it. Label it as a class, by the business, in the singular: Equipment, not EQUI_TABLE.
+{skillRules:master-data}
 • tables names the table or tables whose rows hold its objects, exactly as the description names them; a table may hold several of them.
 
 Evidence query

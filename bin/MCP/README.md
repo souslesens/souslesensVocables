@@ -192,6 +192,7 @@ still returns the full documentation and parameter contract before the call.
 | `slsClient.js`    | fetch wrapper, caller context, HTTP status → actionable message                     |
 | `config.js`       | environment configuration                                                           |
 | `instructions.md` | cross-cutting rules, returned with `initialize` (see below)                         |
+| `../AI/skills/`   | business guides, one `SKILL.md` per topic, served as resources (see below)          |
 
 The single behaviour this server owns is its own policy: **V1 is read-only**, so anything not
 declared `read` is refused. That is a property of this server, not of SousLeSens, which is exactly
@@ -209,6 +210,20 @@ truncation means narrow rather than retry bigger, what the sibling keys mean. An
 tool belongs to that tool's description, which comes from the SousLeSens code and is sent with
 `tools/list` anyway. Repeating it here would recreate the second source of truth this design exists
 to prevent, and would cost tokens twice.
+
+### Business guides are resources
+
+Each `bin/AI/skills/<topic>/SKILL.md` is served as `skill://<topic>/SKILL.md`. Its description is listed
+in the instructions, where `{skills}` stands, so that the model opens a guide only when the question
+needs it. The list sits at the top because a client may cut long instructions. A new topic is a new
+folder and a restart of this server.
+
+The `Rules` section of a guide is also what the AI step it comes from reads: `{skillRules:<topic>}` in a
+prompt is replaced by it, so a rule is written once for MappingModeler+ and for the agents.
+
+MCP leaves to each client how the model opens a resource. The chat bot plugin offers a `read_resource`
+tool and Claude Code has its own; a client that only lets the user attach one never opens a guide by
+itself.
 
 ## Things a reviewer will want to "fix" — don't
 
@@ -276,7 +291,7 @@ queried by URI, it is reached by looking for triples that point at it — and it
 - No MCP prompts yet. `instructions.md` covers the rules an agent must never break, because it is
   delivered automatically; prompts are user-invoked and suit task templates, which is a separate
   piece of work.
-- No resources, no OAuth.
+- No OAuth.
 
 ## Environment variables
 

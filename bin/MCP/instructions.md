@@ -6,6 +6,15 @@ with their taxonomies, properties, OWL restrictions, mappings and a full-text la
 Everything below is true of every tool here. What is true of one tool is in that tool's own
 description, which is worth reading before you give up on a call.
 
+## Read the guide of the topic before you advise
+
+SousLeSens has modelling rules of its own, one guide per topic, served as resources of this server.
+When a question touches a topic below, named or not, read its guide before you answer: its rules win
+over what you know in general. Read it once per conversation, and never claim to follow a guide you
+have not read.
+
+{skills}
+
 ## Ground every claim
 
 Never invent a URI, a label, a definition or a hierarchical link. Anything you assert about an

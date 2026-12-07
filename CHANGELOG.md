@@ -2,6 +2,60 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [3.20.0](https://github.com/souslesens/souslesensVocables/compare/3.19.0...3.20.0) (2026-12-07)
+
+
+### Features
+
+* **ai:** a mapping version is revised in a conversation and validated before MappingModeler opens it ([7d553aa](https://github.com/souslesens/souslesensVocables/commit/7d553aaea89eb2714e031871b8343e0ac61c18bd))
+* **ai:** a MappingModeler mapping is generated from the validated ontology version, with checked and switchable versions ([a09c90a](https://github.com/souslesens/souslesensVocables/commit/a09c90a6b3cab5dd1edaa25de073349c5c6f0f03))
+* **ai:** a running ontology generation can be stopped, its model call is cut at once ([76a4679](https://github.com/souslesens/souslesensVocables/commit/76a46794ef5aac0bcc54656d27647acf40fdedc2))
+* **ai:** a source keeps one ontology in a draft graph, the chatbot changes it at once and can undo ([26a17c2](https://github.com/souslesens/souslesensVocables/commit/26a17c25edc32bf5682a96ef94b9f295a3fa3011))
+* **ai:** an ontology can be generated from a Postgres schema file in place of a database ([b725995](https://github.com/souslesens/souslesensVocables/commit/b7259959aa5626dc4fe0f8d908437bf2b8c0d496))
+* **ai:** build an ontology from a database schema, with streamed OpenRouter answers ([bc51348](https://github.com/souslesens/souslesensVocables/commit/bc51348696ef9c38d946520db02baa380d818764))
+* **aiMappingModeler:** new AI Mapping Modeler tool, a renamed copy of MappingModeler ([3eff5b5](https://github.com/souslesens/souslesensVocables/commit/3eff5b530a13867d3c1f74e86ec9184e170b88f1))
+* **aiMappingModeler:** the columns of a table get class, restriction and implicit object suggestions from a model ([963c3e1](https://github.com/souslesens/souslesensVocables/commit/963c3e1dd3a58eecda48a28801ee71199dd0c3c7))
+* **ai:** ontology versions are checked against their upper ontologies, revised by an agent and validated as a TBOX source ([4d2741a](https://github.com/souslesens/souslesensVocables/commit/4d2741a3d442a9f622344732a4ae20c9b0e0ebc3))
+* **ai:** refused restrictions get a second turn, a version is checked from its graph and validated only without problems ([54920c0](https://github.com/souslesens/souslesensVocables/commit/54920c002b4655337a1ae2ea8a4aa204b414ea4a))
+* **ai:** revision conversations are saved and listed with every version they discussed or saved ([35bc50f](https://github.com/souslesens/souslesensVocables/commit/35bc50f8ab994d1049141e0b70a5b1525aef8ba6))
+* **ai:** the database description given to the models carries the SQL comments of tables and columns ([082c8ed](https://github.com/souslesens/souslesensVocables/commit/082c8ed5f14cefe0a784c410263cacd024f41a79))
+* **ai:** the mapping reads the validated ontology from the graph of its TBOX source, whatever answer format built it ([63e42df](https://github.com/souslesens/souslesensVocables/commit/63e42df58babd6b201eba7f65bdba92c7cb8415c))
+* **api:** GET /ontologyModels/enriched returns the ontology model with its restrictions, axioms, definitions and examples ([d269bdd](https://github.com/souslesens/souslesensVocables/commit/d269bdddfcc7d18f3d55d98a171fb931532b1e9c))
+* **llm:** a local claudeCode provider answers through the claude -p CLI ([40a70e2](https://github.com/souslesens/souslesensVocables/commit/40a70e227f29247bf9eb3bdcb68f3de25c0010bc))
+* **llm:** OpenRouter streams answers that call tools, and caches the system prompt of an agent loop ([d55bd0e](https://github.com/souslesens/souslesensVocables/commit/d55bd0ef88225765d27f1f943c7ef267a60cbe3d))
+* **llm:** the Claude Code adapter streams the answer and the reasoning ([4119c8b](https://github.com/souslesens/souslesensVocables/commit/4119c8b60bffe9156cf429d09f7712931132ca98))
+* **llm:** the claudeCode provider takes the path of the claude CLI, for Windows where spawn cannot run claude.cmd ([1b5730d](https://github.com/souslesens/souslesensVocables/commit/1b5730d56b848390bca7b9c30f9ecdb9374c1280))
+* **mainapp:** add Excel sheet parsing helpers ([516ab43](https://github.com/souslesens/souslesensVocables/commit/516ab4382b7844dfa0ee8e199c7c9975f7426b99))
+* **mainapp:** import multiple Excel sheets in upload modal ([a1b69be](https://github.com/souslesens/souslesensVocables/commit/a1b69bed392378a8ddfff98e3a191069740de4c8))
+* **mainapp:** label Excel sheet and destination table columns ([9e1f842](https://github.com/souslesens/souslesensVocables/commit/9e1f8420505e2e0e2ef9a7f7df573e120278d219))
+* **mainapp:** show arrow between sheet and destination table columns ([8506c4e](https://github.com/souslesens/souslesensVocables/commit/8506c4e4c745ae5b1df62b96e45029c4b9bbe7c1))
+* **mapping-modeler:** drawClassesGraph can draw the implicit model in a given div ([4907073](https://github.com/souslesens/souslesensVocables/commit/49070736cfadd5bc1aea310bfd7cde3b7c76411f))
+* **ontologyFromDb:** the harness verifies in code the building rules it can, and a verifier guards the coherence of the corrections ([82d11dc](https://github.com/souslesens/souslesensVocables/commit/82d11dce51389403656d44da97908bba8beae49b))
+* **ontologyFromDb:** three reviewers score the generated ontology and the model corrects it from their findings ([2ad6e63](https://github.com/souslesens/souslesensVocables/commit/2ad6e6370e82aee8577887d056cb411bc12f9397))
+
+
+### Bug Fixes
+
+* **ai:** a failed restriction fix and the outcome of a run reach the pages that did not start it ([eaa42d6](https://github.com/souslesens/souslesensVocables/commit/eaa42d615eaebe6004c55a0f258c4c7f10b6b7d4))
+* **ai:** a failed write can no longer lose a chatbot change or a validated triple ([ed934aa](https://github.com/souslesens/souslesensVocables/commit/ed934aac4028c44b10b4b44d84633cc8da80ca7e))
+* **ai:** a mapping built on another ontology version than the validated one is no longer validatable ([891e111](https://github.com/souslesens/souslesensVocables/commit/891e111da2fdd32b7a7173cf99850522084c14e7))
+* **ai:** an ontology version number is never given again, even once its run is deleted ([0b80fe5](https://github.com/souslesens/souslesensVocables/commit/0b80fe56f11851778ca62d2accc9a0e68bc5522e))
+* **ai:** columns sharing a code list are no longer one identifier in the generated ontology ([a7ad311](https://github.com/souslesens/souslesensVocables/commit/a7ad31114f41920f94646a01a36ebc5d47dff414))
+* **ai:** generating a version or a mapping counts against the LLM quota of the user ([5e117c5](https://github.com/souslesens/souslesensVocables/commit/5e117c5d735b4f9ea43c2dc711d450ec087604c3))
+* **ai:** the AI tools read dbConnector and the database model at their new place ([45ddfef](https://github.com/souslesens/souslesensVocables/commit/45ddfef1f03cd13ee06250666ad53a41ae72ca68))
+* **ai:** the text a model wrote before a failure is saved as the answer ([0b8a336](https://github.com/souslesens/souslesensVocables/commit/0b8a336b28f9e203b43633c830e6584a15e32760))
+* **api:** data file routes refuse any path outside the data folder ([bc56419](https://github.com/souslesens/souslesensVocables/commit/bc56419eb3e15f11f8810683b732406f678c0591))
+* **api:** resolve the logged-in user from the bearer token in restrictAdmin ([1dd3df8](https://github.com/souslesens/souslesensVocables/commit/1dd3df84faa78a2397ba44110b06bcb6b79cce59))
+* **llm:** an OpenRouter request that receives nothing for too long is stopped ([1a290de](https://github.com/souslesens/souslesensVocables/commit/1a290de0ab2d5cf6095dda0ec55c3ad23b61317a))
+* **llm:** claude -p dying without a reason gives an explicit error, an odd output line no longer crashes the server ([47c75f2](https://github.com/souslesens/souslesensVocables/commit/47c75f2c3073aeb301558a20c15682dbbcad2e47))
+* **llm:** Claude models on OpenRouter go through Anthropic only, where a stop also stops the billing ([7686c18](https://github.com/souslesens/souslesensVocables/commit/7686c18d23cbd8edb3cb07d2f36a27af3dd6dcf0))
+* **llm:** the claude CLI no longer gets the NODE_OPTIONS of the server, which made it exit at once under the VS Code debugger ([2001929](https://github.com/souslesens/souslesensVocables/commit/20019290ac9afcb83092204f10733b65d5e150a6))
+* **mainapp:** align sheet targets in two columns and show table name error ([4eddc58](https://github.com/souslesens/souslesensVocables/commit/4eddc581092f5589c03506aeac7c8200debd6b96))
+* **mainapp:** count rows by range span in Excel sheet summaries ([5aa7649](https://github.com/souslesens/souslesensVocables/commit/5aa7649a34310197f41473383acf9c47786b8ebd))
+* **mainapp:** guard against stale sheet selection in upload modal ([e80a6c4](https://github.com/souslesens/souslesensVocables/commit/e80a6c4ad30caf8e529aeb8253d395d2b7135633))
+* **mainapp:** handle corrupt workbook and unselected sheet table errors ([2f7fa7d](https://github.com/souslesens/souslesensVocables/commit/2f7fa7d460dcc15a0d0fd9b1115a1ad28564000c))
+* **mapping-modeler:** the implicit model drawn in a given div shows up on a large mapping ([cc2cc3a](https://github.com/souslesens/souslesensVocables/commit/cc2cc3a6381d6d117e23a7ec54a11b9cc6ff87ed))
+
 ## [3.19.0](https://github.com/souslesens/souslesensVocables/compare/3.18.0...3.19.0) (2026-11-27)
 
 

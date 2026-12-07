@@ -19,10 +19,10 @@ export default function () {
     }
 
     GET.apiDoc = {
-        summary: "What does this URI mean in this source",
+        summary: "What do these URIs mean in this source",
         description:
-            "Full description of one class given by its URI: its label, super classes, predicates and relations, keyed by class URI. " +
-            "Same answer as `/ask/termClassesInfos`, starting from a URI instead of a term. " +
+            "Full description of classes given by their URIs: their label, super classes, predicates and relations, keyed by class URI. " +
+            "Same answer as `/ask/termClassesInfos`, starting from URIs instead of a term. " +
             "Combines a label and super class query, a predicate query and a restriction query in one call.",
         operationId: "askUriClassesInfos",
         "x-mcp": {
@@ -31,14 +31,17 @@ export default function () {
                     name: "sls_uri_infos",
                     access: "read",
                     description:
-                        "Understands one class given by its URI: its label, its super classes, its predicates and the relations its restrictions declare, keyed by class URI. " +
-                        "Takes a URI only: from plain words, use sls_term_infos, which returns the same description for every class matching the words, so never call this one on a URI sls_term_infos already described. " +
+                        "Understands classes given by their URIs: the label, the super classes, the predicates and the relations the restrictions declare of each, keyed by class URI. " +
+                        "Pass the classes you need together, up to " +
+                        Ask.uriClassesInfosMaxUris +
+                        " per call, rather than one call per class. " +
+                        "Takes URIs only: from plain words, use sls_term_infos, which returns the same description for every class matching the words, so never call this one on a URI sls_term_infos already described. " +
                         "Reads the graph of the source alone, not its imports.",
                     params: {
                         sourceLabel: { type: "string", required: true, description: "Source to look in." },
-                        uri: { type: "string", required: true, description: "URI of the class to describe." },
+                        uris: { type: "string[]", required: true, description: "URIs of the classes to describe, all in the source named by sourceLabel." },
                     },
-                    query: { sourceLabel: "{sourceLabel}", uri: "{uri}" },
+                    query: { sourceLabel: "{sourceLabel}", uri: "{uris}" },
                 },
             ],
         },
@@ -47,17 +50,22 @@ export default function () {
             {
                 name: "uri",
                 in: "query",
-                type: "string",
+                type: "array",
+                items: { type: "string" },
+                collectionFormat: "multi",
                 required: true,
-                description: "URI of the class to describe. Example: `http://datalenergies.total.com/resource/tsf/iso-14224-iof/FailureMode`.",
+                description:
+                    "URI of a class to describe, repeated to describe several classes in one call, up to " +
+                    Ask.uriClassesInfosMaxUris +
+                    ". Example: `http://datalenergies.total.com/resource/tsf/iso-14224-iof/FailureMode`.",
             },
         ],
         responses: {
             200: {
-                description: "Map `class URI → description of that class`, holding the requested URI only. Its fields are empty when the URI is absent from the source graph.",
+                description: "Map `class URI → description of that class`, one key per requested URI. Its fields are empty when the URI is absent from the source graph.",
                 schema: {
                     type: "object",
-                    description: "The one key is the requested URI.",
+                    description: "The keys are the requested URIs.",
                     additionalProperties: {
                         type: "object",
                         properties: {

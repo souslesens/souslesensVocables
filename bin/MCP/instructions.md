@@ -31,8 +31,8 @@ write by hand. Try them before assembling that chain yourself.
   are in `sls_list_sources`.
 - `sls_knowledge_model_graph`: what a source is about. First call on a source you do not know.
 - `sls_term_infos`: what a term means, with its predicates and relations.
-- `sls_uri_infos`: the same description for one class already resolved to a URI. Reading a node is
-  this call, not a per-predicate chain.
+- `sls_uri_infos`: the same description for classes already resolved to URIs, given together.
+  Reading nodes is this call, not a per-predicate chain nor a call per node.
 - `sls_two_terms_paths`: how two terms are connected.
 - `sls_terms_linked_classes`: what a term can be attached to, and through which property.
 

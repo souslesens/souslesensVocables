@@ -28,12 +28,33 @@ var Ask = {
             Ask.fillClassesInfos(user, source, termUrisMap, callback);
         });
     },
-    getUriClassesInfos: function (user, source, uri, callback) {
-        // characters that cannot sit inside a SPARQL IRIREF, so the uri cannot break out of <...>
-        if (!Ask.isValidIri(uri)) {
-            return callback("uri is not a valid IRI: " + uri);
+    // keeps the GET query string far under the 16 KB header limit of Node, and the rows of one query under its limit
+    uriClassesInfosMaxUris: 50,
+    getUriClassesInfos: function (user, source, uris, callback) {
+        if (uris.length > Ask.uriClassesInfosMaxUris) {
+            var tooManyUrisMessage = "at most " + Ask.uriClassesInfosMaxUris + " uris per call, " + uris.length + " given: split the list";
+            return callback(tooManyUrisMessage);
         }
-        var uriInfos = { id: uri, label: null, ancestors: [], predicates: [], relations: [] };
+        // characters that cannot sit inside a SPARQL IRIREF, so a uri cannot break out of <...>
+        var invalidUris = uris.filter(function (uri) {
+            return !Ask.isValidIri(uri);
+        });
+        if (invalidUris.length > 0) {
+            var invalidUrisMessage = "uri is not a valid IRI: " + invalidUris.join(", ");
+            return callback(invalidUrisMessage);
+        }
+        var uriInfosMap = {};
+        var labelsByUri = {};
+        uris.forEach(function (uri) {
+            uriInfosMap[uri] = { id: uri, label: null, ancestors: [], predicates: [], relations: [] };
+            labelsByUri[uri] = [];
+        });
+        var distinctUris = Object.keys(uriInfosMap);
+        var urisInBrackets = distinctUris.map(function (uri) {
+            return "<" + uri + ">";
+        });
+        // in a subquery: bound in the same group as the path, Virtuoso answers "transitive start not given"
+        var classValuesSubquery = "{ select ?class where { values ?class { " + urisInBrackets.join(" ") + " } } } ";
         Ask.getSourceInfos(user, source, function (err, sourceInfos) {
             if (err) {
                 return callback(err);
@@ -43,31 +64,30 @@ var Ask = {
             }
             var query =
                 "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> " +
-                "select distinct ?label ?ancestor from <" +
+                "select distinct ?class ?label ?ancestor from <" +
                 sourceInfos.graphUri +
-                "> where { { <" +
-                uri +
-                "> rdfs:label ?label } UNION { <" +
-                uri +
-                "> rdfs:subClassOf+ ?ancestor filter (!isBlank(?ancestor)) } } limit 10000";
+                "> where { " +
+                classValuesSubquery +
+                "{ ?class rdfs:label ?label } UNION { ?class rdfs:subClassOf+ ?ancestor filter (!isBlank(?ancestor)) } } limit 10000";
             Ask.executeSparqlQuery(source, query, function (err, sparqlResult) {
                 if (err) {
                     return callback(err);
                 }
-                var labels = [];
                 sparqlResult.results.bindings.forEach(function (binding) {
-                    if (binding.label && labels.indexOf(binding.label.value) < 0) {
-                        labels.push(binding.label.value);
+                    var classUri = binding.class.value;
+                    if (binding.label && labelsByUri[classUri].indexOf(binding.label.value) < 0) {
+                        labelsByUri[classUri].push(binding.label.value);
                     }
-                    if (binding.ancestor && uriInfos.ancestors.indexOf(binding.ancestor.value) < 0) {
-                        uriInfos.ancestors.push(binding.ancestor.value);
+                    if (binding.ancestor && uriInfosMap[classUri].ancestors.indexOf(binding.ancestor.value) < 0) {
+                        uriInfosMap[classUri].ancestors.push(binding.ancestor.value);
                     }
                 });
                 // one label per language, sorted so the pick does not follow the endpoint row order
-                labels.sort();
-                uriInfos.label = labels.length > 0 ? labels[0] : null;
-                var uriInfosMap = {};
-                uriInfosMap[uri] = uriInfos;
+                distinctUris.forEach(function (uri) {
+                    var labels = labelsByUri[uri];
+                    labels.sort();
+                    uriInfosMap[uri].label = labels.length > 0 ? labels[0] : null;
+                });
                 Ask.fillClassesInfos(user, source, uriInfosMap, callback);
             });
         });

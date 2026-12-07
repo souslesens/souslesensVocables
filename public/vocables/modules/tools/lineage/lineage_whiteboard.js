@@ -295,9 +295,8 @@ var Lineage_whiteboard = (function () {
                 return MainController.errorAlert(err);
             }
             $("#lateralPanelDiv").load("./modules/tools/lineage/html/lateralPanel.html", function () {
-                Lineage_whiteboard.initWhiteboardTab();
-
-                Lineage_whiteboard.mountChatbotPlugin();
+                // the chat bot fills the Skills section of the whiteboard tab, so it waits for that tab
+                Lineage_whiteboard.initWhiteboardTab(Lineage_whiteboard.mountChatbotPlugin);
                 //  Lineage_whiteboard.initClassesTab();
 
                 if (self._pendingDataLoaded) {
@@ -5299,9 +5298,10 @@ attrs.color=self.getSourceColor(superClassValue)
      * @memberof module:graphActions
      * Initializes the whiteboard tab in the UI by loading the necessary HTML content and configuring actions.
      * This includes binding event listeners and setting up the tab's content.
+     * @param {Function} [callback] - Called once the tab content is in place.
      * @returns {void}
      */
-    self.initWhiteboardTab = function () {
+    self.initWhiteboardTab = function (callback) {
         if ($("#whiteboardTab").children().length == 0) {
             $("#whiteboardTab").load("./modules/tools/lineage/html/whiteboardTab.html", function (s) {
                 $("#WhiteboardTabButton").addClass("slsv-tabButtonSelected");
@@ -5321,7 +5321,12 @@ attrs.color=self.getSourceColor(superClassValue)
                         UI.resetWindowSize();
                     },
                 });
+                if (callback) {
+                    callback();
+                }
             });
+        } else if (callback) {
+            callback();
         }
     };
 
@@ -5491,10 +5496,10 @@ attrs.color=self.getSourceColor(superClassValue)
             },
             self.makeChatbotDockResizable,
         );
-        // the plugin is versioned apart from SLS, an older one has no Skills tab
-        if (typeof chatbotController.mountSkillsTab === "function") {
-            $("#lineage_skillsTabButton").css("display", "");
-            chatbotController.mountSkillsTab("#skillsTab");
+        // the plugin is versioned apart from SLS, an older one has no skill buttons
+        if (typeof chatbotController.mountSkillButtons === "function") {
+            $("#lineage_skillsSection").css("display", "");
+            chatbotController.mountSkillButtons("#lineage_skillButtons");
         }
     };
 

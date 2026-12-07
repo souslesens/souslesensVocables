@@ -6,7 +6,10 @@ const postgresIdentifierMaxBytes = 63;
 const utf8Encoder = new TextEncoder();
 // the data_type information_schema.columns gives the postgres text, date and time types
 const postgresTextDataTypes = ["text", "character varying", "character"];
-const postgresDateDataTypes = ["date", "timestamp without time zone", "timestamp with time zone", "time without time zone", "time with time zone"];
+// a time holds no day: filtered as text
+const postgresDayDataTypes = ["date", "timestamp without time zone", "timestamp with time zone"];
+const postgresDateDataTypes = [...postgresDayDataTypes, "time without time zone", "time with time zone"];
+const postgresNumericDataTypes = ["smallint", "integer", "bigint", "numeric", "real", "double precision"];
 // no equality, which SELECT DISTINCT needs
 const postgresDataTypesSelectedAsText = ["xml", "json", "point", "line", "lseg", "box", "path", "polygon", "circle"];
 
@@ -154,7 +157,16 @@ export function getDatabaseName(datasource, json) {
     return databaseSources?.[datasource]?.name ?? datasource;
 }
 
-export function extractRelationMap(json) {
+// the filters offered on a column not in the mapping follow its postgres type
+function getPostgresDataTypeRange(dataType) {
+    if (postgresNumericDataTypes.includes(dataType)) return "xsd:decimal";
+    if (postgresDayDataTypes.includes(dataType)) return "xsd:dateTime";
+    return "xsd:string";
+}
+
+// dataTypesByDatasource: the database model, table -> { column -> data_type } by datasource. With it, every column of
+// the table of a class becomes a data property of the class (semanticRelationKind "tableColumn")
+export function extractRelationMap(json, dataTypesByDatasource = {}) {
     if (!json?.nodes || !json?.edges) {
         throw new Error("Invalid mapping JSON: nodes and edges are required");
     }
@@ -478,6 +490,46 @@ export function extractRelationMap(json) {
                 range,
                 format,
             });
+        }
+    }
+
+    // the table of a class is the table of its identity column, where planPathTablesAndColumns reads it first.
+    // Identity columns of one class in several tables are unrelated individuals: each table is listed
+    const findIdentityColumn = buildIdentityColumnFinder(json);
+    const subjectNodeByTableByClass = new Map();
+    const classColumnIds = [...classByColumn.keys()];
+    classColumnIds.sort((leftColumnId, rightColumnId) => compareColumns(nodesById.get(leftColumnId).data, nodesById.get(rightColumnId).data));
+    for (const columnNodeId of classColumnIds) {
+        const columnNode = nodesById.get(columnNodeId);
+        // a virtual column is no column of the database
+        if (columnNode.data.type !== "Column" || !findIdentityColumn(columnNode.data).isIdentityColumn) continue;
+        const classUri = classByColumn.get(columnNodeId);
+        if (!subjectNodeByTableByClass.has(classUri)) subjectNodeByTableByClass.set(classUri, new Map());
+        const subjectNodeByTable = subjectNodeByTableByClass.get(classUri);
+        if (!subjectNodeByTable.has(columnNode.data.dataTable)) subjectNodeByTable.set(columnNode.data.dataTable, columnNode);
+    }
+    for (const [classUri, subjectNodeByTable] of subjectNodeByTableByClass) {
+        for (const [table, subjectNode] of subjectNodeByTable) {
+            const datasource = getDatasource(subjectNode.data, json);
+            const dataTypeByColumn = dataTypesByDatasource[datasource]?.[table] ?? {};
+            for (const [columnName, dataType] of Object.entries(dataTypeByColumn)) {
+                const range = getPostgresDataTypeRange(dataType);
+                addMapping([classUri, "tableColumn", table, columnName].join(KEY_SEPARATOR), {
+                    kind: "dataProperty",
+                    semanticRelationKind: "tableColumn",
+                    subjectClassMappingKind: classMappingKindByColumn.get(subjectNode.id),
+                    from: subjectNode.data,
+                    to: findColumnData(table, columnName, datasource),
+                    subjectUri: classUri,
+                    subjectLabel: getClassLabel(classUri, json),
+                    predicateLabel: columnName,
+                    objectUri: range,
+                    objectLabel: getRangeLabel(range, json),
+                    range,
+                    format: null,
+                    dataType,
+                });
+            }
         }
     }
 

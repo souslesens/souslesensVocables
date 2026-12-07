@@ -152,7 +152,28 @@ var Lineage_sqlDataExtractor = (function () {
                 });
             },
             function () {
+                if (mappingJson !== self.currentMappingJson) {
+                    return;
+                }
                 self.dataTypesByDatasource = dataTypesByDatasource;
+                self.currentRelationsMap = MappingsToSql.extractRelationMap(mappingJson, dataTypesByDatasource);
+
+                // the columns of the class tables come with the data types: a class clicked before gets them now
+                var pathTree = $("#sqlDataExtractor_jstreeDiv").jstree(true);
+                var pathRootNode = pathTree && pathTree.get_node(self.pathTreeRootId);
+                if (!pathRootNode) {
+                    return;
+                }
+                var checkedNodes = JstreeWidget.getjsTreeCheckedNodes("sqlDataExtractor_jstreeDiv");
+                pathRootNode.children.forEach(function (classId) {
+                    var classTreeNode = pathTree.get_node(classId);
+                    JstreeWidget.deleteNode("sqlDataExtractor_jstreeDiv", classTreeNode.children);
+                    self.addClassToTree({ id: classId, label: classTreeNode.data.label });
+                });
+                checkedNodes.forEach(function (checkedNode) {
+                    pathTree.check_node(checkedNode.id);
+                });
+                self.updateFilterIcons();
             },
         );
     };
@@ -451,11 +472,10 @@ var Lineage_sqlDataExtractor = (function () {
         var nonObjectProperties = [];
         // the bot skips its property list when given one
         var chosenPropertyId = "";
-        for (const [key, values] of self.currentRelationsMap) {
-            var mapping = values[0];
-            if (mapping.kind != "dataProperty" || mapping.subjectUri != classNodeId) {
-                continue;
-            }
+        // the bot lists what the tree shows under the class, with its labels
+        var pathTree = $("#sqlDataExtractor_jstreeDiv").jstree(true);
+        pathTree.get_node(classNodeId).children.forEach(function (key) {
+            var mapping = self.currentRelationsMap.get(key)[0];
             // the bot names its SPARQL variable varName_<property id>, a short id keeps it a plain word
             var propertyId = "p" + nonObjectProperties.length;
             keyByVariable[self.filterVariableName + "_" + propertyId] = key;
@@ -466,10 +486,10 @@ var Lineage_sqlDataExtractor = (function () {
             var datatype = self.numericRangeRegex.test(mapping.range) ? "xsd:decimal" : mapping.range;
             nonObjectProperties.push({
                 id: propertyId,
-                label: mapping.predicateLabel,
+                label: pathTree.get_node(key).data.label,
                 datatype: datatype.replace(self.xsdPrefixRegex, "http://www.w3.org/2001/XMLSchema#"),
             });
-        }
+        });
         if (nonObjectProperties.length == 0) {
             return UI.message("no datatype property to filter on this class");
         }
@@ -561,11 +581,11 @@ var Lineage_sqlDataExtractor = (function () {
                 filterLabelsByKey[key] = (filterLabelsByKey[key] || []).concat(sqlFilter.filterLabel);
             }
         });
-        for (const [key, values] of self.currentRelationsMap) {
+        for (const [key] of self.currentRelationsMap) {
             if (!pathTree.get_node(key)) {
                 continue;
             }
-            var propertyText = values[0].predicateLabel;
+            var propertyText = pathTree.get_node(key).data.label;
             if (filterLabelsByKey[key]) {
                 var removeFilterButton = $("<button>")
                     .addClass("slsv-invisible-button filterIcon")
@@ -741,27 +761,84 @@ var Lineage_sqlDataExtractor = (function () {
         ];
         JstreeWidget.addNodesToJstree("sqlDataExtractor_jstreeDiv", self.pathTreeRootId, jstreedata);
 
-        jstreedata = [];
+        var classColumnMappingByKey = {};
+        var propertyKeys = [];
+        var classTables = {};
         for (const [key, values] of self.currentRelationsMap) {
-            // a key holds one value per mapped column, the tree shows the key once
             var mapping = values[0];
-            if (mapping.subjectUri == node.id && mapping.kind == "dataProperty") {
-                jstreedata.push({
-                    id: key,
-                    text: mapping.predicateLabel,
-                    parent: node.id,
-                    data: {
-                        type: mapping.objectUri,
-                        path: key,
-                        state: {
-                            checked: true,
-                        },
-                    },
-                });
+            if (mapping.subjectUri != node.id || mapping.kind != "dataProperty") {
+                continue;
             }
+            if (mapping.semanticRelationKind != "tableColumn") {
+                propertyKeys.push(key);
+                continue;
+            }
+            classColumnMappingByKey[key] = mapping;
+            classTables[mapping.to.dataTable] = 1;
         }
+        var isSingleClassTable = Object.keys(classTables).length == 1;
+        var getColumnText = function (column) {
+            if (isSingleClassTable && classTables[column.dataTable]) {
+                return column.id;
+            }
+            return column.dataTable + "." + column.id;
+        };
+        var getColumnDataTypeTitle = function (column) {
+            var dataTypesByTable = self.dataTypesByDatasource[column.datasource] || {};
+            var dataTypeByColumn = dataTypesByTable[column.dataTable] || {};
+            return dataTypeByColumn[column.id] || "";
+        };
 
-        JstreeWidget.addNodesToJstree("sqlDataExtractor_jstreeDiv", node.id, jstreedata);
+        // a mapped property takes the place of the column it is read on, its filter keeps the range and date format
+        jstreedata = [];
+        var propertyTableColumns = {};
+        propertyKeys.forEach(function (key) {
+            // one value per mapped column: a class table first, then a stable order, never the order of the JSON
+            var propertyMappings = self.currentRelationsMap.get(key).slice();
+            propertyMappings.sort(function (leftMapping, rightMapping) {
+                var leftColumn = leftMapping.to.dataTable + "." + leftMapping.to.id;
+                var rightColumn = rightMapping.to.dataTable + "." + rightMapping.to.id;
+                return leftColumn.localeCompare(rightColumn);
+            });
+            var readMapping = propertyMappings.find((propertyMapping) => classTables[propertyMapping.to.dataTable]) || propertyMappings[0];
+            propertyTableColumns[readMapping.to.dataTable + "." + readMapping.to.id] = 1;
+            var propertyText = getColumnText(readMapping.to) + " → " + readMapping.predicateLabel;
+            jstreedata.push({
+                id: key,
+                text: propertyText,
+                parent: node.id,
+                a_attr: { title: getColumnDataTypeTitle(readMapping.to) },
+                data: {
+                    label: propertyText,
+                    type: readMapping.objectUri,
+                    path: key,
+                    state: {
+                        checked: true,
+                    },
+                },
+            });
+        });
+        for (var columnKey in classColumnMappingByKey) {
+            var columnMapping = classColumnMappingByKey[columnKey];
+            if (propertyTableColumns[columnMapping.to.dataTable + "." + columnMapping.to.id]) {
+                continue;
+            }
+            var columnText = getColumnText(columnMapping.to);
+            jstreedata.push({
+                id: columnKey,
+                text: columnText,
+                parent: node.id,
+                a_attr: { title: getColumnDataTypeTitle(columnMapping.to) },
+                data: {
+                    label: columnText,
+                    type: columnMapping.objectUri,
+                    path: columnKey,
+                },
+            });
+        }
+        jstreedata.sort((leftTreeNode, rightTreeNode) => leftTreeNode.text.localeCompare(rightTreeNode.text));
+
+        JstreeWidget.addNodesToJstree("sqlDataExtractor_jstreeDiv", node.id, jstreedata, { positionLast: true });
     };
 
     return self;

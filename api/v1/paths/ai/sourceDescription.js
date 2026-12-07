@@ -1,5 +1,5 @@
 import userManager from "../../../../bin/user.js";
-import llmClient from "../../../../bin/AI/llmClient.js";
+import llmClient from "../../../../bin/AI/llm/llmClient.js";
 import { readMainConfig } from "../../../../model/config.js";
 import { sourceModel } from "../../../../model/sources.js";
 import { getSourceDescriptionPrompt } from "../../../../bin/AI/sourceDescription.js";

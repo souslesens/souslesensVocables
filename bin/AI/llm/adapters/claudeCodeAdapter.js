@@ -128,6 +128,8 @@ function createClaudeCodeAdapter(claudeCodeConfig) {
 
         const cliEnvironment = { ...process.env };
         apiBillingVariables.forEach((variableName) => delete cliEnvironment[variableName]);
+        // the --inspect-publish-uid a VS Code debugger sets on the server makes the CLI exit at once, without a word
+        delete cliEnvironment.NODE_OPTIONS;
         const outputLimit = maxTokens ?? claudeCodeConfig.maxTokens;
         if (outputLimit) {
             cliEnvironment.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(outputLimit);

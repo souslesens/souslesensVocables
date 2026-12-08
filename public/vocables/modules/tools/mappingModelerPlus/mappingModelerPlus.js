@@ -189,26 +189,23 @@ var MappingModelerPlus = (function () {
     self.highlightedLinkClassNodeId = null;
     // the legend keys of each node of the links graph, for a legend of what is shown
     self.linkLegendKeysByNodeId = {};
-    // the assumption { class, superClass } each superclass node of the links graph stands for
-    self.linkAssumptionByNodeId = {};
     // { databaseId, columnsByTable } of the database open, read by the forms of the changes made by hand
     self.databaseColumns = null;
     // the database whose schema the dialog draws, whose tables show their sample rows from the graph
     self.schemaDialogDataSource = null;
-    // the links graph, in canvas pixels: the distance between two rings of class trees around the center, the trees a
-    // ring holds per ring of distance, the height of a superclass above its class, and the line of a link by its key
+    // the links graph, in canvas pixels: the distance between two rings of classes around the center, the classes a
+    // ring holds per ring of distance, and the line of a link by its key
     self.linkRingSpacing = 500;
     self.linkRingCapacityStep = 6;
-    self.linkSuperClassRise = 200;
     self.linkKeyDashes = { declared: false, ai: [8, 6], row: [2, 5] };
     // an arrow joining links on several kinds of key is drawn with the first kind of this order among them
     self.linkKeyKindOrder = ["declared", "ai", "row"];
     self.linkArrowStyle = { color: "#409304", fadedColor: "#b9d6a4", decidedWidth: 3, proposedWidth: 1.5, oppositeRoundness: 0.2, labelBackground: "rgba(255,255,255,0.9)" };
     self.linkFocusAnimation = { duration: 400 };
-    // a clicked class gathers the trees its links reach on a circle around it, at least this far, back to their ring after
+    // a clicked class gathers the classes its links reach on a circle around it, at least this far, back to their ring after
     self.linkFocusRadius = 400;
-    // in radians, canvas y downward: from upper right clockwise to upper left
-    self.linkFocusFreeSector = { start: -Math.PI / 4, span: (3 * Math.PI) / 2 };
+    // in radians, canvas y downward: the whole circle from the top
+    self.linkFocusSector = { start: -Math.PI / 2, span: 2 * Math.PI };
     self.linkRingPositionByNodeId = {};
     // in screen pixels, how far from the line or the label of a shown link a click still takes it
     self.linkClickTolerance = 12;
@@ -1242,10 +1239,10 @@ var MappingModelerPlus = (function () {
         return classLabel;
     };
 
-    // drawn as the class steps draw an entry: one tree per class of steps 1 to 3, keyed by the class label the links of the
-    // server name, its superclass above it, or each superclass it may still take with its %, on rings around the center
-    // (placeLinkClasses). The links between two nodes are one arrow, shown with its label when its class is clicked
-    // (highlightLinkClass); one proposed under an assumed superclass starts from or ends on that superclass. Its line tells its key
+    // one node per class of steps 1 to 3, keyed by the class label the links of the server name, its decided superclass
+    // under its label, on rings around the center (placeLinkClasses). The links between two classes under one superclass
+    // assumption are one arrow, shown with its label when its class is clicked (highlightLinkClass): two classes get one
+    // arrow per superclass one of them may still take. Its line tells its key
     self.drawLinksGraph = function () {
         var classLegendItem = self.getLegendItem("Class");
         var linkClasses = [];
@@ -1271,16 +1268,15 @@ var MappingModelerPlus = (function () {
                 if (decidedParent) {
                     self.decidedSuperClassByClass[classLabel] = decidedParent.parentLabel;
                 }
+                var nodeLabel = self.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : self.currentSource, classLabel);
                 linkClasses.push({
                     label: classLabel,
-                    nodeLabel: self.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : self.currentSource, classLabel),
+                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + self.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     isEvent: guessKey == "eventsGuess",
                     guessKey: guessKey,
                     ringRank: self.linkRingOrder.indexOf(guessKey),
                     // an entry left open until the links is undecided
                     isDecided: Boolean(guessEntry.decision) && !guessEntry.decision.isLeftToLinks,
-                    superClassOptions: decidedParent ? [decidedParent] : parentOptions,
-                    isSuperClassDecided: Boolean(decidedParent),
                     definition: guessEntry.definition,
                 });
             });
@@ -1290,10 +1286,8 @@ var MappingModelerPlus = (function () {
 
         var nodes = [];
         var edges = [];
-        var superClassNodeIdByAssumption = {};
         self.linkClassNodeIdByNodeId = {};
         self.linkLegendKeysByNodeId = {};
-        self.linkAssumptionByNodeId = {};
         linkClasses.forEach(function (linkClass) {
             var classNodeId = self.linkNodeIdByLabel[linkClass.label];
             self.linkClassNodeIdByNodeId[classNodeId] = classNodeId;
@@ -1312,44 +1306,40 @@ var MappingModelerPlus = (function () {
                 data: { id: classNodeId, label: linkClass.nodeLabel, type: "Class" },
                 title: linkClass.definition,
             });
-            linkClass.superClassOptions.forEach(function (parentOption, parentIndex) {
-                var superClassNodeId = classNodeId + "|" + parentOption.parentId;
-                superClassNodeIdByAssumption[linkClass.label + "|" + parentOption.parentLabel] = superClassNodeId;
-                self.linkAssumptionByNodeId[superClassNodeId] = { class: linkClass.label, superClass: parentOption.parentLabel };
-                self.linkClassNodeIdByNodeId[superClassNodeId] = classNodeId;
-                self.linkLegendKeysByNodeId[superClassNodeId] = ["upperClass", linkClass.isSuperClassDecided ? "subClassOf" : "possibleSuperClass"];
-                var superClassLabel = self.getClassLabel(parentOption.parentSource, parentOption.parentLabel);
-                nodes.push({
-                    id: superClassNodeId,
-                    label: superClassLabel,
-                    shape: classLegendItem.shape,
-                    color: self.classKindColors.upperClass,
-                    x: classPosition.x + (parentIndex - (linkClass.superClassOptions.length - 1) / 2) * self.superClassSpacing,
-                    y: classPosition.y - self.linkSuperClassRise,
-                    data: { id: parentOption.parentId, label: superClassLabel, type: "Class" },
-                });
-                var superClassEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, superClassNodeId, linkClass.isSuperClassDecided ? "" : parentOption.probability + "%", "rdfs:subClassOf");
-                superClassEdge.dashes = !linkClass.isSuperClassDecided;
-                // a curved edge bends around a support point the focus of a class does not move
-                superClassEdge.smooth = false;
-                edges.push(superClassEdge);
-            });
         });
 
         self.linkRingPositionByNodeId = {};
         nodes.forEach((node) => (self.linkRingPositionByNodeId[node.id] = { x: node.x, y: node.y }));
 
-        // the links between the same two nodes make one arrow, labelled with its best option and the number of its links
-        var getEndNodeId = function (classLabel, assumption) {
-            var superClassNodeId = assumption && assumption.class == classLabel ? superClassNodeIdByAssumption[classLabel + "|" + assumption.superClass] : null;
-            var endNodeId = superClassNodeId || self.linkNodeIdByLabel[classLabel];
-            return endNodeId;
-        };
+        // the links between the same two classes under the same superclass assumption make one arrow, labelled with its best
+        // option and the number of its links
         var linkArrowById = {};
-        var addToArrow = function (link, fromNodeId, toNodeId, option, isDecided) {
-            var arrowId = fromNodeId + ">" + toNodeId;
+        // the arrows joining the same two classes, either way: each bends its own way
+        var arrowIdsByClassPair = {};
+        var addToArrow = function (link, option, isDecided) {
+            var fromNodeId = self.linkNodeIdByLabel[link.fromClass];
+            var toNodeId = self.linkNodeIdByLabel[link.toClass];
+            var assumption = option && option.assumes ? option.assumes : null;
+            var arrowId = fromNodeId + ">" + toNodeId + (assumption ? "|" + assumption.class + "|" + assumption.superClass : "");
             if (!linkArrowById[arrowId]) {
-                linkArrowById[arrowId] = { id: arrowId, from: fromNodeId, to: toNodeId, keyKinds: [], decidedOption: null, bestOption: null, isEveryLinkDecided: true };
+                var classPair = [fromNodeId, toNodeId];
+                classPair.sort();
+                var classPairKey = classPair.join(">");
+                if (!arrowIdsByClassPair[classPairKey]) {
+                    arrowIdsByClassPair[classPairKey] = [];
+                }
+                arrowIdsByClassPair[classPairKey].push(arrowId);
+                linkArrowById[arrowId] = {
+                    id: arrowId,
+                    from: fromNodeId,
+                    to: toNodeId,
+                    assumption: assumption,
+                    pairArrowIds: arrowIdsByClassPair[classPairKey],
+                    keyKinds: [],
+                    decidedOption: null,
+                    bestOption: null,
+                    isEveryLinkDecided: true,
+                };
                 self.linksByEdgeId[arrowId] = [];
             }
             var linkArrow = linkArrowById[arrowId];
@@ -1371,11 +1361,9 @@ var MappingModelerPlus = (function () {
             var decidedOption = link.decision ? (link.propertyOptions || []).find((option) => option.propertyIri == link.decision.propertyIri) : null;
             var drawnOptions = decidedOption ? [decidedOption] : self.getVisibleLinkOptions(link);
             if (drawnOptions.length == 0) {
-                addToArrow(link, getEndNodeId(link.fromClass, null), getEndNodeId(link.toClass, null), null, false);
+                addToArrow(link, null, false);
             }
-            drawnOptions.forEach(function (option) {
-                addToArrow(link, getEndNodeId(link.fromClass, option.assumes), getEndNodeId(link.toClass, option.assumes), option, Boolean(decidedOption));
-            });
+            drawnOptions.forEach((option) => addToArrow(link, option, Boolean(decidedOption)));
         });
         self.linkArrows = Object.values(linkArrowById);
         self.linkArrows.forEach(function (linkArrow) {
@@ -1383,7 +1371,9 @@ var MappingModelerPlus = (function () {
             var labelOption = linkArrow.decidedOption || linkArrow.bestOption;
             var probabilityText = labelOption && !linkArrow.decidedOption ? " " + labelOption.probability + "%" : "";
             var propertyText = labelOption ? labelOption.propertyLabel + (labelOption.inverse ? " (inverse)" : "") + probabilityText : "no proposal";
-            linkArrow.label = propertyText + (arrowLinkCount > 1 ? ", " + arrowLinkCount + " relations" : "");
+            var isAssumptionOpen = Boolean(linkArrow.assumption) && !self.decidedSuperClassByClass[linkArrow.assumption.class];
+            var assumptionText = isAssumptionOpen ? " if " + linkArrow.assumption.class + " is a " + linkArrow.assumption.superClass : "";
+            linkArrow.label = propertyText + assumptionText + (arrowLinkCount > 1 ? ", " + arrowLinkCount + " relations" : "");
             var keyKind = self.linkKeyKindOrder.find((orderedKeyKind) => linkArrow.keyKinds.indexOf(orderedKeyKind) > -1);
             linkArrow.keyKind = keyKind;
             edges.push({
@@ -1395,8 +1385,9 @@ var MappingModelerPlus = (function () {
                 width: linkArrow.isEveryLinkDecided ? self.linkArrowStyle.decidedWidth : self.linkArrowStyle.proposedWidth,
                 color: self.linkArrowStyle.fadedColor,
                 arrows: { to: { enabled: true, type: "arrow" } },
-                // two opposite arrows bend apart
-                smooth: linkArrowById[linkArrow.to + ">" + linkArrow.from] ? { type: "curvedCW", roundness: self.linkArrowStyle.oppositeRoundness } : false,
+                // the arrows of one pair of classes bend apart, each a little more than the one before
+                smooth:
+                    linkArrow.pairArrowIds.length > 1 ? { type: "curvedCW", roundness: self.linkArrowStyle.oppositeRoundness * (linkArrow.pairArrowIds.indexOf(linkArrow.id) + 1) } : false,
                 font: { color: self.linkArrowStyle.color, background: self.linkArrowStyle.labelBackground },
                 data: { id: linkArrow.id },
             });
@@ -1521,8 +1512,7 @@ var MappingModelerPlus = (function () {
         var treeShiftByClassNodeId = {};
         reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
             var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
-            // the sector above the class is left to its superclasses
-            var angle = self.linkFocusFreeSector.start + (self.linkFocusFreeSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
+            var angle = self.linkFocusSector.start + (self.linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
             treeShiftByClassNodeId[reachedClassNodeId] = {
                 x: classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
                 y: classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
@@ -1536,12 +1526,8 @@ var MappingModelerPlus = (function () {
             var nodeUpdate = { id: treeNodeId, hidden: shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
             return nodeUpdate;
         });
-        // vis draws the edges of a hidden node: the superclass edges of the trees left out are hidden as well
-        var graphEdges = self.guessGraph.data.edges.get();
-        var superClassEdges = graphEdges.filter((edge) => !self.linksByEdgeId[edge.id]);
-        var superClassEdgeUpdates = superClassEdges.map((edge) => ({ id: edge.id, hidden: shownNodeIds.indexOf(edge.from) < 0 }));
         self.guessGraph.data.nodes.update(nodeUpdates);
-        self.guessGraph.data.edges.update(arrowUpdates.concat(superClassEdgeUpdates));
+        self.guessGraph.data.edges.update(arrowUpdates);
         self.guessGraph.network.fit({ nodes: shownNodeIds, animation: self.linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
         self.renderStepLegend(legendKeys);
@@ -1737,10 +1723,6 @@ var MappingModelerPlus = (function () {
             return;
         }
         var clickedClassNodeId = self.linkClassNodeIdByNodeId[clickedNodeOrEdgeId];
-        // a superclass node is a proposal of its class, not the class
-        if (clickedClassNodeId && clickedClassNodeId != clickedNodeOrEdgeId) {
-            return;
-        }
         if (clickedClassNodeId) {
             self.highlightLinkClass(clickedClassNodeId);
             return;
@@ -1750,13 +1732,12 @@ var MappingModelerPlus = (function () {
             return;
         }
         var clickedArrow = self.linkArrows.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
-        var arrowAssumption = self.linkAssumptionByNodeId[clickedArrow.from] || self.linkAssumptionByNodeId[clickedArrow.to] || null;
         self.entryCard = null;
-        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: arrowAssumption };
+        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.assumption };
         self.renderLinkCard();
     };
 
-    // the options of a link its arrow draws: those assuming the superclass the arrow starts from or ends on, or none
+    // the options of a link its arrow draws: those assuming the superclass of the arrow, or none
     self.getArrowLinkOptions = function (link, arrowAssumption) {
         var visibleOptions = self.getVisibleLinkOptions(link);
         var arrowOptions = visibleOptions.filter(function (option) {

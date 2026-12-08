@@ -21,7 +21,7 @@ const superClassOptionInputs = {
 const changeGuessTool = {
     name: "change_guess",
     description:
-        "Change a guess of MappingModeler+ as the user asks: the master data of step 1, the important classes of step 2, the association classes of step 3, the links of step 4 or the class mappings of step 5. Saved in the mapping and drawn at once. The change names what to do:\n" +
+        "Change a guess of MappingModeler+ as the user asks: the master data of step 1, the important classes of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
         "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
@@ -33,7 +33,7 @@ const changeGuessTool = {
         "- add_reading: add a reading of what one row denotes (newLabel, rowIs, inData, askBusiness, definition of its class, superClassOptions).\n" +
         "- remove_reading: remove a reading with its class; a decision on it is undone.\n" +
         "- remove_entry: remove the entry with its readings and classes.\n" +
-        "- add_entry: add a class (steps 1 and 2) or an association (step 3) the AI missed (newLabel, definition, tables holding its rows, the main one first, superClassOptions), " +
+        "- add_entry: add a class (steps 1 and 2) or an orchestration class (step 3) the AI missed (newLabel, definition, tables holding its rows, the main one first, superClassOptions), " +
         "after reading the tables in the data; it is decided as any entry.\n" +
         "- set_entry_tables: change the tables holding the rows of an entry (entry, tables, the main one first); a table whose rows are other things, only naming the class in a column, is not one of them; " +
         "the links of step 4 are computed again from the tables.\n" +
@@ -84,7 +84,7 @@ const changeGuessTool = {
             entry: {
                 type: "string",
                 description:
-                    "Label of the master data, of the important class, of the association class or, on step 4, of the link, as in the guess; every change but add_local_class, add_entry and add_link names one.",
+                    "Label of the master data, of the important class, of the orchestration class or, on step 4, of the link, as in the guess; every change but add_local_class, add_entry and add_link names one.",
             },
             link: { type: "string", description: "The id of the link the change acts on, on step 4. Copy it from the linksGuess the user sees." },
             property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the link the change acts on." },
@@ -189,7 +189,7 @@ export default function () {
                 JSON.stringify(keyDetection.aiKeys.masterDataGuess) +
                 "\n\n# Important classes guess, step 2\n\n" +
                 JSON.stringify(keyDetection.aiKeys.importantClassesGuess || "not guessed yet") +
-                "\n\n# Association classes guess, step 3\n\n" +
+                "\n\n# Orchestration classes guess, step 3\n\n" +
                 JSON.stringify(keyDetection.aiKeys.eventsGuess || "not guessed yet") +
                 "\n\n# Links guess, step 4\n\n" +
                 JSON.stringify(keyDetection.aiKeys.linksGuess || "not guessed yet") +

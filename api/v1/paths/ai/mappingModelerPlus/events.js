@@ -17,7 +17,7 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Associations: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Orchestration classes: " + stepText });
             };
             const guessed = await guessEvents(source, databaseId, found.userInfo, tellStep);
             if (guessed.error) {
@@ -32,9 +32,9 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the association classes joining the classes of a database, step 3 of MappingModeler+",
+        summary: "Guess the orchestration classes joining the classes of a database, step 3 of MappingModeler+",
         description:
-            "The model names the tables holding each class of steps 1 and 2, then the associations of the business joining them (events, processes, relationships), " +
+            "The model names the tables holding each class of steps 1 and 2, then the orchestration classes of the business joining them (events, processes, relationships), " +
             "held by tables or implicit in columns, read and classified as the classes of steps 1 and 2. An undecided class is given with its alternatives. Written in the mapping as aiKeys.eventsGuess.",
         operationId: "mappingModelerPlusEvents",
         parameters: [

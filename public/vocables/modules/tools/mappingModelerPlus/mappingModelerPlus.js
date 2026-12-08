@@ -65,14 +65,14 @@ var MappingModelerPlus = (function () {
             reasonLabel: "Why important",
         },
         {
-            label: "Associations",
+            label: "Orchestration classes",
             guessKey: "eventsGuess",
             chatStep: "events",
             guessRoute: "events",
             runText:
-                "The AI now guesses the associations of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
-            entryLegend: "Association class",
-            entryNoun: "association classes",
+                "The AI now guesses the orchestration classes of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
+            entryLegend: "Orchestration class",
+            entryNoun: "orchestration classes",
             reasonLabel: "Why",
         },
         {
@@ -212,7 +212,7 @@ var MappingModelerPlus = (function () {
     self.linkClickTolerance = 12;
     // the start a reading of the model repeats, which the card already writes
     self.rowIsPrefixRegex = /^one row is\s+/i;
-    // the associations join the other classes: they sit at the center, the master data around them, the important classes
+    // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
     // outside
     self.linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
     // the superclass decided for each class drawn on the links graph, by class label: the options assuming another one drop out
@@ -665,7 +665,7 @@ var MappingModelerPlus = (function () {
         var confirmationText =
             "Delete everything the AI found and decided on " +
             databaseName +
-            ": its keys, master data, important classes, associations, relations, every decision taken and the chat?\nThe AI starts again from scratch, which takes several minutes.";
+            ": its keys, master data, important classes, orchestration classes, relations, every decision taken and the chat?\nThe AI starts again from scratch, which takes several minutes.";
         if (!confirm(confirmationText)) {
             return;
         }
@@ -804,7 +804,7 @@ var MappingModelerPlus = (function () {
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
     self.classKindColors = { masterDataGuess: "#2a9d8f", importantClassesGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
-    self.classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Association", upperClass: "Class of the upper ontologies" };
+    self.classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
 
     // the color of a class of steps 1 to 3 by its label, blue for any other class
     self.getClassKindColor = function (classLabel) {
@@ -837,8 +837,8 @@ var MappingModelerPlus = (function () {
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
             masterDataGuess: { section: "nodes", label: self.classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
             importantClassesGuess: { section: "nodes", label: self.classKindLabels.importantClassesGuess, color: self.classKindColors.importantClassesGuess, swatch: "box" },
-            eventsGuess: { section: "nodes", label: "Association", color: self.classKindColors.eventsGuess, swatch: "box" },
-            associationClass: { section: "nodes", label: "Association", color: self.classKindColors.eventsGuess, swatch: "frame" },
+            eventsGuess: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classKindColors.upperClass, swatch: "box" },
             columnTarget: { section: "nodes", label: "Value class", color: self.getLegendItem("Class").color, swatch: "box" },
@@ -1274,7 +1274,7 @@ var MappingModelerPlus = (function () {
         linkClasses.forEach(function (linkClass) {
             var classNodeId = self.linkNodeIdByLabel[linkClass.label];
             self.linkClassNodeIdByNodeId[classNodeId] = classNodeId;
-            var classKindKey = linkClass.isEvent ? "associationClass" : linkClass.guessKey;
+            var classKindKey = linkClass.isEvent ? "orchestrationClass" : linkClass.guessKey;
             self.linkLegendKeysByNodeId[classNodeId] = linkClass.isDecided ? [classKindKey] : [classKindKey, "undecidedClass"];
             var classPosition = positionByClass[linkClass.label];
             nodes.push({
@@ -1398,7 +1398,7 @@ var MappingModelerPlus = (function () {
         });
     };
 
-    // the center of each class tree, by class label: the most linked association at the center, then rings outward, a new
+    // the center of each class tree, by class label: the most linked orchestration class at the center, then rings outward, a new
     // ring for each kind of linkRingOrder; each class at the mean angle of its neighbours placed on the rings before, the
     // ring spread evenly in that order
     self.placeLinkClasses = function (linkClasses, links) {
@@ -1553,7 +1553,7 @@ var MappingModelerPlus = (function () {
     };
 
     // what carries a link in the database, in one line: the join of a foreign key with whether the AI found its keys,
-    // the row holding both classes, or the columns of the row carrying an implicit association
+    // the row holding both classes, or the columns of the row carrying an implicit orchestration class
     self.getLinkKeyText = function (link) {
         if (link.sameRowTable) {
             return "same row of " + link.sameRowTable;
@@ -3015,7 +3015,7 @@ var MappingModelerPlus = (function () {
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(false)">Add a relation on a key</span>';
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(true)">Add a relation on a row</span>';
         } else if (guessKey != "mappingGuess") {
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an association" : "a class") + "</span>";
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an orchestration class" : "a class") + "</span>";
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLocalClassDialog()">Add a local class above classes</span>';
         } else {
             return;
@@ -3192,7 +3192,7 @@ var MappingModelerPlus = (function () {
         UI.clampAndCenterDialog("smallDialogDiv");
     };
 
-    // a class of steps 1 and 2 or an association of step 3 the AI missed, with its tables; its superclass is chosen after,
+    // a class of steps 1 and 2 or an orchestration class of step 3 the AI missed, with its tables; its superclass is chosen after,
     // as for any entry
     self.showAddEntryDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");

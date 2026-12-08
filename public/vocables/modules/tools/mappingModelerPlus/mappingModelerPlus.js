@@ -33,6 +33,9 @@ var MappingModelerPlus = (function () {
     // the trees of the graph, one per entry, in canvas pixels: one superclass slot per option, wider than the longest
     // superclass label
     self.superClassSpacing = 280;
+    // the dialog of the card, in pixels and as a share of the window height
+    self.cardDialogWidth = 560;
+    self.cardDialogMaxHeightRatio = 0.85;
     self.startViewScale = 0.8;
     // in ms, the time the graph takes to end the fits of its opening
     self.startViewDuration = 4000;
@@ -242,6 +245,7 @@ var MappingModelerPlus = (function () {
             self.drawWorkflowTabs();
             MappingModelerPlusChat.mount(self.getChatContext, self.replaceGuess, self.prepareSource);
             $("#lateralPanelDiv").load("./modules/tools/mappingModelerPlus/html/mappingModelerPlusLeftPanel.html", function () {
+                self.initCardDialog();
                 $("#mappingModelerPlus_deleteAllButton").on("click", self.deleteAllAiKeys);
                 self.readMappingDatabases(function (error) {
                     if (error) {
@@ -319,6 +323,39 @@ var MappingModelerPlus = (function () {
         self.endProgress("");
         self.currentDatabaseId = null;
         MappingModelerPlusChat.unmount();
+        $("#mappingModelerPlus_card").dialog("destroy").remove();
+    };
+
+    // the card lives in a dialog of its own, created again at each opening of the tool; closing it empties it, which the
+    // redraws after a change read as no card open
+    self.initCardDialog = function () {
+        var formerCardDiv = $("#mappingModelerPlus_card");
+        if (formerCardDiv.hasClass("ui-dialog-content")) {
+            formerCardDiv.dialog("destroy");
+        }
+        formerCardDiv.remove();
+        $("<div id='mappingModelerPlus_card'>").dialog({
+            autoOpen: false,
+            width: self.cardDialogWidth,
+            maxHeight: $(window).height() * self.cardDialogMaxHeightRatio,
+            close: () => $("#mappingModelerPlus_card").empty(),
+        });
+    };
+
+    self.openCard = function (title) {
+        var cardDiv = $("#mappingModelerPlus_card");
+        cardDiv.dialog("option", "title", title);
+        if (!cardDiv.dialog("isOpen")) {
+            cardDiv.dialog("open");
+        }
+    };
+
+    self.closeCard = function () {
+        var cardDiv = $("#mappingModelerPlus_card");
+        cardDiv.empty();
+        if (cardDiv.dialog("isOpen")) {
+            cardDiv.dialog("close");
+        }
     };
 
     // what the chat sees of the screen: the database and the card open, with the choices shown on it
@@ -651,7 +688,7 @@ var MappingModelerPlus = (function () {
         self.drawWorkflowTabs();
         $("#mappingModelerPlus_databaseName").text(self.databaseSources[databaseId].name || databaseId);
         self.endProgress("");
-        $("#mappingModelerPlus_card").empty();
+        self.closeCard();
         self.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
         self.clearGuessGraph();
         MappingModelerPlusChat.hide();
@@ -926,7 +963,7 @@ var MappingModelerPlus = (function () {
         self.entryCard = null;
         self.currentLinkCard = null;
         self.currentMappingCard = null;
-        $("#mappingModelerPlus_card").empty();
+        self.closeCard();
         self.drawWorkflowTabs();
         var workflowStep = self.workflowSteps[stepIndex];
         if (workflowStep.isBuildStep) {
@@ -1817,6 +1854,7 @@ var MappingModelerPlus = (function () {
         });
         footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenText)), undoButton);
         cardDiv.append(footer);
+        self.openCard(link.fromClass + " -> " + link.toClass);
     };
 
     // the decision of a link goes in the keys of the database in the mapping, read again right before the write so
@@ -2179,7 +2217,7 @@ var MappingModelerPlus = (function () {
             var backButton = $("<button type='button' id='mappingModelerPlus_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 self.currentMappingCard = null;
-                $("#mappingModelerPlus_card").empty();
+                self.closeCard();
                 self.drawGuessGraph();
             });
             $("#mappingModelerPlus_mappingBack").remove();
@@ -2335,6 +2373,7 @@ var MappingModelerPlus = (function () {
         var mappingView = self.getMappingTableViews(cardState);
         cardDiv.append(headerPanel, self.getMappingInstanceDiv(cardState), self.getMappingColumnsDiv(cardState, mappingView), footer);
         self.drawMappingClassGraph(mappingView);
+        self.openCard(classMapping.classLabel);
     };
 
     // the identifier, the URI and the label of the instance, each changeable before Apply; the URI reads as the row gives
@@ -2805,7 +2844,7 @@ var MappingModelerPlus = (function () {
         if (self.currentMappingCard) {
             var savedClassMapping = guess.classMappings.find((classMapping) => classMapping.classLabel == self.currentMappingCard.classMapping.classLabel);
             if (!savedClassMapping) {
-                return $("#mappingModelerPlus_card").empty();
+                return self.closeCard();
             }
             self.currentMappingCard = self.getMappingCardState(savedClassMapping);
             return self.renderMappingCard();
@@ -2813,7 +2852,7 @@ var MappingModelerPlus = (function () {
         if (self.currentLinkCard) {
             var savedLink = (guess.links || []).find((candidateLink) => candidateLink.id == self.currentLinkCard.link.id);
             if (!savedLink) {
-                return $("#mappingModelerPlus_card").empty();
+                return self.closeCard();
             }
             var arrowLinks = Object.values(self.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
             self.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: self.currentLinkCard.assumption };
@@ -2825,7 +2864,7 @@ var MappingModelerPlus = (function () {
         }
         var changedEntry = self.getGuessEntries(guess).find((guessEntry) => guessEntry.label == card.entry.label);
         if (!changedEntry) {
-            return $("#mappingModelerPlus_card").empty();
+            return self.closeCard();
         }
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
         var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
@@ -3024,6 +3063,7 @@ var MappingModelerPlus = (function () {
             $("<div class='masterData-footerButtons'>").append(undoButton, leaveOpenButton, applyButton),
         );
         cardDiv.append(footer);
+        self.openCard(entry.label);
     };
 
     // what one row is under a reading, without the "One row is" its title already says

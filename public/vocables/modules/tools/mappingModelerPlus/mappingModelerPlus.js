@@ -37,6 +37,8 @@ var MappingModelerPlus = (function () {
     self.cardDialogWidth = 560;
     self.cardDialogMaxHeightRatio = 0.85;
     self.findingsDialogWidthRatio = 0.9;
+    // the place of the finding target in a row of getAiFindingRows
+    self.findingTargetIndex = 7;
     self.startViewScale = 0.8;
     // in ms, the time the graph takes to end the fits of its opening
     self.startViewDuration = 4000;
@@ -349,6 +351,7 @@ var MappingModelerPlus = (function () {
         if (!cardDiv.dialog("isOpen")) {
             cardDiv.dialog("open");
         }
+        cardDiv.dialog("moveToTop");
     };
 
     self.closeCard = function () {
@@ -609,6 +612,9 @@ var MappingModelerPlus = (function () {
                 } else if (node.data.type == "csvSource" || isTableWithRows) {
                     items.viewSampleData = { label: "view sample data", action: () => self.showSampleData(node) };
                 }
+                if (node.data.type == "table") {
+                    items.viewTableSchema = { label: "view schema", action: () => self.showDatabaseSchema(node.data.datasource, node.data.id, false) };
+                }
                 return items;
             },
         };
@@ -625,8 +631,9 @@ var MappingModelerPlus = (function () {
         AIDataSourceManager.currentConfig = { csvSources: self.csvSources, currentDataSource: self.schemaDialogDataSource };
     };
 
-    // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found
-    self.showDatabaseSchema = function (databaseId) {
+    // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found;
+    // focusTable centers it, isFocusTableOnly keeps that table and the tables its keys join, over the dialog opened
+    self.showDatabaseSchema = function (databaseId, focusTable, isFocusTableOnly) {
         var dataSource = { id: databaseId, schemaFile: self.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, tableKeys: null };
         async.series(
             [
@@ -659,11 +666,18 @@ var MappingModelerPlus = (function () {
                 if (error) {
                     return MainController.errorAlert("Schema not read: " + error);
                 }
+                if (focusTable && !dataSource.tables[focusTable]) {
+                    return UI.message("No table " + focusTable + " in the database");
+                }
                 self.schemaDialogDataSource = dataSource;
                 self.setAiMappingModelerDataSources();
-                $("#mainDialogDiv").html("<div id='mappingModelerPlus_schemaGraphDiv' style='width: 90vw; height: 80vh'></div>");
-                UI.openDialog("mainDialogDiv", { title: "Schema of " + (self.databaseSources[databaseId].name || databaseId) });
-                AIDatabaseSchemaGraph.drawDatabaseSchema("mappingModelerPlus_schemaGraphDiv");
+                var schemaDialogDivId = isFocusTableOnly ? "smallDialogDiv" : "mainDialogDiv";
+                var schemaGraphDivId = isFocusTableOnly ? "mappingModelerPlus_tableSchemaGraphDiv" : "mappingModelerPlus_schemaGraphDiv";
+                var schemaGraphSize = isFocusTableOnly ? "width: 60vw; height: 60vh" : "width: 90vw; height: 80vh";
+                $("#" + schemaDialogDivId).html("<div id='" + schemaGraphDivId + "' style='" + schemaGraphSize + "'></div>");
+                var schemaTitle = isFocusTableOnly ? "Table " + focusTable + " and its keys" : "Schema of " + (self.databaseSources[databaseId].name || databaseId);
+                UI.openDialog(schemaDialogDivId, { title: schemaTitle });
+                AIDatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, focusTable, isFocusTableOnly);
             },
         );
     };
@@ -1646,8 +1660,8 @@ var MappingModelerPlus = (function () {
         // AI text is shown as text, never as html
         var textRender = $.fn.dataTable.render.text();
         var columns = [
-            { title: "Class", render: textRender },
-            { title: "Tables", render: self.renderFindingChips },
+            { title: "Class", render: textRender, className: "aiFindings-class" },
+            { title: "Tables", render: self.renderFindingChips, className: "aiFindings-tables" },
             { title: "AI suggestions", render: self.renderFindingChips, className: "aiFindings-suggestions" },
             { title: "Reason", render: textRender, className: "aiFindings-text" },
             { title: "Definition", render: textRender, className: "aiFindings-text" },
@@ -1664,6 +1678,77 @@ var MappingModelerPlus = (function () {
         $("#mainDialogDiv").dialog("option", { title: "Everything the AI found", width: $(window).width() * self.findingsDialogWidthRatio });
         Export.dataTable.columns.adjust();
         UI.clampAndCenterDialog("mainDialogDiv");
+        $("#dataTableDivExport tbody").on("click", "td", function (event) {
+            var findingCell = $(this);
+            var rowCells = Export.dataTable.row(findingCell.closest("tr")).data();
+            var findingTarget = rowCells[self.findingTargetIndex];
+            var chipElement = $(event.target).closest(".aiFindings-chip");
+            var cellChips = rowCells[Export.dataTable.cell(this).index().column];
+            var clickedChip = chipElement.length > 0 ? cellChips[chipElement.attr("data-chip-index")] : null;
+            if (findingCell.hasClass("aiFindings-class")) {
+                return self.showFindingCard(findingTarget, null);
+            }
+            if (!clickedChip) {
+                return;
+            }
+            if (findingCell.hasClass("aiFindings-tables")) {
+                return self.showDatabaseSchema(self.currentDatabaseId, clickedChip.label, true);
+            }
+            if (findingCell.hasClass("aiFindings-suggestions")) {
+                self.showFindingCard(findingTarget, clickedChip);
+            }
+        });
+    };
+
+    // the card of a class or a relation of the findings table, in its own step; a suggestion clicked is the choice
+    // pointed in the card, to be validated there
+    self.showFindingCard = function (findingTarget, suggestionChip) {
+        if (self.currentStepIndex != findingTarget.stepIndex) {
+            self.showStep(findingTarget.stepIndex);
+        }
+        if (findingTarget.link) {
+            self.showLinkFindingCard(findingTarget.link, suggestionChip ? suggestionChip.option : null);
+        } else {
+            // the guess may have been read again since the table was drawn: the entry is found by its label
+            var entryNodeIds = Object.keys(self.entryByNodeId);
+            var entryNodeId = entryNodeIds.find((nodeId) => self.entryByNodeId[nodeId].label == findingTarget.guessEntry.label);
+            if (!entryNodeId) {
+                return UI.message(findingTarget.guessEntry.label + " is no longer in the guess");
+            }
+            self.showEntryCard({ id: entryNodeId });
+            if (suggestionChip) {
+                self.entryCard.superClassId = suggestionChip.parentId;
+                self.entryCard.pointedSuperClassId = suggestionChip.parentId;
+                self.renderEntryCard();
+            }
+        }
+        var pointedOption = $("#mappingModelerPlus_card .masterData-pointed")[0];
+        if (pointedOption) {
+            pointedOption.scrollIntoView({ block: "center" });
+        }
+    };
+
+    // the arrow of the link drawing the pointed option, under its superclass assumption, else its first arrow: a decided
+    // link draws only its decided option
+    self.showLinkFindingCard = function (link, pointedOption) {
+        var arrowsOfLink = self.linkArrows.filter((candidateArrow) => self.linksByEdgeId[candidateArrow.id].some((edgeLink) => edgeLink.id == link.id));
+        var pointedArrow = !pointedOption
+            ? null
+            : arrowsOfLink.find(function (candidateArrow) {
+                  var arrowLink = self.linksByEdgeId[candidateArrow.id].find((edgeLink) => edgeLink.id == link.id);
+                  var arrowOptions = self.getArrowLinkOptions(arrowLink, candidateArrow.assumption);
+                  var isPointedOptionArrow = arrowOptions.some((option) => option.propertyIri == pointedOption.propertyIri);
+                  return isPointedOptionArrow;
+              });
+        var linkArrow = pointedArrow || arrowsOfLink[0];
+        if (!linkArrow) {
+            return UI.message(link.fromClass + " -> " + link.toClass + " is no longer in the guess");
+        }
+        self.highlightLinkClass(self.linkClassNodeIdByNodeId[linkArrow.from]);
+        self.showLinksCard({ id: linkArrow.id });
+        self.currentLinkCard.link = self.linksByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
+        self.currentLinkCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
+        self.renderLinkCard();
     };
 
     // [{ label, probability, isDecided }] as chips; the CSV strips the html of the display, the hidden separators keep
@@ -1674,8 +1759,9 @@ var MappingModelerPlus = (function () {
             var plainText = chipTexts.join(", ");
             return plainText;
         }
-        var chipHtmls = chips.map(function (chip) {
+        var chipHtmls = chips.map(function (chip, chipIndex) {
             var chipElement = $("<span class='aiFindings-chip'>").text(chip.label).toggleClass("aiFindings-decidedChip", Boolean(chip.isDecided));
+            chipElement.attr("data-chip-index", chipIndex);
             if (chip.probability) {
                 chipElement.append(" ", $("<span class='aiFindings-probability'>").text(chip.probability + "%"));
             }
@@ -1685,8 +1771,8 @@ var MappingModelerPlus = (function () {
         return chipsHtml;
     };
 
-    // [[class, table chips, suggestion chips, reason, definition, step index, decision]], in the order of the columns of
-    // showAiFindings
+    // [[class, table chips, suggestion chips, reason, definition, step index, decision, finding target]], in the order of
+    // the columns of showAiFindings; the finding target, past the last column, is what a click on the row opens
     self.getAiFindingRows = function () {
         var aiKeys = self.currentAiKeys;
         var findingRows = [];
@@ -1703,9 +1789,15 @@ var MappingModelerPlus = (function () {
                 var tableChips = entryTables.map((table) => ({ label: table }));
                 var parentOptions = self.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
                 var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
-                var parentChips = parentOptions.map((parentOption) => ({ label: parentOption.parentLabel, probability: parentOption.probability, isDecided: parentOption == decidedParent }));
+                var parentChips = parentOptions.map((parentOption) => ({
+                    label: parentOption.parentLabel,
+                    probability: parentOption.probability,
+                    isDecided: parentOption == decidedParent,
+                    parentId: parentOption.parentId,
+                }));
                 var decisionText = guessEntry.decision ? (decidedParent ? "subClassOf " + decidedParent.parentLabel : "Decided") : "Not decided";
-                findingRows.push([classLabel, tableChips, parentChips, guessEntry.reason, guessEntry.definition, stepIndex, decisionText]);
+                var findingTarget = { stepIndex: stepIndex, guessEntry: guessEntry };
+                findingRows.push([classLabel, tableChips, parentChips, guessEntry.reason, guessEntry.definition, stepIndex, decisionText, findingTarget]);
             });
         });
         var linksStepIndex = self.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == "linksGuess");
@@ -1714,10 +1806,16 @@ var MappingModelerPlus = (function () {
             var tableChips = linkTables.map((table) => ({ label: table }));
             var propertyOptions = link.propertyOptions || [];
             var decidedOption = link.decision ? propertyOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
-            var propertyChips = propertyOptions.map((option) => ({ label: self.getAssumptionText(option) + option.propertyLabel, probability: option.probability, isDecided: option == decidedOption }));
+            var propertyChips = propertyOptions.map((option) => ({
+                label: self.getAssumptionText(option) + option.propertyLabel,
+                probability: option.probability,
+                isDecided: option == decidedOption,
+                option: option,
+            }));
             var relationLabel = link.fromClass + " -> " + link.toClass;
             var keyReason = "joined by " + self.getLinkKeyText(link);
-            findingRows.push([relationLabel, tableChips, propertyChips, keyReason, "", linksStepIndex, decidedOption ? decidedOption.propertyLabel : "Not decided"]);
+            var findingTarget = { stepIndex: linksStepIndex, link: link };
+            findingRows.push([relationLabel, tableChips, propertyChips, keyReason, "", linksStepIndex, decidedOption ? decidedOption.propertyLabel : "Not decided", findingTarget]);
         });
         return findingRows;
     };
@@ -1836,6 +1934,7 @@ var MappingModelerPlus = (function () {
             var probability = $("<div class='masterData-probability'>").append($("<div class='masterData-probabilityBar'>").append(probabilityFill), $("<span>").text(option.probability + "%"));
             var optionTitle = self.getClassLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
+            optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
                 var openAssumption = option.assumes && !self.decidedSuperClassByClass[option.assumes.class] ? option.assumes : null;
@@ -3041,7 +3140,8 @@ var MappingModelerPlus = (function () {
                     ["Under", localClass ? localClass.superClassLabel : null],
                     ["Impact", parentOption.impact],
                 ];
-                superClassDiv.append(getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, pickSuperClass));
+                var superClassButton = getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, pickSuperClass);
+                superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == card.pointedSuperClassId));
             });
         }
         cardDiv.append(superClassDiv);

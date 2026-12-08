@@ -418,6 +418,19 @@
         opacity: 0.7;
         font-size: 11px;
     }
+    .aiFindings-class,
+    .aiFindings-tables .aiFindings-chip,
+    .aiFindings-suggestions .aiFindings-chip {
+        cursor: pointer;
+    }
+    .aiFindings-class:hover {
+        color: #3e3efc;
+        text-decoration: underline;
+    }
+    /* the choice clicked in the findings table, to be validated in the card */
+    .masterData-pointed {
+        box-shadow: 0 0 0 3px #ffb000;
+    }
     .aiFindings-separator {
         display: none;
     }

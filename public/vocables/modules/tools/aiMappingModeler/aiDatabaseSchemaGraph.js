@@ -82,7 +82,8 @@ var AIDatabaseSchemaGraph = (function () {
     };
 
     // graphDiv: the dialog of MappingModeler+
-    self.drawDatabaseSchema = function (graphDiv) {
+    // focusTable: the table centered instead of the most linked one; isFocusTableOnly: only it and the tables its keys join
+    self.drawDatabaseSchema = function (graphDiv, focusTable, isFocusTableOnly) {
         self.hasMappingGraph = !graphDiv;
         var schemaGraphDiv = graphDiv || self.graphDiv;
         var dataSource = AIDataSourceManager.currentConfig.currentDataSource;
@@ -124,6 +125,10 @@ var AIDatabaseSchemaGraph = (function () {
             });
         });
 
+        if (isFocusTableOnly) {
+            edges = edges.filter((edge) => edge.from == focusTable || edge.to == focusTable);
+        }
+
         var linkCountByTable = {};
         edges.forEach(function (edge) {
             linkCountByTable[edge.from] = (linkCountByTable[edge.from] || 0) + 1;
@@ -139,6 +144,9 @@ var AIDatabaseSchemaGraph = (function () {
 
         var nodes = [];
         for (var table in dataSource.tables) {
+            if (isFocusTableOnly && table != focusTable && !linkCountByTable[table]) {
+                continue;
+            }
             var mappedColumns = mappedColumnsByTable[table] || [];
             // the other columns are in the table details of the context menu, the boxes stay small
             var primaryKeyRows = self.getOrderedColumnRows(table).filter(function (columnRow) {
@@ -239,8 +247,9 @@ var AIDatabaseSchemaGraph = (function () {
                     ],
                 },
             });
-            if (centralTable) {
-                schemaGraph.network.focus(centralTable, { scale: self.readableScale });
+            var focusedTable = focusTable || centralTable;
+            if (focusedTable) {
+                schemaGraph.network.focus(focusedTable, { scale: self.readableScale });
             }
         });
     };

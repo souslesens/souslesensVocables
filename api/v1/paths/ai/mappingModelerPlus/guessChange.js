@@ -1,5 +1,6 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { changeGuess } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -23,7 +24,7 @@ export default function () {
             res.status(200).json({ summary: changed.summary, guessKey: changed.guessKey, guess: changed.guess, nextGuesses: changed.nextGuesses });
         } catch (error) {
             console.error("mappingModelerPlus/guessChange route error:", error);
-            res.status(error.status || 500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 

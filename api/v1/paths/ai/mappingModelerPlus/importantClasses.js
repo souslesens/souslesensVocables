@@ -2,6 +2,7 @@ import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { guessImportantClasses } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -26,7 +27,7 @@ export default function () {
             res.status(200).json({ importantClassesGuess: guessed.importantClassesGuess, nextGuesses: guessed.nextGuesses });
         } catch (error) {
             console.error("mappingModelerPlus/importantClasses route error:", error);
-            res.status(error.status || 500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 

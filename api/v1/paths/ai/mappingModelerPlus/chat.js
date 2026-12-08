@@ -7,6 +7,7 @@ import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDataba
 import { runEvidenceQuery, changeGuess, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const workflowChatPromptPath = join(currentDirectory, "../../../../../bin/AI/aiMappingModeler/prompts/workflow_chat.md");
@@ -259,9 +260,9 @@ export default function () {
             }
             console.error("mappingModelerPlus/chat route error:", error);
             if (!res.headersSent) {
-                return res.status(error.status || 500).json({ error: error.message });
+                return res.status(error.status || 500).json({ error: describeExecutionError(error) });
             }
-            sendProgress({ type: "error", error: error.message });
+            sendProgress({ type: "error", error: describeExecutionError(error) });
             res.end();
         }
     }

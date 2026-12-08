@@ -83,6 +83,8 @@ function getDirectionKey(fromColumn, toColumn) {
     return directionKey;
 }
 
+const maxParallelPairReadings = 10;
+
 // the properties whose domain or range fit both classes of each { fromClass, toClass }, by "fromClass toClass", read as
 // the plugin checks its restrictions: the source with every ontology it imports, directly or not
 async function readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext) {
@@ -96,12 +98,21 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
     // a name of its own: the runner keeps a model by source name, and two requests may run at once
     const checkSource = source + "#restrictionSuggestion" + Date.now() + Math.random();
     globalThis.Config.sources[checkSource] = { ...globalThis.Config.sources[source], imports: preparedSource.checkedOntologies };
-    const pairReadings = classPairKeys.map(function (classPairKey) {
-        const classPair = classPairsByKey[classPairKey];
-        return getPairProperties(checkSource, classPair.fromClass, classPair.toClass, userContext);
-    });
-    // every reading ends before the check source goes, a failed one included
-    const settledReadings = await Promise.allSettled(pairReadings);
+    // a few readings at a time: a few hundred at once make the triple store drop its connections
+    const settledReadings = [];
+    for (let batchStart = 0; batchStart < classPairKeys.length; batchStart += maxParallelPairReadings) {
+        const batchKeys = classPairKeys.slice(batchStart, batchStart + maxParallelPairReadings);
+        const batchReadings = batchKeys.map(function (classPairKey) {
+            const classPair = classPairsByKey[classPairKey];
+            return getPairProperties(checkSource, classPair.fromClass, classPair.toClass, userContext);
+        });
+        // every reading ends before the check source goes, a failed one included
+        const settledBatch = await Promise.allSettled(batchReadings);
+        settledReadings.push(...settledBatch);
+        if (settledBatch.some((settledReading) => settledReading.status == "rejected")) {
+            break;
+        }
+    }
     delete globalThis.Config.sources[checkSource];
     const fittingPropertiesByClassPair = {};
     for (const [classPairIndex, settledReading] of settledReadings.entries()) {

@@ -1,6 +1,7 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { prepareSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { startKeyDetection, followKeyDetection } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -28,7 +29,7 @@ export default function () {
             res.status(200).json({ databaseErrors: preparedSource.databaseErrors });
         } catch (error) {
             console.error(error);
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: describeExecutionError(error) });
         }
     }
 

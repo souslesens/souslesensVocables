@@ -2,6 +2,7 @@ import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { guessLinks } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -26,7 +27,7 @@ export default function () {
             res.status(200).json({ linksGuess: guessed.linksGuess });
         } catch (error) {
             console.error("mappingModelerPlus/links route error:", error);
-            res.status(error.status || 500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 

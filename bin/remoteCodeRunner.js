@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import async from "async";
 import httpProxy from "./httpProxy.js";
 import UserRequestFiltering from "./userRequestFiltering.js";
+import { describeExecutionError } from "./errorText.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -480,7 +481,8 @@ function callVocablesFunction(moduleName, functionName, args, userContext) {
     return new Promise(function (resolve, reject) {
         RemoteCodeRunner.runVocablesFn({ moduleName, functionName, args }, userContext, function (error, result) {
             if (error) {
-                return reject(error);
+                const runError = new Error(moduleName + "." + functionName + ": " + describeExecutionError(error));
+                return reject(runError);
             }
             resolve(result);
         });

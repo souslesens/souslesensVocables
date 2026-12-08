@@ -1,3 +1,5 @@
+import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+
 // the conversation about the master data guess and the data of the database, docked under the graph; the dock and the
 // Markdown rendering are the ones of the sls-virtual-db-creator plugin, read from it so that both conversations look the same
 var MappingModelerPlusChat = (function () {
@@ -368,7 +370,7 @@ var MappingModelerPlusChat = (function () {
             contentType: "application/json",
             dataType: "json",
             error: function (error) {
-                UI.message("the conversation could not be saved: " + (error.responseJSON ? error.responseJSON.error : error.responseText));
+                UI.message("the conversation could not be saved: " + AIColumnClassSuggestion.getErrorText(error));
             },
         });
     };
@@ -410,7 +412,7 @@ var MappingModelerPlusChat = (function () {
                 historyMenu.removeClass("vdbChat-history-menu-hidden");
             },
             error: function (error) {
-                UI.message(error.responseJSON ? error.responseJSON.error : error.responseText);
+                UI.message(AIColumnClassSuggestion.getErrorText(error));
             },
         });
     };

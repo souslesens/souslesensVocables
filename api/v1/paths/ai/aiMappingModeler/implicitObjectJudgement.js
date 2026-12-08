@@ -1,5 +1,6 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { judgeImplicitObject } from "../../../../../bin/AI/aiMappingModeler/columnRestrictionSuggestion.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -30,7 +31,7 @@ export default function () {
         } catch (error) {
             console.error(error);
             // the status of the provider stays out: its 401 would tell the browser that its own session expired
-            res.status(502).json({ error: error.message });
+            res.status(502).json({ error: describeExecutionError(error) });
         }
     }
 

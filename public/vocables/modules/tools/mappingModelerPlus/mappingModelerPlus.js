@@ -428,7 +428,7 @@ var MappingModelerPlus = (function () {
                 if (error.status == 404) {
                     return callback(null, null);
                 }
-                callback(error);
+                callback("Mapping not read: " + AIColumnClassSuggestion.getErrorText(error));
             },
         });
     };
@@ -517,7 +517,7 @@ var MappingModelerPlus = (function () {
     self.addDataSourceToMapping = function (sourceType, dataSourceId, dataSourceConfig) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
-                return self.showExplanation("Mapping not read: " + AIColumnClassSuggestion.getErrorText(error));
+                return self.showExplanation(error);
             }
             var sourceConfig = Config.sources[self.currentSource];
             // the mapping MappingModeler starts a source with

@@ -3,6 +3,7 @@ import { basename, join } from "path";
 import { readSchemaFile } from "../../../../../bin/AI/ontologyFromDb/schemaFile.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { readDatabaseSchema, schemaFileDirectory } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 const sqlFileExtensionRegex = /\.sql$/i;
 // the mapping names a schema file as a database: the suffix keeps its id apart from the id of any database
@@ -31,7 +32,7 @@ export default function () {
             res.status(200).json(columnTypesByTable);
         } catch (error) {
             console.error(error);
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: describeExecutionError(error) });
         }
     }
 
@@ -69,7 +70,7 @@ export default function () {
             res.status(200).json({ id: schemaName + schemaFileIdSuffix, name: req.body.fileName, schemaFile: schemaFileName });
         } catch (error) {
             console.error(error);
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: describeExecutionError(error) });
         }
     }
 

@@ -1,5 +1,6 @@
 import { getForeignKeyEvidence } from "../../../../../bin/AI/aiMappingModeler/keyEvidence.js";
 import userManager from "../../../../../bin/user.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -14,7 +15,7 @@ export default function () {
             res.status(200).json(foreignKeyEvidence);
         } catch (error) {
             console.error(error);
-            res.status(error.status || 500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 

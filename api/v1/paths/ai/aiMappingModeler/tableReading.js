@@ -1,6 +1,7 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getTableReading } from "../../../../../bin/AI/aiMappingModeler/tableReading.js";
 import { isSourcePrepared, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -20,7 +21,7 @@ export default function () {
             res.status(200).json(tableReading);
         } catch (error) {
             console.error(error);
-            res.status(500).json({ error: error.message });
+            res.status(500).json({ error: describeExecutionError(error) });
         }
     }
 

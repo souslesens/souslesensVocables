@@ -1,6 +1,7 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { readAvailableProperties } from "../../../../../bin/AI/aiMappingModeler/mappingGuess.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
+import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -23,7 +24,7 @@ export default function () {
             res.status(200).json({ propertyByIri: propertyByIri });
         } catch (error) {
             console.error("mappingModelerPlus/mappingProperties route error:", error);
-            res.status(error.status || 500).json({ error: error.message });
+            res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 

@@ -13,6 +13,7 @@ var NodeInfosAxioms = (function () {
         self.currentSource = source;
         self.currentResource = resource;
         self.currentResource.level = 0;
+        self.divId = divId;
         self.allClassesMap = {};
         Axioms_manager.allResourcesMap = {};
         Axioms_manager.initResourcesMap(self.currentResource.data.source, function (err, result) {
@@ -255,9 +256,9 @@ var NodeInfosAxioms = (function () {
             return;
         }
         var label = node.data.label || Sparql_common.getLabelFromURI(node.data.id);
-        $("#smallDialogDiv").dialog("option", "title", "Axioms of " + label);
+        UI.setDialogTitle("#" + self.divId, "Axioms of " + label);
         var resource = { data: { id: node.data.id, source: self.currentSource, label: label } };
-        self.init(self.currentSource, resource, "smallDialogDiv");
+        self.init(self.currentSource, resource, self.divId);
     };
 
     self.nodeInfos = function () {

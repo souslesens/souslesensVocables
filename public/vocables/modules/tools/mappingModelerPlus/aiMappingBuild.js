@@ -8,11 +8,11 @@ import Lineage_createResource from "../lineage/lineage_createResource.js";
 import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
-import AIMappingWorkflow from "./aiMappingWorkflow.js";
+import MappingModelerPlus from "./mappingModelerPlus.js";
 
 /**
  * AIMappingBuild module.
- * Step 6 of the AI Mapping Workflow: builds the whole mapping of the database from the steps 1 to 5, by code only.
+ * Step 6 of MappingModeler+: builds the whole mapping of the database from the steps 1 to 5, by code only.
  * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
  * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
  * @module AIMappingBuild
@@ -28,7 +28,7 @@ var AIMappingBuild = (function () {
     self.edgeIdLength = 5;
 
     self.showBuildPanel = function () {
-        AIMappingWorkflow.clearGuessGraph();
+        MappingModelerPlus.clearGuessGraph();
         var buildPanel = $("<div class='masterData-panel'>");
         buildPanel.append(
             $("<div class='masterData-note'>").append(
@@ -37,7 +37,7 @@ var AIMappingBuild = (function () {
                 $("<div>").text("- The mapping of MappingModeler is replaced, exported before"),
             ),
         );
-        if (AIMappingWorkflow.databaseSources[AIMappingWorkflow.currentDatabaseId].schemaFile) {
+        if (MappingModelerPlus.databaseSources[MappingModelerPlus.currentDatabaseId].schemaFile) {
             buildPanel.append($("<div class='masterData-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
         }
         var buildButton = $("<button type='button' class='slsv-button-1'>").text("Build the mapping");
@@ -54,13 +54,13 @@ var AIMappingBuild = (function () {
             });
         });
         buildPanel.append(buildButton, $("<div id='aiMappingBuild_report'>"));
-        $("#aiMappingWorkflow_explanation").empty().append(buildPanel);
+        $("#mappingModelerPlus_explanation").empty().append(buildPanel);
     };
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
-        var aiKeys = AIMappingWorkflow.currentAiKeys;
-        var source = AIMappingWorkflow.currentSource;
+        var aiKeys = MappingModelerPlus.currentAiKeys;
+        var source = MappingModelerPlus.currentSource;
         if (!aiKeys.mappingGuess) {
             return callback("Guess the mapping of step 5 first");
         }
@@ -72,7 +72,7 @@ var AIMappingBuild = (function () {
         async.series(
             [
                 function (callbackSeries) {
-                    AIMappingWorkflow.readMappingFile(function (error, mappingFile) {
+                    MappingModelerPlus.readMappingFile(function (error, mappingFile) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -85,7 +85,7 @@ var AIMappingBuild = (function () {
                     if (oldNodeCount == 0) {
                         return callbackSeries();
                     }
-                    var fileName = AIMappingWorkflow.getMappingFileName();
+                    var fileName = MappingModelerPlus.getMappingFileName();
                     var replaceText =
                         "The mapping of " + source + " already holds " + oldNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
                     isMappingKept = !confirm(replaceText);
@@ -122,7 +122,7 @@ var AIMappingBuild = (function () {
                     $.ajax({
                         type: "POST",
                         url: Config.apiUrl + "/data/file",
-                        data: { dir: "graphs/", fileName: AIMappingWorkflow.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
+                        data: { dir: "graphs/", fileName: MappingModelerPlus.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
                         dataType: "json",
                         success: function () {
                             callbackSeries();
@@ -172,9 +172,9 @@ var AIMappingBuild = (function () {
             (guess.localClasses || []).forEach(function (localClass) {
                 classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, definition: localClass.definition };
             });
-            AIMappingWorkflow.getGuessEntries(guess).forEach(function (guessEntry) {
-                var classification = AIMappingWorkflow.getDecidedClassification(guessEntry, guess);
-                var classLabel = AIMappingWorkflow.getDecidedClassLabel(guessEntry, guess);
+            MappingModelerPlus.getGuessEntries(guess).forEach(function (guessEntry) {
+                var classification = MappingModelerPlus.getDecidedClassification(guessEntry, guess);
+                var classLabel = MappingModelerPlus.getDecidedClassLabel(guessEntry, guess);
                 if (classPlan[classLabel]) {
                     return;
                 }
@@ -187,7 +187,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 var decision = guessEntry.decision || {};
-                var reading = AIMappingWorkflow.getReadings(guessEntry)[decision.readingIndex || 0];
+                var reading = MappingModelerPlus.getReadings(guessEntry)[decision.readingIndex || 0];
                 var superClassId = decision.superClassId;
                 if (!superClassId) {
                     var mostProbableParent = self.getMostProbableOption(classification.parentOptions || [], (parentOption) => parentOption.parentId);
@@ -330,12 +330,12 @@ var AIMappingBuild = (function () {
     // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
     // definedInColumn by its identifier column so both give one URI
     self.getMappingGraph = function (aiKeys, classPlan, resourceIriByLabel, buildReport) {
-        var datasourceId = AIMappingWorkflow.currentDatabaseId;
-        var source = AIMappingWorkflow.currentSource;
+        var datasourceId = MappingModelerPlus.currentDatabaseId;
+        var source = MappingModelerPlus.currentSource;
         var classMappings = aiKeys.mappingGuess.classMappings;
-        var columnLegendItem = AIMappingWorkflow.getLegendItem("Column");
-        var virtualColumnLegendItem = AIMappingWorkflow.getLegendItem("VirtualColumn");
-        var classLegendItem = AIMappingWorkflow.getLegendItem("Class");
+        var columnLegendItem = MappingModelerPlus.getLegendItem("Column");
+        var virtualColumnLegendItem = MappingModelerPlus.getLegendItem("VirtualColumn");
+        var classLegendItem = MappingModelerPlus.getLegendItem("Class");
         var mappingGraph = { nodes: [], edges: [] };
         var graphIds = {};
         var propertyEdgeKeys = {};
@@ -489,7 +489,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 if (!self.mappedPropertyKinds.includes(option.kind)) {
-                    buildReport.notBuilt.push(columnsText + ": " + AIMappingWorkflow.mappingKindLabels[option.kind] + ", to map by hand");
+                    buildReport.notBuilt.push(columnsText + ": " + MappingModelerPlus.mappingKindLabels[option.kind] + ", to map by hand");
                     return;
                 }
                 var propertyIri = option.kind == "existingProperty" ? option.propertyIri : resourceIriByLabel[option.newPropertyName];

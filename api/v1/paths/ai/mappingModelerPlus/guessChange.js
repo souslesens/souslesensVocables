@@ -22,17 +22,17 @@ export default function () {
             }
             res.status(200).json({ summary: changed.summary, guessKey: changed.guessKey, guess: changed.guess, nextGuesses: changed.nextGuesses });
         } catch (error) {
-            console.error("aiMappingWorkflow/guessChange route error:", error);
+            console.error("mappingModelerPlus/guessChange route error:", error);
             res.status(error.status || 500).json({ error: error.message });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Change a guess of the AI Mapping Workflow from a card, as the change_guess tool of the chat does",
+        summary: "Change a guess of MappingModeler+ from a card, as the change_guess tool of the chat does",
         description:
             "Removes or renames an entry, takes another class of the upper ontologies, undoes a decision, and the same on the links. The change is logged in the changeLog of the guess and written in the mapping.",
-        operationId: "aiMappingWorkflowGuessChange",
+        operationId: "mappingModelerPlusGuessChange",
         parameters: [
             {
                 name: "body",

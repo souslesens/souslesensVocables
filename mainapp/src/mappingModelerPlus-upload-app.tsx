@@ -14,7 +14,7 @@ interface UploadFormData {
 
 declare global {
     interface Window {
-        AIMappingWorkflow: {
+        MappingModelerPlus: {
             uploadFormData: UploadFormData;
             createDataBaseSourceMappings: () => void;
             createCsvSourceMappings: () => void;
@@ -24,8 +24,8 @@ declare global {
 }
 
 createUploadApp({
-    namespaceObject: window.AIMappingWorkflow,
-    containerId: "mount-aiMappingWorkflow-upload-app-here",
+    namespaceObject: window.MappingModelerPlus,
+    containerId: "mount-mappingModelerPlus-upload-app-here",
     databaseConfig: {
         valueKey: "database",
         databaseValueType: "object",

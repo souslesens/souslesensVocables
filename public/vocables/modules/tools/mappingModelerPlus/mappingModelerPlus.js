@@ -6,20 +6,20 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import AIDataSourceManager from "../aiMappingModeler/aiDataSourcesManager.js";
 import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
-import AIMappingWorkflowChat from "./aiMappingWorkflowChat.js";
+import MappingModelerPlusChat from "./mappingModelerPlusChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import AIMappingBuild from "./aiMappingBuild.js";
 
 /**
- * AIMappingWorkflow module.
+ * MappingModelerPlus module.
  * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI guessed in it, master data then important classes, with their
  * classes and possible superclasses in the upper ontologies; the left panel explains the graph and holds the decisions.
- * @module AIMappingWorkflow
+ * @module MappingModelerPlus
  */
-var AIMappingWorkflow = (function () {
+var MappingModelerPlus = (function () {
     var self = {};
 
-    self.graphDivId = "aiMappingWorkflow_graphDiv";
+    self.graphDivId = "mappingModelerPlus_graphDiv";
     // between two readings of the keys while the AI detects them and guesses the master data
     self.tableKeysPollDelay = 5000;
     self.tableKeysPollTimer = null;
@@ -173,8 +173,8 @@ var AIMappingWorkflow = (function () {
     self.uploadFormData = { displayForm: "", currentSource: "", selectedDatabase: "", selectedFiles: [] };
     self.createApp = null;
     self.unmountUploadApp = null;
-    // sets createApp, see mainapp/src/aiMappingWorkflow-upload-app.tsx
-    import("/assets/aiMappingWorkflow_upload_app.js");
+    // sets createApp, see mainapp/src/mappingModelerPlus-upload-app.tsx
+    import("/assets/mappingModelerPlus_upload_app.js");
     self.currentStepIndex = 0;
     // step 4: the link open on the card, and the links each edge of the links graph draws
     self.currentLinkCard = null;
@@ -234,15 +234,15 @@ var AIMappingWorkflow = (function () {
             // the graph takes the width the tool buttons of the other tools take
             $("#rightControlPanelDiv").empty().hide();
             $("#graphDiv").html(
-                "<div style='display: flex; flex-direction: column; height: 100%'><div id='aiMappingWorkflow_tabs' class='aiMappingWorkflow-tabs'></div>" +
+                "<div style='display: flex; flex-direction: column; height: 100%'><div id='mappingModelerPlus_tabs' class='mappingModelerPlus-tabs'></div>" +
                     "<div id='" +
                     self.graphDivId +
                     "' style='flex: 1; min-height: 0; width: 100%'></div></div>",
             );
             self.drawWorkflowTabs();
-            AIMappingWorkflowChat.mount(self.getChatContext, self.replaceGuess, self.prepareSource);
-            $("#lateralPanelDiv").load("./modules/tools/aiMappingWorkflow/html/aiMappingWorkflowLeftPanel.html", function () {
-                $("#aiMappingWorkflow_deleteAllButton").on("click", self.deleteAllAiKeys);
+            MappingModelerPlusChat.mount(self.getChatContext, self.replaceGuess, self.prepareSource);
+            $("#lateralPanelDiv").load("./modules/tools/mappingModelerPlus/html/mappingModelerPlusLeftPanel.html", function () {
+                $("#mappingModelerPlus_deleteAllButton").on("click", self.deleteAllAiKeys);
                 self.readMappingDatabases(function (error) {
                     if (error) {
                         return self.showExplanation("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -286,11 +286,11 @@ var AIMappingWorkflow = (function () {
 
     // a step reached is chosen by its tab, the next one is not reachable yet
     self.drawWorkflowTabs = function () {
-        var tabsDiv = $("#aiMappingWorkflow_tabs");
+        var tabsDiv = $("#mappingModelerPlus_tabs");
         tabsDiv.empty();
         self.workflowSteps.forEach(function (workflowStep, stepIndex) {
-            var stepTab = $("<button type='button' class='aiMappingWorkflow-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
-            stepTab.toggleClass("aiMappingWorkflow-selectedTab", stepIndex == self.currentStepIndex);
+            var stepTab = $("<button type='button' class='mappingModelerPlus-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
+            stepTab.toggleClass("mappingModelerPlus-selectedTab", stepIndex == self.currentStepIndex);
             if (!self.isStepReached(stepIndex)) {
                 stepTab.prop("disabled", true).attr("title", "Guess step " + stepIndex + " first");
             }
@@ -299,8 +299,8 @@ var AIMappingWorkflow = (function () {
             });
             tabsDiv.append(stepTab);
         });
-        var nextStepTab = $("<button type='button' class='aiMappingWorkflow-tab' disabled>").text(self.workflowSteps.length + 1);
-        nextStepTab.attr("title", "Next step of the workflow, not reached yet");
+        var nextStepTab = $("<button type='button' class='mappingModelerPlus-tab' disabled>").text(self.workflowSteps.length + 1);
+        nextStepTab.attr("title", "Next step, not reached yet");
         tabsDiv.append(nextStepTab);
     };
 
@@ -308,7 +308,7 @@ var AIMappingWorkflow = (function () {
         clearTimeout(self.tableKeysPollTimer);
         self.endProgress("");
         self.currentDatabaseId = null;
-        AIMappingWorkflowChat.unmount();
+        MappingModelerPlusChat.unmount();
     };
 
     // what the chat sees of the screen: the database and the card open, with the choices shown on it
@@ -319,7 +319,7 @@ var AIMappingWorkflow = (function () {
             openCard: null,
         };
         var card = self.entryCard;
-        if (card && $("#aiMappingWorkflow_card").children().length > 0) {
+        if (card && $("#mappingModelerPlus_card").children().length > 0) {
             var classification = self.getClassification(card.entry, card.readingIndex);
             var parentOptions = classification.parentOptions || [];
             var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.superClassId);
@@ -330,7 +330,7 @@ var AIMappingWorkflow = (function () {
                 decisionSaved: card.entry.decision || null,
             };
         }
-        if (self.currentLinkCard && $("#aiMappingWorkflow_card").children().length > 0) {
+        if (self.currentLinkCard && $("#mappingModelerPlus_card").children().length > 0) {
             var decisionPropertyIri = self.currentLinkCard.link.decision ? self.currentLinkCard.link.decision.propertyIri : null;
             var decidedOption = self.currentLinkCard.link.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
@@ -338,7 +338,7 @@ var AIMappingWorkflow = (function () {
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
-        if (self.currentMappingCard && $("#aiMappingWorkflow_card").children().length > 0) {
+        if (self.currentMappingCard && $("#mappingModelerPlus_card").children().length > 0) {
             screen.openCard = {
                 classMapping: self.currentMappingCard.classMapping.classLabel,
                 instancePicked: self.currentMappingCard.instance,
@@ -398,7 +398,7 @@ var AIMappingWorkflow = (function () {
     self.showUploadDialog = function (displayForm, title) {
         self.uploadFormData.displayForm = displayForm;
         self.uploadFormData.currentSource = self.currentSource;
-        $("#smallDialogDiv").html("<div id='mount-aiMappingWorkflow-upload-app-here'></div>");
+        $("#smallDialogDiv").html("<div id='mount-mappingModelerPlus-upload-app-here'></div>");
         $("#smallDialogDiv").dialog({
             open: function () {
                 self.unmountUploadApp = self.createApp();
@@ -441,7 +441,7 @@ var AIMappingWorkflow = (function () {
             reader.onload = function () {
                 $.ajax({
                     type: "POST",
-                    url: Config.apiUrl + "/ai/aiMappingWorkflow/schemaFile",
+                    url: Config.apiUrl + "/ai/mappingModelerPlus/schemaFile",
                     data: JSON.stringify({ source: self.currentSource, fileName: file.name, text: reader.result }),
                     contentType: "application/json",
                     dataType: "json",
@@ -564,9 +564,9 @@ var AIMappingWorkflow = (function () {
                 return items;
             },
         };
-        JstreeWidget.loadJsTree("aiMappingWorkflow_dataSourcesJstreeDiv", jstreeData, options, function () {
+        JstreeWidget.loadJsTree("mappingModelerPlus_dataSourcesJstreeDiv", jstreeData, options, function () {
             // the tree is built again once a database opens, which clears its selection
-            $("#aiMappingWorkflow_dataSourcesJstreeDiv").jstree(true).select_node(self.currentDatabaseId, true);
+            $("#mappingModelerPlus_dataSourcesJstreeDiv").jstree(true).select_node(self.currentDatabaseId, true);
         });
     };
 
@@ -613,9 +613,9 @@ var AIMappingWorkflow = (function () {
                 }
                 self.schemaDialogDataSource = dataSource;
                 self.setAiMappingModelerDataSources();
-                $("#mainDialogDiv").html("<div id='aiMappingWorkflow_schemaGraphDiv' style='width: 90vw; height: 80vh'></div>");
+                $("#mainDialogDiv").html("<div id='mappingModelerPlus_schemaGraphDiv' style='width: 90vw; height: 80vh'></div>");
                 UI.openDialog("mainDialogDiv", { title: "Schema of " + (self.databaseSources[databaseId].name || databaseId) });
-                AIDatabaseSchemaGraph.drawDatabaseSchema("aiMappingWorkflow_schemaGraphDiv");
+                AIDatabaseSchemaGraph.drawDatabaseSchema("mappingModelerPlus_schemaGraphDiv");
             },
         );
     };
@@ -639,12 +639,12 @@ var AIMappingWorkflow = (function () {
         self.linkNodeIdByLabel = {};
         self.currentStepIndex = 0;
         self.drawWorkflowTabs();
-        $("#aiMappingWorkflow_databaseName").text(self.databaseSources[databaseId].name || databaseId);
+        $("#mappingModelerPlus_databaseName").text(self.databaseSources[databaseId].name || databaseId);
         self.endProgress("");
-        $("#aiMappingWorkflow_card").empty();
+        $("#mappingModelerPlus_card").empty();
         self.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
         self.clearGuessGraph();
-        AIMappingWorkflowChat.hide();
+        MappingModelerPlusChat.hide();
         self.prepareSource(databaseId);
         self.readTableKeys(databaseId);
         self.loadDatabaseColumns(function (error) {
@@ -791,7 +791,7 @@ var AIMappingWorkflow = (function () {
 
     // texts of the model or of the server, never read as html
     self.showExplanation = function (explanationText) {
-        $("#aiMappingWorkflow_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
+        $("#mappingModelerPlus_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
     };
 
     // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
@@ -916,7 +916,7 @@ var AIMappingWorkflow = (function () {
         self.entryCard = null;
         self.currentLinkCard = null;
         self.currentMappingCard = null;
-        $("#aiMappingWorkflow_card").empty();
+        $("#mappingModelerPlus_card").empty();
         self.drawWorkflowTabs();
         var workflowStep = self.workflowSteps[stepIndex];
         if (workflowStep.isBuildStep) {
@@ -929,7 +929,7 @@ var AIMappingWorkflow = (function () {
         self.clearGuessGraph();
         var runPanel = $("<div class='masterData-panel'>");
         runPanel.append($("<div>").text(workflowStep.runText), self.getStepRunButton("Guess the " + workflowStep.entryNoun, stepIndex));
-        $("#aiMappingWorkflow_explanation").empty().append(runPanel);
+        $("#mappingModelerPlus_explanation").empty().append(runPanel);
     };
 
     self.clearGuessGraph = function () {
@@ -961,7 +961,7 @@ var AIMappingWorkflow = (function () {
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/aiMappingWorkflow/" + workflowStep.guessRoute,
+            url: Config.apiUrl + "/ai/mappingModelerPlus/" + workflowStep.guessRoute,
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -1016,9 +1016,9 @@ var AIMappingWorkflow = (function () {
             ),
         );
         explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.currentAiKeys.masterDataGuess.domain)));
-        $("#aiMappingWorkflow_explanation").empty().append(explanation);
+        $("#mappingModelerPlus_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        AIMappingWorkflowChat.show();
+        MappingModelerPlusChat.show();
     };
 
     // the explanation panel of the links step: the classes of steps 1 to 3 with their superclasses, the links between them
@@ -1037,9 +1037,9 @@ var AIMappingWorkflow = (function () {
         if (classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
-        $("#aiMappingWorkflow_explanation").empty().append(explanation);
+        $("#mappingModelerPlus_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        AIMappingWorkflowChat.show();
+        MappingModelerPlusChat.show();
     };
 
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
@@ -1055,7 +1055,7 @@ var AIMappingWorkflow = (function () {
     self.drawGuessGraph = function () {
         // only the mapping step has its legend, its list and its back button over the graph
         LegendOverlayWidget.destroy(self.graphDivId);
-        $("#aiMappingWorkflow_mappingList, #aiMappingWorkflow_mappingBack").remove();
+        $("#mappingModelerPlus_mappingList, #mappingModelerPlus_mappingBack").remove();
         if (self.workflowSteps[self.currentStepIndex].guessKey == "linksGuess") {
             return self.drawLinksGraph();
         }
@@ -1670,7 +1670,7 @@ var AIMappingWorkflow = (function () {
     self.renderLinkCard = function () {
         var link = self.currentLinkCard.link;
         var arrowAssumption = self.currentLinkCard.assumption;
-        var cardDiv = $("#aiMappingWorkflow_card");
+        var cardDiv = $("#mappingModelerPlus_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         var getClassChip = function (classLabel) {
@@ -1807,9 +1807,9 @@ var AIMappingWorkflow = (function () {
         if (mappingGuess.classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingGuess.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
-        $("#aiMappingWorkflow_explanation").empty().append(explanation);
+        $("#mappingModelerPlus_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        AIMappingWorkflowChat.show();
+        MappingModelerPlusChat.show();
     };
 
     // the list of the classes while none is open, the mapping of the class open otherwise
@@ -1840,7 +1840,7 @@ var AIMappingWorkflow = (function () {
             });
             listTable.append(classRow);
         });
-        $("#" + self.graphDivId).append($("<div id='aiMappingWorkflow_mappingList'>").append(listTable));
+        $("#" + self.graphDivId).append($("<div id='mappingModelerPlus_mappingList'>").append(listTable));
     };
 
     // the label of an option, its property or else its kind
@@ -2093,7 +2093,7 @@ var AIMappingWorkflow = (function () {
         if (self.guessGraph && self.guessGraph.network) {
             self.guessGraph.network.destroy();
         }
-        $("#aiMappingWorkflow_mappingList").remove();
+        $("#mappingModelerPlus_mappingList").remove();
         var graphOptions = { visjsOptions: { physics: { enabled: false }, interaction: { hover: true } } };
         var guessGraph = new VisjsGraphClass(self.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         self.guessGraph = guessGraph;
@@ -2101,13 +2101,13 @@ var AIMappingWorkflow = (function () {
             if (self.guessGraph != guessGraph) {
                 return;
             }
-            var backButton = $("<button type='button' id='aiMappingWorkflow_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
+            var backButton = $("<button type='button' id='mappingModelerPlus_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 self.currentMappingCard = null;
-                $("#aiMappingWorkflow_card").empty();
+                $("#mappingModelerPlus_card").empty();
                 self.drawGuessGraph();
             });
-            $("#aiMappingWorkflow_mappingBack").remove();
+            $("#mappingModelerPlus_mappingBack").remove();
             $("#" + self.graphDivId).append(backButton);
             self.renderStepLegend(legendKeys);
         });
@@ -2223,7 +2223,7 @@ var AIMappingWorkflow = (function () {
     self.renderMappingCard = function () {
         var cardState = self.currentMappingCard;
         var classMapping = cardState.classMapping;
-        var cardDiv = $("#aiMappingWorkflow_card");
+        var cardDiv = $("#mappingModelerPlus_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
@@ -2695,7 +2695,7 @@ var AIMappingWorkflow = (function () {
         var source = self.currentSource;
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/ai/aiMappingWorkflow/mappingProperties?" + new URLSearchParams({ source: source }).toString(),
+            url: Config.apiUrl + "/ai/mappingModelerPlus/mappingProperties?" + new URLSearchParams({ source: source }).toString(),
             dataType: "json",
             success: function (result) {
                 self.mappingProperties = { source: source, propertyByIri: result.propertyByIri };
@@ -2724,13 +2724,13 @@ var AIMappingWorkflow = (function () {
         }
         self.currentGuess = guess;
         self.drawGuessGraph();
-        if ($("#aiMappingWorkflow_card").children().length == 0) {
+        if ($("#mappingModelerPlus_card").children().length == 0) {
             return;
         }
         if (self.currentMappingCard) {
             var savedClassMapping = guess.classMappings.find((classMapping) => classMapping.classLabel == self.currentMappingCard.classMapping.classLabel);
             if (!savedClassMapping) {
-                return $("#aiMappingWorkflow_card").empty();
+                return $("#mappingModelerPlus_card").empty();
             }
             self.currentMappingCard = self.getMappingCardState(savedClassMapping);
             return self.renderMappingCard();
@@ -2738,7 +2738,7 @@ var AIMappingWorkflow = (function () {
         if (self.currentLinkCard) {
             var savedLink = (guess.links || []).find((candidateLink) => candidateLink.id == self.currentLinkCard.link.id);
             if (!savedLink) {
-                return $("#aiMappingWorkflow_card").empty();
+                return $("#mappingModelerPlus_card").empty();
             }
             var arrowLinks = Object.values(self.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
             self.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: self.currentLinkCard.assumption };
@@ -2750,7 +2750,7 @@ var AIMappingWorkflow = (function () {
         }
         var changedEntry = self.getGuessEntries(guess).find((guessEntry) => guessEntry.label == card.entry.label);
         if (!changedEntry) {
-            return $("#aiMappingWorkflow_card").empty();
+            return $("#mappingModelerPlus_card").empty();
         }
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
         var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
@@ -2787,7 +2787,7 @@ var AIMappingWorkflow = (function () {
             optionButton.on("click", onPick);
             return optionButton;
         };
-        var cardDiv = $("#aiMappingWorkflow_card");
+        var cardDiv = $("#mappingModelerPlus_card");
         cardDiv.empty();
         var classification = self.getClassification(entry, card.readingIndex);
         var localClassLabel = (classification.classKind == "newClass" && classification.classLabel) || entry.label;
@@ -2964,11 +2964,11 @@ var AIMappingWorkflow = (function () {
         changeInput.step = self.workflowSteps[self.currentStepIndex].chatStep;
         var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput };
         // the server rewrites the whole guess: a second click would race the first; the card drawn again frees them
-        var cardButtons = $("#aiMappingWorkflow_card button");
+        var cardButtons = $("#mappingModelerPlus_card button");
         cardButtons.prop("disabled", true);
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/aiMappingWorkflow/guessChange",
+            url: Config.apiUrl + "/ai/mappingModelerPlus/guessChange",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -2999,24 +2999,24 @@ var AIMappingWorkflow = (function () {
         var guessKey = self.workflowSteps[self.currentStepIndex].guessKey;
         var html = "";
         if (self.popupMenuEntry) {
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showClassChoiceDialog()">Choose the class</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.renameEntry()">Rename</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showDefinitionDialog()">Definition</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showEntryTablesDialog()">Tables</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showAddReadingDialog()">Add a reading</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showClassChoiceDialog()">Choose the class</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.renameEntry()">Rename</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showDefinitionDialog()">Definition</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showEntryTablesDialog()">Tables</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddReadingDialog()">Add a reading</span>';
             if (self.getReadings(self.popupMenuEntry).length > 1) {
-                html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showRemoveReadingDialog()">Remove a reading</span>';
+                html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showRemoveReadingDialog()">Remove a reading</span>';
             }
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.removeEntry()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeEntry()">Remove</span>';
         } else if (self.popupMenuLink) {
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.removeLink()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showPropertyChoiceDialog()">Choose the property</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeLink()">Remove</span>';
         } else if (guessKey == "linksGuess") {
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showAddLinkDialog(false)">Add a relation on a key</span>';
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showAddLinkDialog(true)">Add a relation on a row</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(false)">Add a relation on a key</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(true)">Add a relation on a row</span>';
         } else if (guessKey != "mappingGuess") {
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an association" : "a class") + "</span>";
-            html += '    <span class="popupMenuItem" onclick="AIMappingWorkflow.showAddLocalClassDialog()">Add a local class above classes</span>';
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an association" : "a class") + "</span>";
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLocalClassDialog()">Add a local class above classes</span>';
         } else {
             return;
         }
@@ -3070,7 +3070,7 @@ var AIMappingWorkflow = (function () {
         var columnsUrl = null;
         if (self.databaseSources[databaseId].schemaFile) {
             var schemaFileParams = new URLSearchParams({ source: self.currentSource, databaseId: databaseId });
-            columnsUrl = Config.apiUrl + "/ai/aiMappingWorkflow/schemaFile?" + schemaFileParams.toString();
+            columnsUrl = Config.apiUrl + "/ai/mappingModelerPlus/schemaFile?" + schemaFileParams.toString();
         } else {
             var modelParams = new URLSearchParams({ name: databaseId, type: "sql", withTypes: true });
             columnsUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();
@@ -3378,7 +3378,7 @@ var AIMappingWorkflow = (function () {
                 });
             });
         });
-        var treeDivId = "aiMappingWorkflow_choiceJstreeDiv";
+        var treeDivId = "mappingModelerPlus_choiceJstreeDiv";
         // the search bar of the Mapping Modeler class tree
         var searchInput = $("<input style='width: 280px; height: 33.5px; border-bottom-left-radius: 14px; border-top-left-radius: 14px'>");
         var searchButton = $("<button class='search-icon slsv-invisible-button' style='margin-top: 4px; height: 20px; width: 20px'></button>");
@@ -3557,5 +3557,5 @@ var AIMappingWorkflow = (function () {
     return self;
 })();
 
-export default AIMappingWorkflow;
-window.AIMappingWorkflow = AIMappingWorkflow;
+export default MappingModelerPlus;
+window.MappingModelerPlus = MappingModelerPlus;

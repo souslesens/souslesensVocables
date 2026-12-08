@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessImportantClasses } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { guessLinks } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
 
 export default function () {
     let operations = {
@@ -17,26 +17,26 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Important classes: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Links: " + stepText });
             };
-            const guessed = await guessImportantClasses(source, databaseId, found.userInfo, tellStep);
+            const guessed = await guessLinks(source, databaseId, found.userInfo, found.userSources, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ importantClassesGuess: guessed.importantClassesGuess, nextGuesses: guessed.nextGuesses });
+            res.status(200).json({ linksGuess: guessed.linksGuess });
         } catch (error) {
-            console.error("aiMappingWorkflow/importantClasses route error:", error);
+            console.error("mappingModelerPlus/links route error:", error);
             res.status(error.status || 500).json({ error: error.message });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the important classes of the business around the master data of a database, step 2 of the AI Mapping Workflow",
+        summary: "Guess the links between the classes of a database, step 4 of MappingModeler+",
         description:
-            "The model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +
-            "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as aiKeys.importantClassesGuess.",
-        operationId: "aiMappingWorkflowImportantClasses",
+            "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
+            "of the upper ontologies proposed for it; a link touching an undecided class gets options per superclass it may take. Written in the mapping as aiKeys.linksGuess.",
+        operationId: "mappingModelerPlusLinks",
         parameters: [
             {
                 name: "body",
@@ -56,10 +56,10 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ importantClassesGuess: { importantClasses: [{ label, definition, reason, aboutMasterData, evidence, readings }], classificationByClass, decisionsByMasterData, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
+                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The master data are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

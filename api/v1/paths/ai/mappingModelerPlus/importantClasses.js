@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessEvents } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
+import { guessImportantClasses } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 
 export default function () {
     let operations = {
@@ -17,26 +17,26 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Associations: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Important classes: " + stepText });
             };
-            const guessed = await guessEvents(source, databaseId, found.userInfo, tellStep);
+            const guessed = await guessImportantClasses(source, databaseId, found.userInfo, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ eventsGuess: guessed.eventsGuess, nextGuesses: guessed.nextGuesses });
+            res.status(200).json({ importantClassesGuess: guessed.importantClassesGuess, nextGuesses: guessed.nextGuesses });
         } catch (error) {
-            console.error("aiMappingWorkflow/events route error:", error);
+            console.error("mappingModelerPlus/importantClasses route error:", error);
             res.status(error.status || 500).json({ error: error.message });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the association classes joining the classes of a database, step 3 of the AI Mapping Workflow",
+        summary: "Guess the important classes of the business around the master data of a database, step 2 of MappingModeler+",
         description:
-            "The model names the tables holding each class of steps 1 and 2, then the associations of the business joining them (events, processes, relationships), " +
-            "held by tables or implicit in columns, read and classified as the classes of steps 1 and 2. An undecided class is given with its alternatives. Written in the mapping as aiKeys.eventsGuess.",
-        operationId: "aiMappingWorkflowEvents",
+            "The model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +
+            "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as aiKeys.importantClassesGuess.",
+        operationId: "mappingModelerPlusImportantClasses",
         parameters: [
             {
                 name: "body",
@@ -56,10 +56,10 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ eventsGuess: { eventClasses: [{ label, definition, reason, joins, tables, columns, readings, decision }], classTables: { class: [tables] }, classificationByClass, decisionsByClass, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
+                    "{ importantClassesGuess: { importantClasses: [{ label, definition, reason, aboutMasterData, evidence, readings }], classificationByClass, decisionsByMasterData, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The master data or the important classes are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The master data are not guessed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

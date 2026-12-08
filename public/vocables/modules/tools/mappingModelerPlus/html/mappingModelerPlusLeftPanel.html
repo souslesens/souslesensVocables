@@ -1,5 +1,5 @@
 <style>
-    #aiMappingWorkflow_leftPanel {
+    #mappingModelerPlus_leftPanel {
         flex: 1;
         overflow-y: auto;
         padding: 12px 10px 20px;
@@ -160,7 +160,7 @@
         font-style: italic;
         overflow-wrap: anywhere;
     }
-    #aiMappingWorkflow_mappingList {
+    #mappingModelerPlus_mappingList {
         padding: 16px;
         overflow: auto;
         height: 100%;
@@ -178,7 +178,7 @@
         background: #f2f7f9;
         cursor: pointer;
     }
-    #aiMappingWorkflow_mappingBack {
+    #mappingModelerPlus_mappingBack {
         position: absolute;
         top: 10px;
         left: 10px;
@@ -358,14 +358,14 @@
         gap: 8px;
     }
     /* the tabs of the workflow steps, above the graph */
-    .aiMappingWorkflow-tabs {
+    .mappingModelerPlus-tabs {
         display: flex;
         gap: 4px;
         padding: 6px 8px 0;
         border-bottom: 1px solid #d4dadc;
         font-family: Helvetica, sans-serif;
     }
-    .aiMappingWorkflow-tab {
+    .mappingModelerPlus-tab {
         border: 1px solid #d4dadc;
         border-bottom: none;
         border-radius: 10px 10px 0 0;
@@ -375,22 +375,22 @@
         font-size: 13px;
         cursor: pointer;
     }
-    .aiMappingWorkflow-tab.aiMappingWorkflow-selectedTab {
+    .mappingModelerPlus-tab.mappingModelerPlus-selectedTab {
         background: #ffffff;
         color: #3e3efc;
         font-weight: bold;
     }
-    .aiMappingWorkflow-tab:disabled {
+    .mappingModelerPlus-tab:disabled {
         color: #b8c2c5;
         cursor: not-allowed;
     }
 </style>
-<div id="aiMappingWorkflow_leftPanel">
+<div id="mappingModelerPlus_leftPanel">
     <div class="masterData-databaseBar">
-        <span class="masterData-databaseName" id="aiMappingWorkflow_databaseName"></span>
-        <button class="slsv-button-1" id="aiMappingWorkflow_deleteAllButton" title="Delete everything the AI found and decided on this database, and start again from scratch">Delete all</button>
+        <span class="masterData-databaseName" id="mappingModelerPlus_databaseName"></span>
+        <button class="slsv-button-1" id="mappingModelerPlus_deleteAllButton" title="Delete everything the AI found and decided on this database, and start again from scratch">Delete all</button>
     </div>
-    <div id="aiMappingWorkflow_explanation"></div>
-    <div id="aiMappingWorkflow_dataSourcesJstreeDiv"></div>
-    <div id="aiMappingWorkflow_card"></div>
+    <div id="mappingModelerPlus_explanation"></div>
+    <div id="mappingModelerPlus_dataSourcesJstreeDiv"></div>
+    <div id="mappingModelerPlus_card"></div>
 </div>

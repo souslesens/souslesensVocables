@@ -1,6 +1,6 @@
 // the conversation about the master data guess and the data of the database, docked under the graph; the dock and the
 // Markdown rendering are the ones of the sls-virtual-db-creator plugin, read from it so that both conversations look the same
-var AIMappingWorkflowChat = (function () {
+var MappingModelerPlusChat = (function () {
     var self = {};
     self.pluginUrl = "/plugins/sls-virtual-db-creator";
     self.renderMarkdown = null;
@@ -73,7 +73,7 @@ var AIMappingWorkflowChat = (function () {
         $("#vdbChat-historyMenu").on("click", function (clickEvent) {
             clickEvent.stopPropagation();
         });
-        $(document).off("click.aiMappingWorkflowChat").on("click.aiMappingWorkflowChat", self.closeHistoryMenu);
+        $(document).off("click.mappingModelerPlusChat").on("click.mappingModelerPlusChat", self.closeHistoryMenu);
         $("#vdbChat-input").attr("placeholder", "Ask about the master data, their classes, or the data of the database…");
         $(".vdbChat-hint").text("Enter to send, Shift+Enter for a new line. A query read in the database is shown as a table.");
         $("#vdbChat-foldButton").on("click", self.toggleFold);
@@ -96,7 +96,7 @@ var AIMappingWorkflowChat = (function () {
 
     self.unmount = function () {
         self.stopRequest();
-        $(document).off("click.aiMappingWorkflowChat");
+        $(document).off("click.mappingModelerPlusChat");
         if ($("#vdbChat-graphColumn").length == 0) {
             return;
         }
@@ -331,7 +331,7 @@ var AIMappingWorkflowChat = (function () {
                     if (prepareError) {
                         return onStreamEnd("the ontologies of the source are not prepared: " + prepareError);
                     }
-                    self.postProgressStream("/ai/aiMappingWorkflow/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
+                    self.postProgressStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
                 });
             }
             self.currentRequest = null;
@@ -351,7 +351,7 @@ var AIMappingWorkflowChat = (function () {
             inputElement.val(messageText);
             self.growInput();
         };
-        self.postProgressStream("/ai/aiMappingWorkflow/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
+        self.postProgressStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
     };
 
     self.appendAssistantTurn = function (answerText) {
@@ -484,5 +484,5 @@ var AIMappingWorkflowChat = (function () {
     return self;
 })();
 
-export default AIMappingWorkflowChat;
-window.AIMappingWorkflowChat = AIMappingWorkflowChat;
+export default MappingModelerPlusChat;
+window.MappingModelerPlusChat = MappingModelerPlusChat;

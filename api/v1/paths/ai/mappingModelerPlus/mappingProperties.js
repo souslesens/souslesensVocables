@@ -22,21 +22,21 @@ export default function () {
             const propertyByIri = await readAvailableProperties(preparedSource, { user: found.userInfo, userSources: found.userSources });
             res.status(200).json({ propertyByIri: propertyByIri });
         } catch (error) {
-            console.error("aiMappingWorkflow/mappingProperties route error:", error);
+            console.error("mappingModelerPlus/mappingProperties route error:", error);
             res.status(error.status || 500).json({ error: error.message });
         }
     }
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "The datatype and annotation properties a column may take in step 5 of the AI Mapping Workflow",
+        summary: "The datatype and annotation properties a column may take in step 5 of MappingModeler+",
         description: "The non object properties of the ontologies the source imports and of the vocabularies of base, as the model of step 5 reads them.",
-        operationId: "aiMappingWorkflowMappingProperties",
+        operationId: "mappingModelerPlusMappingProperties",
         parameters: [{ name: "source", in: "query", type: "string", required: true }],
         responses: {
             200: { description: "{ propertyByIri: { iri: { label, range, source } } }" },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The source is not prepared for the workflow." },
+            409: { description: "The source is not prepared for MappingModeler+." },
         },
         tags: ["AI"],
     };

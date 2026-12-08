@@ -24,7 +24,7 @@ export default defineConfig({
                 user_settings: path.resolve(__dirname, "src/user-settings.tsx"),
                 mappingModeler_upload_app: path.resolve(__dirname, "src/mappingModeler-upload-app.tsx"),
                 aiMappingModeler_upload_app: path.resolve(__dirname, "src/aiMappingModeler-upload-app.tsx"),
-                aiMappingWorkflow_upload_app: path.resolve(__dirname, "src/aiMappingWorkflow-upload-app.tsx"),
+                mappingModelerPlus_upload_app: path.resolve(__dirname, "src/mappingModelerPlus-upload-app.tsx"),
                 metadata_dialog: path.resolve(__dirname, "src/Component/MetadataModal.tsx"),
                 logs_table_modal: path.resolve(__dirname, "src/Component/LogsTableModal.tsx"),
             },

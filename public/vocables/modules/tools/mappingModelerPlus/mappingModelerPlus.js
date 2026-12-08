@@ -1,4 +1,5 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
+import Export from "../../shared/export.js";
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
@@ -570,9 +571,6 @@ var MappingModelerPlus = (function () {
                 } else if (node.data.type == "csvSource" || isTableWithRows) {
                     items.viewSampleData = { label: "view sample data", action: () => self.showSampleData(node) };
                 }
-                if (node.data.type == "table" && self.currentAiKeys) {
-                    items.showTableFindings = { label: "what the AI found", action: () => self.showTableFindings(node.data.id) };
-                }
                 return items;
             },
         };
@@ -1018,8 +1016,8 @@ var MappingModelerPlus = (function () {
             explanation.append(self.getStepRunButton("Guess them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }
         if (workflowStep.guessKey != "mappingGuess") {
-            var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("What the AI found on a table");
-            findingsButton.on("click", () => self.showTableFindings(null));
+            var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("Everything the AI found");
+            findingsButton.on("click", self.showAiFindings);
             explanation.append(findingsButton);
         }
         if (workflowStep.guessKey == "linksGuess") {
@@ -1600,116 +1598,61 @@ var MappingModelerPlus = (function () {
         return fieldsTable;
     };
 
-    // everything the AI found on one table in steps 1 to 4, in a dialog whose select changes the table: its identifier, the
-    // keys joining it, its group, the classes resting on it and the relations its keys carry
-    self.showTableFindings = function (table) {
-        var aiKeys = self.currentAiKeys;
-        var tableSet = new Set(aiKeys.undecidedTables || []);
-        var tableEntries = [].concat(aiKeys.primaryKeys || [], aiKeys.tablesWithoutIdentifier || [], aiKeys.tableGroups || []);
-        tableEntries.forEach((tableEntry) => tableSet.add(tableEntry.table));
-        if (self.databaseColumns && self.databaseColumns.databaseId == self.currentDatabaseId) {
-            Object.keys(self.databaseColumns.columnsByTable).forEach((databaseTable) => tableSet.add(databaseTable));
-        }
-        var tables = Array.from(tableSet);
-        tables.sort((tableA, tableB) => tableA.localeCompare(tableB));
-        var tableSelect = $("<select>");
-        tables.forEach((databaseTable) => tableSelect.append($("<option>").val(databaseTable).text(databaseTable)));
-        tableSelect.val(table || tables[0]);
-        var findingsDiv = $("<div style='max-height: 70vh; overflow: auto'>");
-        var renderFindings = function () {
-            findingsDiv.empty();
-            self.getTableFindings(tableSelect.val()).forEach(function (finding) {
-                findingsDiv.append($("<div class='masterData-step'>").text(finding.title), self.getFieldsTable(finding.fields));
-            });
-        };
-        tableSelect.on("change", renderFindings);
-        renderFindings();
-        $("#mainDialogDiv").empty().append($("<div>").append($("<b>").text("Table "), tableSelect), findingsDiv);
-        UI.openDialog("mainDialogDiv", { title: "What the AI found on a table" });
+    // everything the AI found in steps 1 to 4 in one datatable, one row per finding: the keys of the tables, the classes of
+    // steps 1 to 3, the relations of step 4; its search and CSV export are those of Export.showDataTable
+    self.showAiFindings = function () {
+        var columnTitles = ["Step", "Kind", "Tables", "Finding", "Options", "Decision", "Definition", "Reason"];
+        var columns = columnTitles.map((columnTitle) => ({ title: columnTitle, defaultContent: "" }));
+        Export.showDataTable("mainDialogDiv", columns, self.getAiFindingRows());
+        $("#mainDialogDiv").dialog("option", "title", "Everything the AI found");
     };
 
-    // [{ title, fields }] of one table, fields as getFieldsTable reads them
-    self.getTableFindings = function (table) {
+    // [[step, kind, tables, finding, options, decision, definition, reason]], in the order of columnTitles of showAiFindings
+    self.getAiFindingRows = function () {
         var aiKeys = self.currentAiKeys;
-        var findings = [];
-        var primaryKey = (aiKeys.primaryKeys || []).find((tableKey) => tableKey.table == table);
-        var tableWithoutIdentifier = (aiKeys.tablesWithoutIdentifier || []).find((tableKey) => tableKey.table == table);
-        var isIdentifierUndecided = (aiKeys.undecidedTables || []).indexOf(table) > -1;
-        var identifierText = "not read";
-        if (primaryKey) {
-            identifierText = primaryKey.columns.join(", ");
-        } else if (tableWithoutIdentifier) {
-            identifierText = "none";
-        } else if (isIdentifierUndecided) {
-            identifierText = "undecided";
-        }
-        var identifierReason = (primaryKey || tableWithoutIdentifier || {}).reason;
-        var tableGroup = (aiKeys.tableGroups || []).find((groupedTable) => groupedTable.table == table);
-        findings.push({
-            title: "Identifier and group",
-            fields: [
-                ["Identifier", identifierText],
-                ["Reason", identifierReason],
-                ["Group", tableGroup ? tableGroup.group : null],
-                ["Why this group", tableGroup ? tableGroup.reason : null],
-            ],
-        });
+        var keysStep = "Keys";
+        var findingRows = [];
+        (aiKeys.primaryKeys || []).forEach((primaryKey) => findingRows.push([keysStep, "Identifier", primaryKey.table, primaryKey.columns.join(", "), "", "", "", primaryKey.reason]));
+        (aiKeys.tablesWithoutIdentifier || []).forEach((tableKey) => findingRows.push([keysStep, "No identifier", tableKey.table, "", "", "", "", tableKey.reason]));
+        (aiKeys.undecidedTables || []).forEach((table) => findingRows.push([keysStep, "Identifier undecided", table, "", "", "", "", ""]));
         var joinedKeys = [
             ["Foreign key", aiKeys.foreignKeys || []],
             ["Rejected key", aiKeys.rejectedPairs || []],
         ];
-        joinedKeys.forEach(function ([keyTitle, tableKeys]) {
-            var keysOfTable = tableKeys.filter((tableKey) => tableKey.table == table || tableKey.referencedTable == table);
-            keysOfTable.forEach(function (tableKey) {
+        joinedKeys.forEach(function ([keyKind, tableKeys]) {
+            tableKeys.forEach(function (tableKey) {
                 var joinText = tableKey.table + "." + tableKey.column + " -> " + tableKey.referencedTable + "." + tableKey.referencedColumn;
-                findings.push({ title: keyTitle + ": " + joinText, fields: [["Reason", tableKey.reason]] });
+                findingRows.push([keysStep, keyKind, tableKey.table + ", " + tableKey.referencedTable, joinText, "", "", "", tableKey.reason]);
             });
         });
+        (aiKeys.tableGroups || []).forEach((tableGroup) => findingRows.push([keysStep, "Table group", tableGroup.table, tableGroup.group, "", "", "", tableGroup.reason]));
         var classTables = (aiKeys.eventsGuess || {}).classTables || {};
-        [0, 1, 2].forEach(function (stepIndex) {
-            var workflowStep = self.workflowSteps[stepIndex];
-            var stepGuess = aiKeys[workflowStep.guessKey];
+        AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
+            var stepGuess = aiKeys[guessKey];
             if (!stepGuess) {
                 return;
             }
+            var workflowStep = self.workflowSteps.find((candidateStep) => candidateStep.guessKey == guessKey);
             self.getGuessEntries(stepGuess).forEach(function (guessEntry) {
                 var classLabel = self.getDecidedClassLabel(guessEntry, stepGuess);
                 var entryTables = guessEntry.tables || classTables[classLabel] || [];
-                if (entryTables.indexOf(table) < 0) {
-                    return;
-                }
                 var parentOptions = self.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
                 var parentTexts = parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
                 var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
                 var decisionText = guessEntry.decision ? "decided" + (decidedParent ? ", subClassOf " + decidedParent.parentLabel : "") : "not decided";
-                findings.push({
-                    title: workflowStep.entryLegend + ": " + classLabel,
-                    fields: [
-                        ["Definition", guessEntry.definition],
-                        ["Reason", guessEntry.reason],
-                        ["Tables", entryTables.join(", ")],
-                        ["Evidence", guessEntry.evidence ? guessEntry.evidence.sql : null],
-                        ["Superclass options", parentTexts.join(", ")],
-                        ["Decision", decisionText],
-                    ],
-                });
+                findingRows.push([workflowStep.label, workflowStep.entryLegend, entryTables.join(", "), classLabel, parentTexts.join(", "), decisionText, guessEntry.definition, guessEntry.reason]);
             });
         });
-        var links = (aiKeys.linksGuess || {}).links || [];
-        var linksOfTable = links.filter((link) => link.sameRowTable == table || (link.foreignKey && (link.foreignKey.table == table || link.foreignKey.referencedTable == table)));
-        linksOfTable.forEach(function (link) {
-            var optionTexts = (link.propertyOptions || []).map((option) => self.getAssumptionText(option) + option.propertyLabel + " " + option.probability + "%");
-            var decidedOption = link.decision ? (link.propertyOptions || []).find((option) => option.propertyIri == link.decision.propertyIri) : null;
-            findings.push({
-                title: "Relation: " + link.fromClass + " -> " + link.toClass,
-                fields: [
-                    ["Key", self.getLinkKeyText(link)],
-                    ["Property options", optionTexts.join("; ")],
-                    ["Decision", decidedOption ? decidedOption.propertyLabel : "not decided"],
-                ],
-            });
+        var linksStep = self.workflowSteps.find((candidateStep) => candidateStep.guessKey == "linksGuess");
+        ((aiKeys.linksGuess || {}).links || []).forEach(function (link) {
+            var keyTables = link.foreignKey ? link.foreignKey.table + ", " + link.foreignKey.referencedTable : link.sameRowTable;
+            var propertyOptions = link.propertyOptions || [];
+            var optionTexts = propertyOptions.map((option) => self.getAssumptionText(option) + option.propertyLabel + " " + option.probability + "%");
+            var decidedOption = link.decision ? propertyOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
+            var relationText = link.fromClass + " -> " + link.toClass + " (" + self.getLinkKeyText(link) + ")";
+            findingRows.push([linksStep.label, "Relation", keyTables, relationText, optionTexts.join("; "), decidedOption ? decidedOption.propertyLabel : "not decided", "", ""]);
         });
-        return findings;
+        return findingRows;
     };
 
     // a class shows its links, a click outside them all; a link opens the card of its property, the first of the

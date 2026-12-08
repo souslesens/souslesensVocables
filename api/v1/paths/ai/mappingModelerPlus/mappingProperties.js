@@ -7,7 +7,7 @@ export default function () {
         GET,
     };
 
-    // the properties a column may take on the mapping card, the same the model was given in step 5
+    // the properties a column may take on the mapping card, the same the model was given in step 6
     async function GET(req, res, _next) {
         try {
             const source = req.query.source;
@@ -29,8 +29,8 @@ export default function () {
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "The datatype and annotation properties a column may take in step 5 of MappingModeler+",
-        description: "The non object properties of the ontologies the source imports and of the vocabularies of base, as the model of step 5 reads them.",
+        summary: "The datatype and annotation properties a column may take in step 6 of MappingModeler+",
+        description: "The non object properties of the ontologies the source imports and of the vocabularies of base, as the model of step 6 reads them.",
         operationId: "mappingModelerPlusMappingProperties",
         parameters: [{ name: "source", in: "query", type: "string", required: true }],
         responses: {

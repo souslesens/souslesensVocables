@@ -930,7 +930,7 @@ const guessKeyByStep = { masterData: "masterDataGuess", importantClasses: "impor
 const linkChangeNames = ["apply_link_decision", "undo_link_decision", "add_link_property_option", "remove_link_property_option", "remove_link", "add_link"];
 // the changes reading the tables of the database
 const databaseChangeNames = ["add_entry", "set_entry_tables", "add_link"];
-// the guesses of the steps in their order: a change of one is carried to the next ones; the mapping of step 5 names the
+// the guesses of the steps in their order: a change of one is carried to the next ones; the mapping of step 6 names the
 // classes in the mappings of other classes too, it is guessed again
 const stepGuessKeys = ["masterDataGuess", "importantClassesGuess", "eventsGuess", "linksGuess"];
 // a double quote inside a quoted Postgres name is written twice
@@ -1420,7 +1420,7 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     }
     const stepGuessKey = guessKey == "linksGuess" || guessKey == "mappingGuess" ? guessKey : "entries";
     if (changedGuessKey != stepGuessKey) {
-        const changedTexts = { entries: "the entries of steps 1 to 3", linksGuess: "the relations of step 4", mappingGuess: "the class mappings of step 5" };
+        const changedTexts = { entries: "the entries of steps 1 to 3", linksGuess: "the relations of step 4", mappingGuess: "the class mappings of step 6" };
         const wrongStepError = changeName + " changes " + changedTexts[changedGuessKey] + ", not the " + guessKey;
         return { error: wrongStepError };
     }

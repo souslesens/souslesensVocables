@@ -86,6 +86,8 @@ var MappingModelerPlus = (function () {
             entryNoun: "relations",
             reasonLabel: "Why",
         },
+        // no guess of its own: it writes the domain ontology of steps 1 to 4 in the source, before the mapping
+        { label: "Ontology", chatStep: "links", isOntologyStep: true },
         {
             label: "Mapping",
             guessKey: "mappingGuess",
@@ -100,7 +102,7 @@ var MappingModelerPlus = (function () {
         // no guess of its own: it writes the mapping of MappingModeler from the steps before
         { label: "Build", chatStep: "mapping", isBuildStep: true },
     ];
-    // step 5: the class whose mapping is open on the card, with the instance and the options picked on it, not applied yet
+    // step 6: the class whose mapping is open on the card, with the instance and the options picked on it, not applied yet
     self.currentMappingCard = null;
     // how the card names each kind of mapping of prompts/mapping_guess.md
     self.mappingKindLabels = {
@@ -280,8 +282,16 @@ var MappingModelerPlus = (function () {
         if (stepIndex == 0) {
             return true;
         }
-        var isReached = Boolean(self.currentAiKeys[self.workflowSteps[stepIndex - 1].guessKey]);
+        // the ontology step guesses nothing: the step after it waits for the guess before it
+        var isReached = Boolean(self.currentAiKeys[self.getLastGuessedStepBefore(stepIndex).guessKey]);
         return isReached;
+    };
+
+    self.getLastGuessedStepBefore = function (stepIndex) {
+        var stepsBefore = self.workflowSteps.slice(0, stepIndex);
+        var guessedStepsBefore = stepsBefore.filter((workflowStep) => workflowStep.guessKey);
+        var lastGuessedStep = guessedStepsBefore[guessedStepsBefore.length - 1];
+        return lastGuessedStep;
     };
 
     // a step reached is chosen by its tab, the next one is not reachable yet
@@ -292,7 +302,9 @@ var MappingModelerPlus = (function () {
             var stepTab = $("<button type='button' class='mappingModelerPlus-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
             stepTab.toggleClass("mappingModelerPlus-selectedTab", stepIndex == self.currentStepIndex);
             if (!self.isStepReached(stepIndex)) {
-                stepTab.prop("disabled", true).attr("title", "Guess step " + stepIndex + " first");
+                var lastGuessedStep = self.getLastGuessedStepBefore(stepIndex);
+                var notReachedText = lastGuessedStep ? "Guess the " + lastGuessedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
+                stepTab.prop("disabled", true).attr("title", notReachedText);
             }
             stepTab.on("click", function () {
                 self.showStep(stepIndex);
@@ -925,6 +937,9 @@ var MappingModelerPlus = (function () {
         if (workflowStep.isBuildStep) {
             return AIMappingBuild.showBuildPanel();
         }
+        if (workflowStep.isOntologyStep) {
+            return AIMappingBuild.showOntologyPanel();
+        }
         var guess = self.currentAiKeys[workflowStep.guessKey];
         if (guess) {
             return self.showGuess(guess);
@@ -1001,7 +1016,7 @@ var MappingModelerPlus = (function () {
             var isCarriedToNextSteps = workflowStep.guessKey == "importantClassesGuess" || workflowStep.guessKey == "eventsGuess";
             if (isCarriedToNextSteps) {
                 confirmationText +=
-                    "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 5 is not updated.";
+                    "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 6 is not updated.";
             }
             explanation.append(self.getStepRunButton("Guess them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }

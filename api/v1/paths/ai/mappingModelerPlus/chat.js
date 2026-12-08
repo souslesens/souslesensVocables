@@ -45,7 +45,7 @@ const changeGuessTool = {
         "- remove_link: remove the link from the guess (link).\n" +
         "- add_link: add a link between two classes of steps 1 to 3 (fromClass, toClass), on a foreign key (table, columns, referencedTable, referencedColumns) whose values are checked in the data, " +
         "or on a row of a table holding both classes (sameRowTable); then add its property with add_link_property_option.\n" +
-        "On step 5 every change names its class by classLabel, as in the mappingGuess:\n" +
+        "On step 6 every change names its class by classLabel, as in the mappingGuess:\n" +
         "- apply_class_mapping: apply the mapping of the class: its instance (identifierColumns, uriType, prefixURI, labelColumn) and, per column entry, the option chosen (columnChoices).\n" +
         "- undo_class_mapping: the mapping of the class and the choices of its columns are open again.",
     input_schema: {
@@ -98,10 +98,10 @@ const changeGuessTool = {
             referencedTable: { type: "string", description: "On step 4, add_link: the table the key points at." },
             referencedColumns: { type: "array", items: { type: "string" }, description: "On step 4, add_link: the columns of referencedTable the key points at, in the order of columns." },
             sameRowTable: { type: "string", description: "On step 4, add_link: the table whose rows hold both classes, instead of a foreign key." },
-            classLabel: { type: "string", description: "On step 5, the class whose mapping changes, as in the mappingGuess." },
+            classLabel: { type: "string", description: "On step 6, the class whose mapping changes, as in the mappingGuess." },
             instance: {
                 type: "object",
-                description: "On step 5, how one row gives one instance; the one of the guess when left out.",
+                description: "On step 6, how one row gives one instance; the one of the guess when left out.",
                 properties: {
                     identifierColumns: { type: "array", items: { type: "string" } },
                     uriType: { type: "string", enum: ["fromLabel", "blankNode", "randomIdentifier"] },
@@ -111,7 +111,7 @@ const changeGuessTool = {
             },
             columnChoices: {
                 type: "array",
-                description: "On step 5, the option chosen per column entry: columns as the entry joins them with a comma and a space, optionIndex its index in options.",
+                description: "On step 6, the option chosen per column entry: columns as the entry joins them with a comma and a space, optionIndex its index in options.",
                 items: { type: "object", properties: { columns: { type: "string" }, optionIndex: { type: "integer" } }, required: ["columns", "optionIndex"] },
             },
             reading: { type: "string", description: "Label of one of its readings; leave it out when it has a single one." },
@@ -193,7 +193,7 @@ export default function () {
                 JSON.stringify(keyDetection.aiKeys.eventsGuess || "not guessed yet") +
                 "\n\n# Links guess, step 4\n\n" +
                 JSON.stringify(keyDetection.aiKeys.linksGuess || "not guessed yet") +
-                "\n\n# Mapping guess, step 5\n\n" +
+                "\n\n# Mapping guess, step 6\n\n" +
                 JSON.stringify(keyDetection.aiKeys.mappingGuess || "not guessed yet") +
                 "\n\n# What the user has open\n\n" +
                 JSON.stringify(screen || {}) +

@@ -1,4 +1,5 @@
 import common from "../../shared/common.js";
+import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import Export from "../../shared/export.js";
 import OntologyModels from "../../shared/ontologyModels.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
@@ -12,7 +13,7 @@ import MappingModelerPlus from "./mappingModelerPlus.js";
 
 /**
  * AIMappingBuild module.
- * Step 6 of MappingModeler+: builds the whole mapping of the database from the steps 1 to 5, by code only.
+ * Step 7 of MappingModeler+: builds the whole mapping of the database from the steps 1 to 6, by code only.
  * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
  * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
  * @module AIMappingBuild
@@ -57,12 +58,118 @@ var AIMappingBuild = (function () {
         $("#mappingModelerPlus_explanation").empty().append(buildPanel);
     };
 
+    // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
+    // and the button writing its classes in the source
+    self.showOntologyPanel = function () {
+        var aiKeys = MappingModelerPlus.currentAiKeys;
+        var ontologyReport = { createdResources: [], defaults: [], notBuilt: [] };
+        var classPlan = self.getClassPlan(aiKeys, ontologyReport);
+        var ontologyGraph = self.getOntologyGraph(aiKeys, classPlan, ontologyReport);
+        var ontologyPanel = $("<div class='masterData-panel'>");
+        ontologyPanel.append(
+            $("<div class='masterData-note'>").append(
+                $("<div>").text("- Your choices first, else the most probable option of the AI"),
+                $("<div>").text("- The new classes are written in the source with their superclass and definition"),
+                $("<div>").text("- A class already in the source with the same label is reused"),
+            ),
+        );
+        var reportLists = [
+            { title: "Most probable option taken", lines: ontologyReport.defaults },
+            { title: "Left out", lines: ontologyReport.notBuilt },
+        ];
+        reportLists.forEach(function (reportList) {
+            if (reportList.lines.length == 0) {
+                return;
+            }
+            var listDetails = $("<details>").append($("<summary>").text(reportList.title + " (" + reportList.lines.length + ")"));
+            reportList.lines.forEach((line) => listDetails.append($("<div>").text("- " + line)));
+            ontologyPanel.append(listDetails);
+        });
+        var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
+        var writtenText = $("<div>");
+        writeButton.on("click", function () {
+            writeButton.prop("disabled", true);
+            ontologyReport.createdResources = [];
+            self.writeNewResources(MappingModelerPlus.currentSource, classPlan, null, ontologyReport, function (error) {
+                writeButton.prop("disabled", false);
+                if (error) {
+                    return MainController.errorAlert(error);
+                }
+                var createdClasses = ontologyReport.createdResources;
+                writtenText.text(createdClasses.length > 0 ? "Created in the source: " + createdClasses.join(", ") : "Every class was already in the source.");
+            });
+        });
+        ontologyPanel.append(writeButton, writtenText);
+        $("#mappingModelerPlus_explanation").empty().append(ontologyPanel);
+        MappingModelerPlus.clearGuessGraph();
+        MappingModelerPlus.guessGraph = new VisjsGraphClass(MappingModelerPlus.graphDivId, ontologyGraph, { visjsOptions: { interaction: { hover: true } } });
+        MappingModelerPlus.guessGraph.draw(function () {});
+    };
+
+    // { nodes, edges } of the domain ontology: each class of the plan and its superclass, the relations of step 4 between
+    // them with their property, decided else the most probable one fitting the superclasses of the plan
+    self.getOntologyGraph = function (aiKeys, classPlan, ontologyReport) {
+        var nodes = [];
+        var edges = [];
+        var nodeIds = {};
+        var addClassNode = function (nodeId, label, color, isUpperClass) {
+            if (nodeIds[nodeId]) {
+                return;
+            }
+            nodeIds[nodeId] = true;
+            nodes.push({ id: nodeId, label: label, shape: "box", color: color, borderWidth: isUpperClass ? 1 : 2, data: { id: nodeId, label: label, type: "Class" } });
+        };
+        var plannedClassEntries = Object.entries(classPlan);
+        plannedClassEntries.forEach(([classLabel]) => addClassNode(classLabel, classLabel, MappingModelerPlus.getClassKindColor(classLabel), false));
+        // a class of the plan names its superclass by IRI, a subclass of a local class by its label, which is a node already
+        plannedClassEntries.forEach(function ([classLabel, plannedClass]) {
+            if (plannedClass.classIri) {
+                return;
+            }
+            addClassNode(plannedClass.superClassId, plannedClass.superClassLabel, MappingModelerPlus.classKindColors.upperClass, true);
+            edges.push(AIMappingColumnsGraph.getClassEdge(classLabel, plannedClass.superClassId, "subClassOf", "rdfs:subClassOf"));
+        });
+        var links = (aiKeys.linksGuess || {}).links || [];
+        links.forEach(function (link) {
+            if (!classPlan[link.fromClass] || !classPlan[link.toClass]) {
+                return;
+            }
+            var fittingOptions = (link.propertyOptions || []).filter(function (option) {
+                var assumedClass = option.assumes ? classPlan[option.assumes.class] : null;
+                return !assumedClass || assumedClass.superClassLabel == option.assumes.superClass;
+            });
+            var decidedOption = link.decision ? fittingOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
+            var linkOption = decidedOption || self.getMostProbableOption(fittingOptions, (option) => option.propertyIri);
+            var relationText = link.fromClass + " -> " + link.toClass;
+            if (!linkOption) {
+                ontologyReport.notBuilt.push(relationText + ": no property");
+                return;
+            }
+            if (!decidedOption) {
+                ontologyReport.defaults.push(relationText + ": " + linkOption.propertyLabel + " (" + linkOption.probability + " %)");
+            }
+            var fromNodeId = linkOption.inverse ? link.toClass : link.fromClass;
+            var toNodeId = linkOption.inverse ? link.fromClass : link.toClass;
+            edges.push({
+                id: link.id,
+                from: fromNodeId,
+                to: toNodeId,
+                label: linkOption.propertyLabel,
+                color: MappingModelerPlus.linkArrowStyle.color,
+                dashes: !decidedOption,
+                arrows: { to: { enabled: true, type: "arrow" } },
+            });
+        });
+        var ontologyGraph = { nodes: nodes, edges: edges };
+        return ontologyGraph;
+    };
+
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
         var aiKeys = MappingModelerPlus.currentAiKeys;
         var source = MappingModelerPlus.currentSource;
         if (!aiKeys.mappingGuess) {
-            return callback("Guess the mapping of step 5 first");
+            return callback("Guess the mapping of step 6 first");
         }
         var buildReport = { createdResources: [], defaults: [], notBuilt: [] };
         var classPlan = self.getClassPlan(aiKeys, buildReport);
@@ -161,7 +268,8 @@ var AIMappingBuild = (function () {
     };
 
     // one class per class label of steps 1 to 3, several entries may hold the same: { classLabel: { classIri, superClassId,
-    // definition } }, classIri null for a class to create. The local classes the chat added come too, as new classes
+    // superClassLabel, definition } }, classIri null for a class to create. The local classes the chat added come too, as
+    // new classes
     self.getClassPlan = function (aiKeys, buildReport) {
         var classPlan = {};
         self.classGuessKeys.forEach(function (guessKey) {
@@ -170,7 +278,7 @@ var AIMappingBuild = (function () {
                 return;
             }
             (guess.localClasses || []).forEach(function (localClass) {
-                classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, definition: localClass.definition };
+                classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, superClassLabel: localClass.superClassLabel, definition: localClass.definition };
             });
             MappingModelerPlus.getGuessEntries(guess).forEach(function (guessEntry) {
                 var classification = MappingModelerPlus.getDecidedClassification(guessEntry, guess);
@@ -188,18 +296,18 @@ var AIMappingBuild = (function () {
                 }
                 var decision = guessEntry.decision || {};
                 var reading = MappingModelerPlus.getReadings(guessEntry)[decision.readingIndex || 0];
-                var superClassId = decision.superClassId;
-                if (!superClassId) {
-                    var mostProbableParent = self.getMostProbableOption(classification.parentOptions || [], (parentOption) => parentOption.parentId);
-                    if (!mostProbableParent) {
+                var parentOptions = classification.parentOptions || [];
+                var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
+                if (!superClassParent) {
+                    superClassParent = self.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
+                    if (!superClassParent) {
                         buildReport.notBuilt.push(classLabel + ": no superclass");
                         return;
                     }
-                    superClassId = mostProbableParent.parentId;
-                    buildReport.defaults.push(classLabel + ": subclass of " + mostProbableParent.parentLabel + " (" + mostProbableParent.probability + " %)");
+                    buildReport.defaults.push(classLabel + ": subclass of " + superClassParent.parentLabel + " (" + superClassParent.probability + " %)");
                 }
                 var definition = (reading && reading.definition) || guessEntry.definition;
-                classPlan[classLabel] = { classIri: null, superClassId: superClassId, definition: definition };
+                classPlan[classLabel] = { classIri: null, superClassId: superClassParent.parentId, superClassLabel: superClassParent.parentLabel, definition: definition };
             });
         });
         return classPlan;
@@ -223,7 +331,9 @@ var AIMappingBuild = (function () {
         });
         newClassLabels.sort((classLabel, otherClassLabel) => classDepths[classLabel] - classDepths[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
         var newPropertyRanges = {};
-        mappingGuess.classMappings.forEach(function (classMapping) {
+        // the ontology step writes the classes before any mapping is guessed
+        var classMappings = mappingGuess ? mappingGuess.classMappings : [];
+        classMappings.forEach(function (classMapping) {
             classMapping.columnMappings.forEach(function (columnMapping) {
                 var option = self.getColumnOption(columnMapping);
                 if (option && option.kind == "newProperty" && option.newPropertyName) {
@@ -309,7 +419,7 @@ var AIMappingBuild = (function () {
         });
     };
 
-    // the option the user applied on the card of step 5, else the most probable one
+    // the option the user applied on the card of step 6, else the most probable one
     self.getColumnOption = function (columnMapping) {
         var decidedOption = columnMapping.decision ? columnMapping.options[columnMapping.decision.optionIndex] : null;
         if (decidedOption) {
@@ -319,13 +429,13 @@ var AIMappingBuild = (function () {
         return mostProbableOption;
     };
 
-    // the instance applied on the card of step 5, else the one of the AI
+    // the instance applied on the card of step 6, else the one of the AI
     self.getClassInstance = function (classMapping) {
         var instance = classMapping.decision ? classMapping.decision.instance : classMapping.instance;
         return instance;
     };
 
-    // the nodes and edges of MappingModeler: per class of step 5 a table, the column of its identifier typed by the class,
+    // the nodes and edges of MappingModeler: per class of step 6 a table, the column of its identifier typed by the class,
     // its value columns as datatype properties of that column; the relations of step 4 as object property edges between
     // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
     // definedInColumn by its identifier column so both give one URI
@@ -452,11 +562,11 @@ var AIMappingBuild = (function () {
             }
             var instance = self.getClassInstance(classMapping);
             if (!instance) {
-                buildReport.notBuilt.push(classLabel + ": no instance guessed in step 5");
+                buildReport.notBuilt.push(classLabel + ": no instance guessed in step 6");
                 return;
             }
             if (!classMapping.decision) {
-                buildReport.defaults.push(classLabel + ": mapping of step 5 not applied, the options of the AI taken");
+                buildReport.defaults.push(classLabel + ": mapping of step 6 not applied, the options of the AI taken");
             }
             var identifierColumns = instance.identifierColumns;
             if (identifierColumns.length > 1) {

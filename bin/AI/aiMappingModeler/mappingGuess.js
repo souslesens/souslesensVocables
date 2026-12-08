@@ -309,7 +309,7 @@ async function guessClassMapping(classMapping, classAnchorText, domain, columnEv
     readClassMapping(answer.answer, classMapping, columnEvidences, propertyByIri);
 }
 
-// { mappingGuess } or { error }, step 5 of the workflow: for each class of steps 1 to 3, how one row of its table gives
+// { mappingGuess } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one row of its table gives
 // one instance, then what each column becomes, among the kinds of mapping_guess.md, rested on what the data shows. An
 // implicit association gets no model call: one blank node per row of its table, no column of its own
 async function guessMapping(source, databaseId, userInfo, userSources, tellStep) {

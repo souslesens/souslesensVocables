@@ -36,6 +36,7 @@ var MappingModelerPlus = (function () {
     // the dialog of the card, in pixels and as a share of the window height
     self.cardDialogWidth = 560;
     self.cardDialogMaxHeightRatio = 0.85;
+    self.findingsDialogWidthRatio = 0.9;
     self.startViewScale = 0.8;
     // in ms, the time the graph takes to end the fits of its opening
     self.startViewDuration = 4000;
@@ -1635,59 +1636,88 @@ var MappingModelerPlus = (function () {
         return fieldsTable;
     };
 
-    // everything the AI found in steps 1 to 4 in one datatable, one row per finding: the keys of the tables, the classes of
-    // steps 1 to 3, the relations of step 4; its search and CSV export are those of Export.showDataTable
+    // every class and relation the AI proposed in steps 1 to 4 in one datatable, sorted by step; its search and CSV
+    // export are those of Export.showDataTable
     self.showAiFindings = function () {
-        var columnTitles = ["Step", "Kind", "Tables", "Finding", "Options", "Decision", "Definition", "Reason"];
-        var columns = columnTitles.map((columnTitle) => ({ title: columnTitle, defaultContent: "" }));
-        Export.showDataTable("mainDialogDiv", columns, self.getAiFindingRows());
-        $("#mainDialogDiv").dialog("option", "title", "Everything the AI found");
+        var findingRows = self.getAiFindingRows();
+        if (findingRows.length == 0) {
+            return UI.message("the AI has found nothing yet");
+        }
+        // AI text is shown as text, never as html
+        var textRender = $.fn.dataTable.render.text();
+        var columns = [
+            { title: "Class", render: textRender },
+            { title: "Tables", render: self.renderFindingChips },
+            { title: "AI suggestions", render: self.renderFindingChips, className: "aiFindings-suggestions" },
+            { title: "Reason", render: textRender, className: "aiFindings-text" },
+            { title: "Definition", render: textRender, className: "aiFindings-text" },
+            { title: "Step", render: (stepIndex, renderType) => (renderType == "sort" ? stepIndex : self.workflowSteps[stepIndex].label) },
+            { title: "Decision", render: textRender },
+        ];
+        // a class guessed without a definition or a reason leaves its cell empty
+        columns.forEach((column) => (column.defaultContent = ""));
+        var stepColumnIndex = columns.findIndex((column) => column.title == "Step");
+        Export.showDataTable("mainDialogDiv", columns, findingRows);
+        // the widths are measured again once the smaller font of the class applies
+        $("#dataTableDivExport").addClass("aiFindings-table");
+        Export.dataTable.order([[stepColumnIndex, "asc"]]).columns.adjust().draw();
+        $("#mainDialogDiv").dialog("option", { title: "Everything the AI found", width: $(window).width() * self.findingsDialogWidthRatio });
+        Export.dataTable.columns.adjust();
+        UI.clampAndCenterDialog("mainDialogDiv");
     };
 
-    // [[step, kind, tables, finding, options, decision, definition, reason]], in the order of columnTitles of showAiFindings
+    // [{ label, probability, isDecided }] as chips; the CSV strips the html of the display, the hidden separators keep
+    // the chips apart there
+    self.renderFindingChips = function (chips, renderType) {
+        if (renderType != "display") {
+            var chipTexts = chips.map((chip) => chip.label + (chip.probability ? " " + chip.probability + "%" : ""));
+            var plainText = chipTexts.join(", ");
+            return plainText;
+        }
+        var chipHtmls = chips.map(function (chip) {
+            var chipElement = $("<span class='aiFindings-chip'>").text(chip.label).toggleClass("aiFindings-decidedChip", Boolean(chip.isDecided));
+            if (chip.probability) {
+                chipElement.append(" ", $("<span class='aiFindings-probability'>").text(chip.probability + "%"));
+            }
+            return chipElement.prop("outerHTML");
+        });
+        var chipsHtml = chipHtmls.join("<span class='aiFindings-separator'>, </span>");
+        return chipsHtml;
+    };
+
+    // [[class, table chips, suggestion chips, reason, definition, step index, decision]], in the order of the columns of
+    // showAiFindings
     self.getAiFindingRows = function () {
         var aiKeys = self.currentAiKeys;
-        var keysStep = "Keys";
         var findingRows = [];
-        (aiKeys.primaryKeys || []).forEach((primaryKey) => findingRows.push([keysStep, "Identifier", primaryKey.table, primaryKey.columns.join(", "), "", "", "", primaryKey.reason]));
-        (aiKeys.tablesWithoutIdentifier || []).forEach((tableKey) => findingRows.push([keysStep, "No identifier", tableKey.table, "", "", "", "", tableKey.reason]));
-        (aiKeys.undecidedTables || []).forEach((table) => findingRows.push([keysStep, "Identifier undecided", table, "", "", "", "", ""]));
-        var joinedKeys = [
-            ["Foreign key", aiKeys.foreignKeys || []],
-            ["Rejected key", aiKeys.rejectedPairs || []],
-        ];
-        joinedKeys.forEach(function ([keyKind, tableKeys]) {
-            tableKeys.forEach(function (tableKey) {
-                var joinText = tableKey.table + "." + tableKey.column + " -> " + tableKey.referencedTable + "." + tableKey.referencedColumn;
-                findingRows.push([keysStep, keyKind, tableKey.table + ", " + tableKey.referencedTable, joinText, "", "", "", tableKey.reason]);
-            });
-        });
-        (aiKeys.tableGroups || []).forEach((tableGroup) => findingRows.push([keysStep, "Table group", tableGroup.table, tableGroup.group, "", "", "", tableGroup.reason]));
         var classTables = (aiKeys.eventsGuess || {}).classTables || {};
         AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
             var stepGuess = aiKeys[guessKey];
             if (!stepGuess) {
                 return;
             }
-            var workflowStep = self.workflowSteps.find((candidateStep) => candidateStep.guessKey == guessKey);
+            var stepIndex = self.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == guessKey);
             self.getGuessEntries(stepGuess).forEach(function (guessEntry) {
                 var classLabel = self.getDecidedClassLabel(guessEntry, stepGuess);
                 var entryTables = guessEntry.tables || classTables[classLabel] || [];
+                var tableChips = entryTables.map((table) => ({ label: table }));
                 var parentOptions = self.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
-                var parentTexts = parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
                 var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
-                var decisionText = guessEntry.decision ? "decided" + (decidedParent ? ", subClassOf " + decidedParent.parentLabel : "") : "not decided";
-                findingRows.push([workflowStep.label, workflowStep.entryLegend, entryTables.join(", "), classLabel, parentTexts.join(", "), decisionText, guessEntry.definition, guessEntry.reason]);
+                var parentChips = parentOptions.map((parentOption) => ({ label: parentOption.parentLabel, probability: parentOption.probability, isDecided: parentOption == decidedParent }));
+                var decisionText = guessEntry.decision ? (decidedParent ? "subClassOf " + decidedParent.parentLabel : "Decided") : "Not decided";
+                findingRows.push([classLabel, tableChips, parentChips, guessEntry.reason, guessEntry.definition, stepIndex, decisionText]);
             });
         });
-        var linksStep = self.workflowSteps.find((candidateStep) => candidateStep.guessKey == "linksGuess");
+        var linksStepIndex = self.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == "linksGuess");
         ((aiKeys.linksGuess || {}).links || []).forEach(function (link) {
-            var keyTables = link.foreignKey ? link.foreignKey.table + ", " + link.foreignKey.referencedTable : link.sameRowTable;
+            var linkTables = link.foreignKey ? [link.foreignKey.table, link.foreignKey.referencedTable] : [link.sameRowTable].filter(Boolean);
+            var tableChips = linkTables.map((table) => ({ label: table }));
             var propertyOptions = link.propertyOptions || [];
-            var optionTexts = propertyOptions.map((option) => self.getAssumptionText(option) + option.propertyLabel + " " + option.probability + "%");
             var decidedOption = link.decision ? propertyOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
-            var relationText = link.fromClass + " -> " + link.toClass + " (" + self.getLinkKeyText(link) + ")";
-            findingRows.push([linksStep.label, "Relation", keyTables, relationText, optionTexts.join("; "), decidedOption ? decidedOption.propertyLabel : "not decided", "", ""]);
+            var propertyChips = propertyOptions.map((option) => ({ label: self.getAssumptionText(option) + option.propertyLabel, probability: option.probability, isDecided: option == decidedOption }));
+            var relationLabel = link.fromClass + " -> " + link.toClass;
+            var keyReason = "joined by " + self.getLinkKeyText(link);
+            findingRows.push([relationLabel, tableChips, propertyChips, keyReason, "", linksStepIndex, decidedOption ? decidedOption.propertyLabel : "Not decided"]);
         });
         return findingRows;
     };

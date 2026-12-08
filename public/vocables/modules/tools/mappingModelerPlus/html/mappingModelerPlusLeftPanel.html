@@ -384,6 +384,43 @@
         color: #b8c2c5;
         cursor: not-allowed;
     }
+    /* the datatable of everything the AI found */
+    .aiFindings-table td {
+        vertical-align: top;
+        font-size: 12px;
+    }
+    .aiFindings-text {
+        min-width: 180px;
+    }
+    /* one suggestion per line, the most probable first */
+    .aiFindings-suggestions {
+        min-width: 200px;
+    }
+    .aiFindings-suggestions .aiFindings-chip {
+        display: table;
+        white-space: normal;
+    }
+    .aiFindings-chip {
+        display: inline-block;
+        margin: 2px 4px 2px 0;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: #e9eeef;
+        color: #374649;
+        white-space: nowrap;
+    }
+    .aiFindings-decidedChip {
+        background: #3e3efc;
+        color: #ffffff;
+        font-weight: bold;
+    }
+    .aiFindings-probability {
+        opacity: 0.7;
+        font-size: 11px;
+    }
+    .aiFindings-separator {
+        display: none;
+    }
 </style>
 <div id="mappingModelerPlus_leftPanel">
     <div class="masterData-databaseBar">

@@ -1832,8 +1832,24 @@ var MappingModelerPlus = (function () {
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
-                link.decision = { propertyIri: option.propertyIri };
-                self.applyLinkDecision(link, { propertyIri: option.propertyIri });
+                var openAssumption = option.assumes && !self.decidedSuperClassByClass[option.assumes.class] ? option.assumes : null;
+                if (!openAssumption) {
+                    return self.applyLinkDecision(link, { propertyIri: option.propertyIri });
+                }
+                var confirmationText =
+                    "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + link.fromClass + " " + optionTitle + " " + link.toClass;
+                if (!confirm(confirmationText)) {
+                    return;
+                }
+                var linkCard = self.currentLinkCard;
+                self.applySuperClassDecision(openAssumption, function (error) {
+                    if (error) {
+                        return MainController.errorAlert(error);
+                    }
+                    // the step drawn again after the superclass closed the card
+                    self.currentLinkCard = linkCard;
+                    self.applyLinkDecision(link, { propertyIri: option.propertyIri });
+                });
             });
             var moreDetails = $("<details>").append(
                 $("<summary>").text("More details"),
@@ -3081,7 +3097,8 @@ var MappingModelerPlus = (function () {
     // saved and is drawn as a change of the chat is
     self.changeGuessByHand = function (change, changeInput, callback) {
         var databaseId = self.currentDatabaseId;
-        changeInput.step = self.workflowSteps[self.currentStepIndex].chatStep;
+        // a change of step 4 may decide an entry of steps 1 to 3, which names its step
+        changeInput.step = changeInput.step || self.workflowSteps[self.currentStepIndex].chatStep;
         var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput };
         // the server rewrites the whole guess: a second click would race the first; the card drawn again frees them
         var cardButtons = $("#mappingModelerPlus_card button");
@@ -3668,10 +3685,38 @@ var MappingModelerPlus = (function () {
     };
 
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
-    self.applyDecision = function (guessEntry, decision) {
+    // classStep names the step of the entry when it is not the step shown
+    self.applyDecision = function (guessEntry, decision, classStep, callback) {
         var reading = self.getReadings(guessEntry)[decision.readingIndex];
-        var decideInput = { entry: guessEntry.label, reading: reading.label, superClass: decision.superClassId, isLeftToLinks: Boolean(decision.isLeftToLinks) };
-        self.changeGuessByHand("apply_decision", decideInput);
+        var decideInput = { step: classStep, entry: guessEntry.label, reading: reading.label, superClass: decision.superClassId, isLeftToLinks: Boolean(decision.isLeftToLinks) };
+        self.changeGuessByHand("apply_decision", decideInput, callback);
+    };
+
+    // a property of step 4 chosen under a superclass assumption decides the superclass of the class too, in the step of
+    // steps 1 to 3 holding its entry, as its card would
+    self.applySuperClassDecision = function (assumption, callback) {
+        var assumedParent = null;
+        AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
+            var classGuess = self.currentAiKeys[guessKey];
+            if (assumedParent || !classGuess) {
+                return;
+            }
+            var classEntry = self.getGuessEntries(classGuess).find((guessEntry) => self.getDecidedClassLabel(guessEntry, classGuess) == assumption.class);
+            if (!classEntry) {
+                return;
+            }
+            var parentOptions = self.getDecidedClassification(classEntry, classGuess).parentOptions || [];
+            assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
+            if (!assumedParent) {
+                return;
+            }
+            var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
+            var classStep = self.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
+            self.applyDecision(classEntry, { readingIndex: readingIndex, superClassId: assumedParent.parentId }, classStep.chatStep, callback);
+        });
+        if (!assumedParent) {
+            return callback(assumption.superClass + " is no longer a superclass option of " + assumption.class);
+        }
     };
 
     return self;

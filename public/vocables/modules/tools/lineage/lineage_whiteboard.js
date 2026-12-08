@@ -5620,6 +5620,9 @@ attrs.color=self.getSourceColor(superClassValue)
         });
     };
 
+    // vis.js leaves the first of two animated focuses started in one tick bound to every redraw, which freezes the view
+    self.focusOnAddedNodesTimer = null;
+
     self.addVisDataToGraph = function (visjsData) {
         if (Lineage_whiteboard.lineageVisjsGraph.options.layoutHierarchical) {
             // add level to Nodes if missing when layoutHierarchical
@@ -5634,10 +5637,15 @@ attrs.color=self.getSourceColor(superClassValue)
             // grown by successive additions ended up half decorated. Decorating what was just added
             // keeps the colors meaning the same thing everywhere on the board.
             Lineage_decoration.decorateNodeAndDrawLegend(visjsData.nodes);
-            Lineage_whiteboard.lineageVisjsGraph.network.focus(visjsData.nodes[0].id, {
-                scale: 1,
-                animation: true,
-            });
+            // only the last addition of a tick focuses, the chat bot draws several in a row
+            var firstAddedNodeId = visjsData.nodes[0].id;
+            clearTimeout(self.focusOnAddedNodesTimer);
+            self.focusOnAddedNodesTimer = setTimeout(function () {
+                Lineage_whiteboard.lineageVisjsGraph.network.focus(firstAddedNodeId, {
+                    scale: 1,
+                    animation: true,
+                });
+            }, 0);
             // self.zoomGraphOnNode(visjsData.nodes[0].id)
         }
     };

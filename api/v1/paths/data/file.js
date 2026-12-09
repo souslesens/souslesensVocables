@@ -40,7 +40,7 @@ export default function () {
                     name: "sls_kgquery_model",
                     access: "read",
                     description:
-                        "KGquery model of a source: inferred from its instances, the classes the individuals belong to and the relations they really use, saved as JSON by the KGquery tool. It can differ from sls_knowledge_model_graph, which comes from the ontology. " +
+                        "KGquery model of a source: inferred from its instances, the classes the individuals belong to and the relations they really use, saved as JSON by the KGquery tool. It is meant to be similar to sls_knowledge_model_graph, but can differ from it. " +
                         "Nodes carry their datatype properties, edges their object properties and cardinalities. " +
                         "The most compact description of how a source is actually queried.",
                     params: { sourceLabel: { type: "string", required: true, description: "SLS source name." } },

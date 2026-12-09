@@ -75,10 +75,9 @@ instances of `http://totalenergies/resources/tsf/ontology/lifex_fpso/Notificatio
 `pazflor-abox/Notification` and `pazflor-tbox/Notification`, the two a reader would guess from the
 source name, exist nowhere.
 
-`sls_kgquery_model` is the shortest way to the real ones. It is inferred from the instances: each class
-the individuals belong to, with its actual URI, its datatype properties and the object properties that
-join it to the others, as the individuals really use them. It can differ from `sls_knowledge_model_graph`,
-which comes from the ontology. Call it on the source you are about to query, before the first SELECT.
+`sls_kgquery_model` is a model inferred from the instances: it describes what the individuals really
+follow, each class with its actual URI, its datatype properties and the object properties that join it
+to the others. It is meant to be similar to `sls_knowledge_model_graph`, but can differ from it.
 `sls_ontology_model` holds the model declared in the ontology: its classes, object and datatype
 properties, domains and ranges, restrictions, axioms, definitions and examples. When none of them answers, `sls_source_taxonomy` and
 `sls_search_labels` still hand you a URI you did not invent.

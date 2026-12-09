@@ -9,8 +9,8 @@ These rules propose, for a class of a domain ontology, the class of an upper ont
 
 ## How to use them
 
-- Find the imports of the source with `sls_list_sources`, then the classes of each import with `sls_top_concepts` and `sls_node_children`, or `sls_source_taxonomy`. Read the definitions of the candidates with `sls_uri_infos` before choosing.
-- For each class, give the proposed class with its URI and its source, and the reason in a few words, quoting the part of its definition that fits.
+- Read every class of the imports of the source, with its definition and axioms, in one call to `sls_upper_ontology_classes`. Choose from that list, never by searching labels. Its IRIs are prefixed names: expand them with the prefixes the text declares before passing them to another tool.
+- For each class, give the proposed class with its URI and its source.
 - When the class already has a superclass in an import, give that one and say it is declared, not proposed.
 - When no class of the imports fits, say so: never force a proposal.
 

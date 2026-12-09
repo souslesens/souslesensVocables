@@ -14,9 +14,8 @@ These are the rules MappingModeler+ applies to guess the master data of a databa
 - The master data of a source: take the source the user has open when you can see it, else ask which one. Say in one sentence which business it serves, then keep the classes that pass the rules. The abstract classes of an upper ontology, as material entity or process, are never candidates.
 - Give each one with its URI and its reason in a few words, then the closest candidates you left out, each with the rule that excludes it.
 - No tool here reads the tables of a database, nor the choices already made in MappingModeler+. When the user asks for the master data of a database, say so and send them to step 1 of MappingModeler+, which reads the keys and tests in the data what a row denotes. What you give is advice, not its result.
+- To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
-  - `sls_uri_infos`: label, superclasses, predicates and restrictions of up to 50 classes.
-  - `sls_source_taxonomy`: every class of the source, with its label and its parents.
   - `sls_ontology_model`: the classes, object properties and restrictions of the source.
   - `sls_kgquery_model`: the classes with their datatype properties, and the relations between classes.
   - `sls_knowledge_model_graph`: the main concepts of the source and their relations.

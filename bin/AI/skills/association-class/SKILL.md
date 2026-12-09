@@ -12,9 +12,8 @@ An association class turns a link between two or more classes into a class of it
 - "Is X an association class?": name the classes it links and the rule that settles it.
 - The association classes of a source: read the object properties and restrictions of each class, then keep the classes that pass the rules. The abstract classes of an upper ontology are never candidates.
 - Give each one with its URI, the classes it links and its reason in a few words, then the closest candidates you left out, each with the rule that excludes it.
+- To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
-  - `sls_uri_infos`: label, superclasses, predicates and restrictions of up to 50 classes.
-  - `sls_source_taxonomy`: every class of the source, with its label and its parents.
   - `sls_ontology_model`: the classes, object properties and restrictions of the source.
   - `sls_kgquery_model`: the classes with their datatype properties, and the relations between classes.
   - `sls_knowledge_model_graph`: the main concepts of the source and their relations.

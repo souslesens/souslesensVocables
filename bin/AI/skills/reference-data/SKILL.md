@@ -15,9 +15,9 @@ These rules tell the classes of an ontology that hold reference data apart from 
 - When a class could be master data as well, read `skill://master-data/SKILL.md` too: a class is never both.
 - To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
-  - `sls_ontology_model`: the model declared in the ontology, with its classes, properties, domains and ranges, restrictions, axioms, definitions and examples.
-  - `sls_kgquery_model`: inferred from the instances, the classes the individuals belong to, their datatype properties and the relations they really use.
-  - `sls_knowledge_model_graph`: the main concepts of the source and their relations.
+  - `sls_ontology_model`: the ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples.
+  - `sls_kgquery_model`: a model inferred from the individuals: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. It is meant to be similar to `sls_knowledge_model_graph`, but can differ from it.
+  - `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact. For most ontologies it describes their essence.
 
 ## Rules
 

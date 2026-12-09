@@ -29,7 +29,7 @@ write by hand. Try them before assembling that chain yourself.
 - `sls_ontology_summary`: which ontologies you have and what each one is about. First call when the
   source to use is not decided yet. It lists only the sources that carry a description; the others
   are in `sls_list_sources`.
-- `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact.
+- `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact. For most ontologies it describes their essence.
 - `sls_term_infos`: what a term means, with its predicates and relations.
 - `sls_uri_infos`: the same description for classes already resolved to URIs, given together.
   Reading nodes is this call, not a per-predicate chain nor a call per node.
@@ -67,7 +67,7 @@ walking `sls_node_children` from it, then listing what the hierarchy returned an
 that hierarchy comes back short, say so; do not top it up with search hits that share the word, and
 never hand a search result set to the user as a list of subtypes.
 
-## Read the model before writing SPARQL
+## The models of a source
 
 Never assemble a URI out of a source name and a local name. A source's own graph URI and the
 namespace of the classes it instantiates are routinely different: `PAZFLOR_ABOX` holds 470468
@@ -75,12 +75,13 @@ instances of `http://totalenergies/resources/tsf/ontology/lifex_fpso/Notificatio
 `pazflor-abox/Notification` and `pazflor-tbox/Notification`, the two a reader would guess from the
 source name, exist nowhere.
 
-`sls_kgquery_model` is a model inferred from the instances: it describes what the individuals really
-follow, each class with its actual URI, its datatype properties and the object properties that join it
-to the others. It is meant to be similar to `sls_knowledge_model_graph`, but can differ from it.
-`sls_ontology_model` holds the model declared in the ontology: its classes, object and datatype
-properties, domains and ranges, restrictions, axioms, definitions and examples. When none of them answers, `sls_source_taxonomy` and
-`sls_search_labels` still hand you a URI you did not invent.
+Three models describe a source, each for its own use; none stands in for another.
+
+- `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact. For most ontologies it describes their essence.
+- `sls_ontology_model`: the ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples.
+- `sls_kgquery_model`: a model inferred from the individuals: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. It is meant to be similar to `sls_knowledge_model_graph`, but can differ from it.
+
+`sls_source_taxonomy` and `sls_search_labels` also hand you URIs you did not invent.
 
 A query against a guessed URI returns zero rows and says nothing about why, so it reads exactly like
 a genuinely empty class. That is how a wrong namespace survives several turns unnoticed.

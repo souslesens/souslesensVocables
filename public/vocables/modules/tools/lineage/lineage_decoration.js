@@ -254,7 +254,13 @@ var Lineage_decoration = (function () {
                             if (data && ancestorsSourcemap[node.id]) {
                                 data.source = ancestorsSourcemap[node.id];
                             }
-                            var newNode = { id: node.id, color: distinctNodeClassesMap[key].color, data: data };
+                            var newNode = { id: node.id, data: data };
+                            // a colour given while the ancestors were read, by the user or the chat bot, is kept
+                            var drawnNode = visjsGraphInstance.data.nodes.get(node.id);
+                            var isRecolouredMeanwhile = drawnNode && JSON.stringify(drawnNode.color) !== JSON.stringify(node.color);
+                            if (!isRecolouredMeanwhile) {
+                                newNode.color = distinctNodeClassesMap[key].color;
+                            }
                             // blank nodes
                             if (newNode.id.startsWith("_:b")) {
                                 newNode.shape = "hexagon";

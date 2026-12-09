@@ -40,8 +40,7 @@ Drop down to the per-node tools or `sls_sparql_select` for what they do not carr
 
 ## Start from a URI
 
-Almost every tool takes a node URI, not a word. `sls_search_labels` turns a phrase into ranked
-candidates and is the normal first call on any domain term.
+Most tools take a node URI, not a word. `sls_search_labels` turns a phrase into ranked candidates.
 
 Two different questions, two different tools. "Does this exist, and where is the best match" is a
 ranked search: `sls_search_labels` over every index at once, since one call over ten indices costs

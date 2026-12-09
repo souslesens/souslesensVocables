@@ -75,11 +75,11 @@ instances of `http://totalenergies/resources/tsf/ontology/lifex_fpso/Notificatio
 `pazflor-abox/Notification` and `pazflor-tbox/Notification`, the two a reader would guess from the
 source name, exist nowhere.
 
-`sls_kgquery_model` is the shortest way to the real ones. It names each class with its actual URI,
-its datatype properties and the object properties that join it to the others, which is exactly what a
-query needs. Call it on the source you are about to query, before the first SELECT.
-`sls_knowledge_model_graph` gives the classes and the properties linking them when the source has no
-KGquery model. When neither answers, `sls_source_taxonomy` and `sls_search_labels` still hand you a URI you did not
+`sls_kgquery_model` is the shortest way to the real ones. It is inferred from the instances: each class
+the individuals belong to, with its actual URI, its datatype properties and the object properties that
+join it to the others, as the individuals really use them. It can differ from `sls_knowledge_model_graph`,
+which comes from the ontology. Call it on the source you are about to query, before the first SELECT.
+When neither answers, `sls_source_taxonomy` and `sls_search_labels` still hand you a URI you did not
 invent.
 
 A query against a guessed URI returns zero rows and says nothing about why, so it reads exactly like

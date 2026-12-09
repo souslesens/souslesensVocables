@@ -17,7 +17,7 @@ These are the rules MappingModeler+ applies to guess the master data of a databa
 - To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
   - `sls_ontology_model`: the classes, object properties and restrictions of the source.
-  - `sls_kgquery_model`: the classes with their datatype properties, and the relations between classes.
+  - `sls_kgquery_model`: inferred from the instances, the classes the individuals belong to, their datatype properties and the relations they really use.
   - `sls_knowledge_model_graph`: the main concepts of the source and their relations.
 
 ## Rules

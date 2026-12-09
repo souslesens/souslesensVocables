@@ -5,7 +5,14 @@ import ConfigManager from "./configManager.js";
 import path from "path";
 
 import httpProxy from "./httpProxy.js";
+import RemoteCodeRunner, { setRunnerSource } from "./remoteCodeRunner.js";
+import { describeExecutionError } from "./sparqlQueriesRunner.js";
 import { sourceModel } from "../model/sources.js";
+
+// the server has a single whiteboard, two sources drawn together would be mixed
+var whiteboardQueue = async.queue(function (drawing, callbackQueue) {
+    RemoteCodeRunner.runVocablesFn(drawing.request, drawing.userContext, callbackQueue);
+}, 1);
 
 var Ask = {
     getTermClassesInfos: function (user, source, term, callback) {
@@ -175,7 +182,7 @@ var Ask = {
         async.series(
             [
                 function (callbackSeries) {
-                    Ask.getTopConceptsGraphData(source, function (err, result) {
+                    Ask.getTopConceptsGraphData(user, source, function (err, result) {
                         if (err) {
                             return callbackSeries(err);
                         }
@@ -185,7 +192,7 @@ var Ask = {
                             nodesMap[node.id] = node.data;
                         });
                         result.edges.forEach(function (edge) {
-                            var newEdge = edge.data;
+                            var newEdge = edge.data || {};
                             newEdge.from = edge.from;
                             newEdge.to = edge.to;
                             graph.edges.push(newEdge);
@@ -209,6 +216,9 @@ var Ask = {
 
                 //add node Descriptions
                 function (callbackSeries) {
+                    if (graph.nodes.length == 0) {
+                        return callbackSeries();
+                    }
                     var filter = "filter (?sub in (";
                     Object.keys(nodesMap).forEach(function (item, index) {
                         if (index > 0) {
@@ -312,13 +322,14 @@ var Ask = {
     },
     /**
      * build a path between  classes that are linked together including inherited from the class hierrachy
+     * @param user
      * @param source
      * @param term1
      * @param term2
      * @param callback
      */
 
-    getTwoTermsShortestPath: function (source, term1, term2, callback) {
+    getTwoTermsShortestPath: function (user, source, term1, term2, callback) {
         var indexName = source.toLowerCase(source);
 
         var term1Uris = [];
@@ -361,7 +372,7 @@ var Ask = {
                 },
                 // load the data model visjs
                 function (callbackSeries) {
-                    Ask.getTopConceptsGraphData(source, function (err, result) {
+                    Ask.getTopConceptsGraphData(user, source, function (err, result) {
                         if (err) {
                             return callbackSeries(err);
                         }
@@ -887,13 +898,56 @@ var Ask = {
             return callback(null, query);
         });
     },
-    getTopConceptsGraphData: function (source, callback) {
-        var myPath = path.resolve("data/graphs/" + source + "_KGmodelGraph.json");
-        try {
-            return callback(null, JSON.parse(fs.readFileSync(myPath, "utf8")));
-        } catch (err) {
-            return callback(err);
-        }
+    /**
+     * the top classes of a source and their restrictions, read from its whiteboard file, or drawn and saved there when it has none
+     * @param user
+     * @param source
+     * @param callback : (err, {nodes, edges})
+     */
+    getTopConceptsGraphData: function (user, source, callback) {
+        sourceModel
+            .getUserSources(user)
+            .then(function (userSources) {
+                var sourceInfos = userSources[source];
+                if (!sourceInfos) {
+                    return callback("source not found or not allowed: " + source);
+                }
+                var whiteboardPath = path.resolve("data/graphs/" + source + "_whiteBoard.json");
+                if (fs.existsSync(whiteboardPath)) {
+                    var savedWhiteboard = null;
+                    try {
+                        savedWhiteboard = JSON.parse(fs.readFileSync(whiteboardPath, "utf8"));
+                    } catch (parsingError) {
+                        return callback(parsingError);
+                    }
+                    return callback(null, savedWhiteboard);
+                }
+                // without a graph URI the queries would read the whole triple store
+                if (!Ask.isValidIri(sourceInfos.graphUri)) {
+                    return callback("source graph URI is not a valid IRI: " + sourceInfos.graphUri);
+                }
+                setRunnerSource(source, sourceInfos);
+                // the Relations button of Lineage
+                var request = { moduleName: "Lineage_whiteboard", functionName: "drawModel", args: [null, null, { all: true }], activeSource: source };
+                var userContext = { user: { user: user }, userSources: userSources };
+                whiteboardQueue.push({ request: request, userContext: userContext }, function (err) {
+                    if (err) {
+                        return callback(describeExecutionError(err));
+                    }
+                    var whiteboard = globalThis.Lineage_whiteboard.serializeWhiteboard();
+                    // not saved, the source may be filled later
+                    if (!whiteboard) {
+                        return callback(null, { nodes: [], edges: [] });
+                    }
+                    try {
+                        fs.writeFileSync(whiteboardPath, JSON.stringify(whiteboard, null, 2));
+                    } catch (writingError) {
+                        console.error("cannot save " + whiteboardPath, writingError);
+                    }
+                    return callback(null, whiteboard);
+                });
+            })
+            .catch(callback);
     },
     /**
      * To be implemented
@@ -1070,7 +1124,7 @@ var Ask = {
 
                     resultArray.push([
                         { id: edge.fromNode.id, label: edge.fromNode.label },
-                        { id: edge.data.propertyId, label: edge.data.propertyLabel },
+                        { id: edge.data?.propertyId, label: edge.data?.propertyLabel },
                         { id: edge.toNode.id, label: edge.toNode.label },
                     ]);
                 }
@@ -1093,5 +1147,5 @@ if (false) {
 
     Ask.getKnowledgeModelGraph({ login: "admin" }, "ISO-14224-IOF", function (err, result) {});
 
-    Ask.getTwoTermsShortestPath("ISO-14224-IOF", " failure mode", "centrifugal pump", function (err, result) {});
+    Ask.getTwoTermsShortestPath({ login: "admin" }, "ISO-14224-IOF", " failure mode", "centrifugal pump", function (err, result) {});
 }

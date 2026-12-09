@@ -23,7 +23,7 @@ export default function () {
         description:
             "The main concepts of a source and their relations, as a `{nodes, edges}` graph small enough to be read whole. " +
             "Use it to see what a source models before querying it. " +
-            "Read from the whiteboard saved for the source, not crawled from the class hierarchy, which is why it stays short.",
+            "Read from `data/graphs/<source>_whiteBoard.json`. When that file does not exist, the server runs the Relations button of Lineage on an empty whiteboard and saves the result there for the next calls.",
         operationId: "askKnowledgeModelGraph",
         "x-mcp": {
             tools: [
@@ -33,7 +33,9 @@ export default function () {
                     description:
                         "The map of a source: its main concepts and the relations between them, as a `{nodes, edges}` graph small enough to read whole. " +
                         "Call it first when you do not know a source yet, before searching labels or writing SPARQL: it shows what the source is about and hands you real class URIs. " +
-                        "It is the curated view saved on the source's whiteboard, not a full crawl of the class hierarchy, so a source without one returns an error rather than a large answer.",
+                        "It holds the top classes of the source and the classes their OWL restrictions link them to, not the whole class hierarchy: at most 300 top classes and 1000 restrictions in each direction. " +
+                        "The first call on a source can take a few seconds, the next ones read the saved graph, which does not follow later changes of the source. " +
+                        "A graph without edges means the source declares no restriction on its top classes, as a source holding mostly instances does: use sls_kgquery_model there.",
                     params: {
                         sourceLabel: { type: "string", required: true, description: "Source whose model graph to read." },
                     },
@@ -41,7 +43,7 @@ export default function () {
                 },
             ],
         },
-        parameters: [{ name: "sourceLabel", in: "query", type: "string", required: true, description: "Source name, matching a saved whiteboard file. Example: `ISO-14224-IOF`." }],
+        parameters: [{ name: "sourceLabel", in: "query", type: "string", required: true, description: "Source name. Example: `ISO-14224-IOF`." }],
         responses: {
             200: {
                 description: "Top concepts of the source and the relations between them.",
@@ -50,7 +52,7 @@ export default function () {
                     properties: {
                         nodes: {
                             type: "array",
-                            description: "One entry per top concept, carrying the `data` payload stored on the whiteboard node.",
+                            description: "One entry per class, the top classes and the ones their restrictions link them to, carrying the `data` payload stored on the whiteboard node.",
                             items: {
                                 type: "object",
                                 additionalProperties: true,
@@ -90,7 +92,7 @@ export default function () {
                 schema: { type: "object", properties: { message: { type: "string" } } },
             },
             500: {
-                description: "No whiteboard saved for that source, or the file could not be parsed.",
+                description: "Source unknown or not allowed, saved graph that could not be parsed, or triple store error.",
                 schema: { type: "object", properties: { message: { type: "string" } } },
             },
         },

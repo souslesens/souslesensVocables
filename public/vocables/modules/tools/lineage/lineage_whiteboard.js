@@ -631,6 +631,10 @@ var Lineage_whiteboard = (function () {
                     //  options.skipTopClassFilter = 1;
                     self.drawTopConcepts(source, options, graphDiv, function (err, result) {
                         if (err) {
+                            if (callback) {
+                                // " ": no class to draw, or too many
+                                return callbackSeries(err == " " ? null : err);
+                            }
                             if (err.response) {
                                 return MainController.errorAlert(err.response);
                             } else {
@@ -661,7 +665,6 @@ var Lineage_whiteboard = (function () {
                     Lineage_relations.whiteboardSourcesFromStatus = Lineage_sources.fromAllWhiteboardSources;
                     if (Lineage_whiteboard.lineageVisjsGraph.isGraphNotEmpty()) {
                         var whiteboardNodes = self.getSelectedOrAllWhiteboardNodes();
-                        // drawRelations takes no callback, it ends the action itself
                         options.clearSelectionAtEnd = true;
                         // every source, drawRestrictions narrows to the active one, or to all with All
                         var classNodes = whiteboardNodes.filter(function (node) {
@@ -683,8 +686,7 @@ var Lineage_whiteboard = (function () {
                     if (options.all) {
                         direction = null;
                     }
-                    Lineage_relations.drawRelations(direction, "restrictions", null, options, graphDiv);
-                    callbackSeries();
+                    Lineage_relations.drawRelations(direction, "restrictions", null, options, graphDiv, callbackSeries);
                 },
 
                 function (callbackSeries) {
@@ -3168,7 +3170,7 @@ var Lineage_whiteboard = (function () {
                     //  var _options = { withoutImports: Lineage_sources.activeSource || false };
                     Sparql_OWL.getObjectRestrictions(source, classIds, options, function (err, _result) {
                         if (err) {
-                            callbackSeries(err);
+                            return callbackSeries(err);
                         }
                         result = result.concat(_result);
                         callbackSeries();
@@ -3184,7 +3186,7 @@ var Lineage_whiteboard = (function () {
                     //  var _options = { withoutImports: Lineage_sources.activeSource || false, inverseRestriction: 1 };
                     Sparql_OWL.getObjectRestrictions(source, classIds, options, function (err, _result) {
                         if (err) {
-                            callbackSeries(err);
+                            return callbackSeries(err);
                         }
                         result = result.concat(_result);
                         callbackSeries();

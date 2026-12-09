@@ -31,7 +31,7 @@ export default function () {
                     name: "sls_knowledge_model_graph",
                     access: "read",
                     description:
-                        "The top classes of a source and the classes their OWL restrictions link them to, as a `{nodes, edges}` graph small enough to read whole, with real class URIs. " +
+                        "A high-level model of the ontology: its main classes and how they interact, as a `{nodes, edges}` graph small enough to read whole, with real class URIs. " +
                         "It is not the whole class hierarchy: at most 300 top classes and 1000 restrictions in each direction. " +
                         "The first call on a source can take a few seconds, the next ones read the saved graph, which does not follow later changes of the source. " +
                         "A graph without edges means the source declares no restriction on its top classes, as a source holding mostly instances does: use sls_kgquery_model there.",

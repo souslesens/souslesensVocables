@@ -18,7 +18,7 @@ Choosing a property
 • A link whose list is empty gets no option: the user sees that nothing fits, which often means a superclass is wrong.
 • A property too generic to say what the link is, as "related to", comes last, after every specific one.
 • When no property of the upper ontologies fits a link, leave its options empty: the user adds one with the chat, a wrong one is worse.
-• probability is 0 to 100, how likely the property carries this link under the superclass assumed.
+• probability is 0 to 100, how likely the property carries this link under the superclass assumed. The options of a link that assume the same superclass, or that assume none, share 100 between them: their probabilities add up to 100, a single option gets 100.
 • cardinality is how many TO objects one FROM object holds through this link, one word: "one" or "several". Read it in the foreign key: a row of the FROM table points at one row of the TO table. Along the columns of a row, it is "one".
 • inverseCardinality is how many FROM objects one TO object holds, one word: "one" or "several". Several rows of the FROM table may point at the same TO row, unless a unique key on the FROM column forbids it: then it is "one". Along a row, one row holds one pair: read in the meaning whether one TO object is held by one row or by several.
 

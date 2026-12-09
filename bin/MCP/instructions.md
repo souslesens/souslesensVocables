@@ -29,7 +29,7 @@ write by hand. Try them before assembling that chain yourself.
 - `sls_ontology_summary`: which ontologies you have and what each one is about. First call when the
   source to use is not decided yet. It lists only the sources that carry a description; the others
   are in `sls_list_sources`.
-- `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact. For most ontologies it describes their essence.
+- `sls_knowledge_model_graph`: a high-level model of an ontology or TBox, the theory: the knowledge people put in it, its main classes and how they interact. For most ontologies it describes their essence.
 - `sls_term_infos`: what a term means, with its predicates and relations.
 - `sls_uri_infos`: the same description for classes already resolved to URIs, given together.
   Reading nodes is this call, not a per-predicate chain nor a call per node.
@@ -77,9 +77,9 @@ source name, exist nowhere.
 
 Three models describe a source, each for its own use; none stands in for another.
 
-- `sls_knowledge_model_graph`: a high-level model of the ontology: its main classes and how they interact. For most ontologies it describes their essence.
+- `sls_knowledge_model_graph`: a high-level model of an ontology or TBox, the theory: the knowledge people put in it, its main classes and how they interact. For most ontologies it describes their essence.
 - `sls_ontology_model`: the ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples.
-- `sls_kgquery_model`: a model inferred from the individuals: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. It is meant to be similar to `sls_knowledge_model_graph`, but can differ from it.
+- `sls_kgquery_model`: a model inferred from the individuals of an ABox: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. An ABox is built by applying a TBox model, but it can depart from it to fit the constraints of the data: where they differ, this model shows what the individuals really do.
 
 `sls_source_taxonomy` and `sls_search_labels` also hand you URIs you did not invent.
 

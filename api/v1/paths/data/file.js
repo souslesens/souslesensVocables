@@ -40,7 +40,7 @@ export default function () {
                     name: "sls_kgquery_model",
                     access: "read",
                     description:
-                        "A model inferred from the individuals: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. It is meant to be similar to sls_knowledge_model_graph, but can differ from it. Saved as JSON by the KGquery tool. " +
+                        "A model inferred from the individuals of an ABox: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. An ABox is built by applying a TBox model, but it can depart from it to fit the constraints of the data: where they differ, this model shows what the individuals really do. Saved as JSON by the KGquery tool. " +
                         "Nodes carry their datatype properties, edges their object properties and cardinalities. " +
                         "The most compact description of how a source is actually queried.",
                     params: { sourceLabel: { type: "string", required: true, description: "SLS source name." } },

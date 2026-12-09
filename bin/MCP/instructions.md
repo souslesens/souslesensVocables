@@ -79,8 +79,9 @@ source name, exist nowhere.
 the individuals belong to, with its actual URI, its datatype properties and the object properties that
 join it to the others, as the individuals really use them. It can differ from `sls_knowledge_model_graph`,
 which comes from the ontology. Call it on the source you are about to query, before the first SELECT.
-When neither answers, `sls_source_taxonomy` and `sls_search_labels` still hand you a URI you did not
-invent.
+`sls_ontology_model` holds the model declared in the ontology: its classes, object and datatype
+properties, domains and ranges, restrictions, axioms, definitions and examples. When none of them answers, `sls_source_taxonomy` and
+`sls_search_labels` still hand you a URI you did not invent.
 
 A query against a guessed URI returns zero rows and says nothing about why, so it reads exactly like
 a genuinely empty class. That is how a wrong namespace survives several turns unnoticed.

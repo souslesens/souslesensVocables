@@ -16,7 +16,7 @@ These are the rules MappingModeler+ applies to guess the master data of a databa
 - No tool here reads the tables of a database, nor the choices already made in MappingModeler+. When the user asks for the master data of a database, say so and send them to step 1 of MappingModeler+, which reads the keys and tests in the data what a row denotes. What you give is advice, not its result.
 - To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
-  - `sls_ontology_model`: the classes, object properties and restrictions of the source.
+  - `sls_ontology_model`: the model declared in the ontology, with its classes, properties, domains and ranges, restrictions, axioms, definitions and examples.
   - `sls_kgquery_model`: inferred from the instances, the classes the individuals belong to, their datatype properties and the relations they really use.
   - `sls_knowledge_model_graph`: the main concepts of the source and their relations.
 

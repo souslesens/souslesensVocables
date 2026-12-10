@@ -26,7 +26,7 @@ const linkPropertiesPromptPath = join(currentDirectory, "prompts/link_properties
 // per combination of superclasses the ends of a link may take
 const maxPropertyOptions = 3;
 // about 1.4 s each, measured on sully: 145 combinations in 203 s; beyond about 4 minutes, the user decides superclasses first
-const maxLinkCombinations = 170;
+const maxLinkCombinations = 180;
 const maxClassesToDecideShown = 5;
 
 // the label of the class of one entry, as the links graph of the client draws it: the class of its decided reading, the
@@ -352,8 +352,9 @@ function getObjectPropertiesText(modelText) {
 }
 
 // what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take;
-// upperClassesByClass the IRI of each, with the superclass label an option assuming it names, null once decided
-function describeClassAnchors(guesses) {
+// upperClassesByClass the IRI of each, with the superclass label an option assuming it names, null once decided.
+// isIgnoringLinkChoices: a superclass the user chose in step 4 is a trial, the class counts as not decided
+function describeClassAnchors(guesses, isIgnoringLinkChoices) {
     const anchorTexts = {};
     const upperClassesByClass = {};
     guesses.forEach(function (guess) {
@@ -376,7 +377,8 @@ function describeClassAnchors(guesses) {
                 upperClassesByClass[classLabel] = [{ classIri: classification.classId, superClass: null }];
                 return;
             }
-            const chosenParent = entry.decision ? findParentOption(classification.parentOptions, entry.decision.superClassId) : null;
+            const isTrialChoiceIgnored = isIgnoringLinkChoices && entry.decision && entry.decision.isChosenInLinks;
+            const chosenParent = entry.decision && !isTrialChoiceIgnored ? findParentOption(classification.parentOptions, entry.decision.superClassId) : null;
             if (chosenParent) {
                 anchorTexts[classLabel] = classLabel + " subClassOf " + chosenParent.parentLabel;
                 upperClassesByClass[classLabel] = [{ classIri: chosenParent.parentId, superClass: null }];
@@ -741,7 +743,7 @@ async function guessLinks(source, databaseId, userInfo, userSources, tellStep) {
     const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
     const links = computeLinks(schema, aiKeys, eventsGuess);
     const userContext = { user: userInfo, userSources: userSources };
-    const propertiesError = await guessLinkProperties(links, describeClassAnchors(classGuessList), classGuesses.masterDataGuess.domain, preparedSource, source, userContext, tellStep);
+    const propertiesError = await guessLinkProperties(links, describeClassAnchors(classGuessList, true), classGuesses.masterDataGuess.domain, preparedSource, source, userContext, tellStep);
     if (propertiesError) {
         return propertiesError;
     }
@@ -793,10 +795,57 @@ async function guessLinksLeftWithoutOption(aiKeys, decidedClassLabel, preparedSo
     if (linksWithoutOption.length == 0) {
         return null;
     }
+    // a superclass chosen in step 4 is a trial: the options of the other superclasses stay, the new ones assume the chosen one
+    const trialAssumption = getTrialAssumption(aiKeys, decidedClassLabel, classAnchors);
+    const keptOptionsByLink = linksWithoutOption.map(function (link) {
+        if (!trialAssumption) {
+            return [];
+        }
+        const otherSuperClassOptions = link.propertyOptions.filter((option) => getOptionAssumptions(option).some((assumption) => assumption.class == decidedClassLabel && assumption.superClass != trialAssumption.superClass));
+        return otherSuperClassOptions;
+    });
     // a change by hand has no progress line to tell
     const ignoreStep = function () {};
     const propertiesError = await guessLinkProperties(linksWithoutOption, classAnchors, aiKeys.masterDataGuess.domain, preparedSource, source, userContext, ignoreStep);
-    return propertiesError;
+    if (propertiesError || !trialAssumption) {
+        return propertiesError;
+    }
+    linksWithoutOption.forEach(function (link, linkIndex) {
+        link.propertyOptions.forEach(function (option) {
+            option.assumes = getOptionAssumptions(option).concat([trialAssumption]);
+        });
+        link.propertyOptions = link.propertyOptions.concat(keptOptionsByLink[linkIndex]);
+    });
+    return null;
+}
+
+// { class, superClass } of a superclass the user chose in step 4, null for a decision taken on the card of the class
+function getTrialAssumption(aiKeys, classLabel, classAnchors) {
+    const classGuesses = [aiKeys.masterDataGuess, aiKeys.importantClassesGuess, aiKeys.eventsGuess];
+    let trialAssumption = null;
+    classGuesses.forEach(function (guess) {
+        (guess ? getGuessEntries(guess) : []).forEach(function (entry) {
+            const isTrialChoice = getDecidedClassLabel(entry, guess) == classLabel && entry.decision && entry.decision.isChosenInLinks;
+            if (!isTrialChoice) {
+                return;
+            }
+            const chosenIri = classAnchors.upperClassesByClass[classLabel]?.[0]?.classIri;
+            const openUpperClasses = describeClassAnchors([guess], true).upperClassesByClass[classLabel] || [];
+            const chosenUpperClass = openUpperClasses.find((upperClass) => upperClass.classIri == chosenIri);
+            if (chosenUpperClass) {
+                trialAssumption = { class: classLabel, superClass: chosenUpperClass.superClass };
+            }
+        });
+    });
+    return trialAssumption;
+}
+
+function getOptionAssumptions(option) {
+    if (!option.assumes) {
+        return [];
+    }
+    const optionAssumptions = Array.isArray(option.assumes) ? option.assumes : [option.assumes];
+    return optionAssumptions;
 }
 
 export {

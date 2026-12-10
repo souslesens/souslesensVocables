@@ -732,6 +732,9 @@ function changeGuessEntry(preparedSource, guess, source, changeName, changeInput
             };
         }
         guessEntry.decision = { readingIndex: readingIndex, superClassId: chosenParent ? chosenParent.parentId : null };
+        if (changeInput.isChosenInLinks) {
+            guessEntry.decision.isChosenInLinks = true;
+        }
         summary = guessEntry.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
     } else if (changeName == "add_superclass_option") {
         if (classification.classKind != "newClass") {

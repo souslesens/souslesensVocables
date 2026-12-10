@@ -4257,12 +4257,20 @@ var MappingModelerPlus = (function () {
     // classStep names the step of the entry when it is not the step shown
     self.applyDecision = function (guessEntry, decision, classStep, callback) {
         var reading = self.getReadings(guessEntry)[decision.readingIndex];
-        var decideInput = { step: classStep, entry: guessEntry.label, reading: reading.label, superClass: decision.superClassId, isLeftToLinks: Boolean(decision.isLeftToLinks) };
+        var decideInput = {
+            step: classStep,
+            entry: guessEntry.label,
+            reading: reading.label,
+            superClass: decision.superClassId,
+            isLeftToLinks: Boolean(decision.isLeftToLinks),
+            isChosenInLinks: Boolean(decision.isChosenInLinks),
+        };
         self.changeGuessByHand("apply_decision", decideInput, callback);
     };
 
     // a property of step 4 chosen under a superclass assumption decides the superclass of the class too, in the step of
-    // steps 1 to 3 holding its entry, as its card would; no superclass leaves the class open until the links
+    // steps 1 to 3 holding its entry, as its card would; no superclass leaves the class open until the links. A superclass
+    // chosen in step 4 is a trial: the next guess of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
         AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
@@ -4282,7 +4290,7 @@ var MappingModelerPlus = (function () {
             isDecisionApplied = true;
             var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
             var classStep = self.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
-            var decision = assumedParent ? { readingIndex: readingIndex, superClassId: assumedParent.parentId } : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
+            var decision = assumedParent ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true } : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
             self.applyDecision(classEntry, decision, classStep.chatStep, callback);
         });
         if (!isDecisionApplied) {

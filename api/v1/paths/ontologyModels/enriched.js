@@ -40,8 +40,7 @@ export default function () {
                 {
                     name: "sls_ontology_model",
                     access: "read",
-                    description:
-                        "The ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples. In one payload.",
+                    description: "The ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples. In one payload.",
                     params: { sourceLabel: { type: "string", required: true, description: "SLS source name." } },
                     query: { source: "{sourceLabel}" },
                     navigableDocument: true,

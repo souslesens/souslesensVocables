@@ -198,7 +198,9 @@ var AIMappingBuild = (function () {
             });
         };
         var plannedClassEntries = Object.entries(classPlan);
-        plannedClassEntries.forEach(([classLabel, plannedClass]) => addClassNode(classLabel, classLabel, plannedClass.classSource || source, self.getClassIriInSource(classPlan, classLabel), !plannedClass.classIri));
+        plannedClassEntries.forEach(([classLabel, plannedClass]) =>
+            addClassNode(classLabel, classLabel, plannedClass.classSource || source, self.getClassIriInSource(classPlan, classLabel), !plannedClass.classIri),
+        );
         // a class of the plan names its superclass by IRI, a subclass of a local class by its label, which is a node already
         plannedClassEntries.forEach(function ([classLabel, plannedClass]) {
             if (plannedClass.classIri) {
@@ -381,7 +383,13 @@ var AIMappingBuild = (function () {
                 return;
             }
             (guess.localClasses || []).forEach(function (localClass) {
-                classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, superClassLabel: localClass.superClassLabel, superClassSource: localClass.superClassSource, definition: localClass.definition };
+                classPlan[localClass.label] = {
+                    classIri: null,
+                    superClassId: localClass.superClassId,
+                    superClassLabel: localClass.superClassLabel,
+                    superClassSource: localClass.superClassSource,
+                    definition: localClass.definition,
+                };
             });
             MappingModelerPlus.getGuessEntries(guess).forEach(function (guessEntry) {
                 var classification = MappingModelerPlus.getDecidedClassification(guessEntry, guess);
@@ -410,7 +418,13 @@ var AIMappingBuild = (function () {
                     buildReport.defaults.push(classLabel + ": subclass of " + superClassParent.parentLabel + " (" + superClassParent.probability + " %)");
                 }
                 var definition = (reading && reading.definition) || guessEntry.definition;
-                classPlan[classLabel] = { classIri: null, superClassId: superClassParent.parentId, superClassLabel: superClassParent.parentLabel, superClassSource: superClassParent.parentSource, definition: definition };
+                classPlan[classLabel] = {
+                    classIri: null,
+                    superClassId: superClassParent.parentId,
+                    superClassLabel: superClassParent.parentLabel,
+                    superClassSource: superClassParent.parentSource,
+                    definition: definition,
+                };
             });
         });
         return classPlan;

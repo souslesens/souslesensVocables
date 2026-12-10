@@ -1482,8 +1482,7 @@ var MappingModelerPlus = (function () {
                 color: self.linkArrowStyle.fadedColor,
                 arrows: { to: { enabled: true, type: "arrow" } },
                 // the arrows of one pair of classes bend apart, each a little more than the one before
-                smooth:
-                    linkArrow.pairArrowIds.length > 1 ? { type: "curvedCW", roundness: self.linkArrowStyle.oppositeRoundness * (linkArrow.pairArrowIds.indexOf(linkArrow.id) + 1) } : false,
+                smooth: linkArrow.pairArrowIds.length > 1 ? { type: "curvedCW", roundness: self.linkArrowStyle.oppositeRoundness * (linkArrow.pairArrowIds.indexOf(linkArrow.id) + 1) } : false,
                 // along its line: the labels of the arrows of one pair of classes lie side by side, as their curves
                 font: { color: self.linkArrowStyle.color, background: self.linkArrowStyle.labelBackground, align: "middle" },
                 data: { id: linkArrow.id },
@@ -1931,18 +1930,14 @@ var MappingModelerPlus = (function () {
                 var assumedClass = candidateAssumptions.length > 0 ? candidateAssumptions[0].class : "";
                 return assumedClass;
             };
-            var isBetter =
-                !bestOption ||
-                option.probability > bestOption.probability ||
-                (option.probability == bestOption.probability && getAssumedClass(option) < getAssumedClass(bestOption));
+            var isBetter = !bestOption || option.probability > bestOption.probability || (option.probability == bestOption.probability && getAssumedClass(option) < getAssumedClass(bestOption));
             if (isBetter) {
                 bestOptionByKey[optionKey] = option;
             }
         });
         var drawnOptions = Object.values(bestOptionByKey);
         drawnOptions.sort(
-            (optionA, optionB) =>
-                optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.inverse) - Number(optionB.inverse),
+            (optionA, optionB) => optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.inverse) - Number(optionB.inverse),
         );
         return drawnOptions;
     };
@@ -2082,7 +2077,10 @@ var MappingModelerPlus = (function () {
         Export.showDataTable("mainDialogDiv", columns, findingRows);
         // the widths are measured again once the smaller font of the class applies
         $("#dataTableDivExport").addClass("aiFindings-table");
-        Export.dataTable.order([[stepColumnIndex, "asc"]]).columns.adjust().draw();
+        Export.dataTable
+            .order([[stepColumnIndex, "asc"]])
+            .columns.adjust()
+            .draw();
         $("#mainDialogDiv").dialog("option", { title: "Everything the AI found", width: $(window).width() * self.findingsDialogWidthRatio });
         Export.dataTable.columns.adjust();
         UI.clampAndCenterDialog("mainDialogDiv");
@@ -2331,7 +2329,8 @@ var MappingModelerPlus = (function () {
             );
             if (tableMultiplicity && referencedTableMultiplicity) {
                 var multiplicityOriginText = foreignKey.multiplicities ? "read in the schema" : "guessed by the AI";
-                var multiplicityText = AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
+                var multiplicityText =
+                    AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
                 joinLine.attr("title", multiplicityText);
             }
             keyPanel.append(
@@ -2361,15 +2360,7 @@ var MappingModelerPlus = (function () {
             });
             keysDiv.append(keyButton);
         });
-        headerPanel.append(
-            $("<div class='masterData-optionTitle'>").append(
-                getClassChip(link.fromClass),
-                $("<span style='margin:0 8px'>").text("→"),
-                getClassChip(link.toClass),
-            ),
-            keysDiv,
-            keyPanel,
-        );
+        headerPanel.append($("<div class='masterData-optionTitle'>").append(getClassChip(link.fromClass), $("<span style='margin:0 8px'>").text("→"), getClassChip(link.toClass)), keysDiv, keyPanel);
         cardDiv.append(headerPanel);
         var optionsDiv = $("<div class='masterData-stepContent'>");
         optionsDiv.append($("<div class='masterData-step'>").text("Property"));
@@ -2387,8 +2378,7 @@ var MappingModelerPlus = (function () {
                 if (!openAssumption) {
                     return self.applyLinkDecision(link, { propertyIri: option.propertyIri });
                 }
-                var confirmationText =
-                    "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + self.getLinkTripleText(link, option);
+                var confirmationText = "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + self.getLinkTripleText(link, option);
                 if (!confirm(confirmationText)) {
                     return;
                 }
@@ -4276,9 +4266,7 @@ var MappingModelerPlus = (function () {
             isDecisionApplied = true;
             var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
             var classStep = self.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
-            var decision = assumedParent
-                ? { readingIndex: readingIndex, superClassId: assumedParent.parentId }
-                : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
+            var decision = assumedParent ? { readingIndex: readingIndex, superClassId: assumedParent.parentId } : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
             self.applyDecision(classEntry, decision, classStep.chatStep, callback);
         });
         if (!isDecisionApplied) {

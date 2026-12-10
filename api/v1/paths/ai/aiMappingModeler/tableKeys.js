@@ -25,7 +25,14 @@ export default function () {
                 keyDetection = await getKeyDetection(req.query.source, req.query.databaseId);
             }
             const foreignKeyMultiplicities = getDeclaredKeyMultiplicities(schema);
-            res.status(200).json({ primaryKeys: schema.primaryKeys, foreignKeys: schema.foreignKeys, foreignKeyMultiplicities: foreignKeyMultiplicities, aiKeys: keyDetection.aiKeys, aiKeysStatus: keyDetection.status, aiKeysError: keyDetection.error });
+            res.status(200).json({
+                primaryKeys: schema.primaryKeys,
+                foreignKeys: schema.foreignKeys,
+                foreignKeyMultiplicities: foreignKeyMultiplicities,
+                aiKeys: keyDetection.aiKeys,
+                aiKeysStatus: keyDetection.status,
+                aiKeysError: keyDetection.error,
+            });
         } catch (error) {
             console.error(error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });

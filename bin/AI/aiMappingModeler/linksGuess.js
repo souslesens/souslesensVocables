@@ -801,7 +801,9 @@ async function guessLinksLeftWithoutOption(aiKeys, decidedClassLabel, preparedSo
         if (!trialAssumption) {
             return [];
         }
-        const otherSuperClassOptions = link.propertyOptions.filter((option) => getOptionAssumptions(option).some((assumption) => assumption.class == decidedClassLabel && assumption.superClass != trialAssumption.superClass));
+        const otherSuperClassOptions = link.propertyOptions.filter((option) =>
+            getOptionAssumptions(option).some((assumption) => assumption.class == decidedClassLabel && assumption.superClass != trialAssumption.superClass),
+        );
         return otherSuperClassOptions;
     });
     // a change by hand has no progress line to tell

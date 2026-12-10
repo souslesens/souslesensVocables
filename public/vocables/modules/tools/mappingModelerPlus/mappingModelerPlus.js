@@ -1375,7 +1375,9 @@ var MappingModelerPlus = (function () {
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
-                widthConstraint: self.superClassOptionsByClass[linkClass.label] ? { minimum: self.getLabelWidth(linkClass.nodeLabel) + 2 * (self.superClassButtonGap + self.superClassButtonSize) } : undefined,
+                widthConstraint: self.superClassOptionsByClass[linkClass.label]
+                    ? { minimum: self.getLabelWidth(linkClass.nodeLabel) + 2 * (self.superClassButtonGap + self.superClassButtonSize) }
+                    : undefined,
                 shapeProperties: { borderDashes: linkClass.isDecided ? false : [4, 4] },
                 data: { id: classNodeId, label: linkClass.nodeLabel, type: "Class" },
                 title: linkClass.definition,
@@ -4290,7 +4292,9 @@ var MappingModelerPlus = (function () {
             isDecisionApplied = true;
             var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
             var classStep = self.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
-            var decision = assumedParent ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true } : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
+            var decision = assumedParent
+                ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true }
+                : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
             self.applyDecision(classEntry, decision, classStep.chatStep, callback);
         });
         if (!isDecisionApplied) {

@@ -235,6 +235,8 @@ var MappingModelerPlus = (function () {
     self.linkLabelSpread = { growthFactor: 1.3, maxAttempts: 6, pointStep: 8, tangentHalfSpan: 0.05 };
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph
     self.superClassButtonSize = 20;
+    // between the label and its superclass button, and between the button and the border of the box
+    self.superClassButtonGap = 5;
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
@@ -1372,8 +1374,8 @@ var MappingModelerPlus = (function () {
                 x: classPosition.x,
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,
-                // room for the superclass button inside the box, as the subclass button of KGquery_graph
-                margin: self.superClassOptionsByClass[linkClass.label] ? { top: 5, bottom: 5, left: 5, right: 5 + self.superClassButtonSize } : 5,
+                // room for the superclass button right of the label, as the subclass button of KGquery_graph
+                widthConstraint: self.superClassOptionsByClass[linkClass.label] ? { minimum: self.getLabelWidth(linkClass.nodeLabel) + 2 * (self.superClassButtonGap + self.superClassButtonSize) } : undefined,
                 shapeProperties: { borderDashes: linkClass.isDecided ? false : [4, 4] },
                 data: { id: classNodeId, label: linkClass.nodeLabel, type: "Class" },
                 title: linkClass.definition,
@@ -1510,14 +1512,27 @@ var MappingModelerPlus = (function () {
         self.highlightLinkClass(classNodeId, true);
     };
 
-    // the button of each class with superclass options, inside the right end of its box, as the subclass button of
-    // KGquery_graph; inside the frame of vis, so that the next graph drawn takes them away
+    // the width of the longest line of a node label, in the default font of vis, as KGquery_graph measures it; bold, as
+    // vis draws a selected node
+    self.getLabelWidth = function (nodeLabel) {
+        var canvasContext = document.createElement("canvas").getContext("2d");
+        canvasContext.font = "bold 14px arial,verdana,sans-serif";
+        var labelLines = nodeLabel.split("\n");
+        var lineWidths = labelLines.map((labelLine) => canvasContext.measureText(labelLine).width);
+        var labelWidth = Math.max(...lineWidths);
+        return labelWidth;
+    };
+
+    // the button of each class with superclass options, right of its label, as the subclass button of KGquery_graph;
+    // inside the frame of vis, so that the next graph drawn takes them away
     self.addSuperClassButtons = function () {
         var network = self.guessGraph.network;
         Object.keys(self.superClassOptionsByClass).forEach(function (classLabel) {
             var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button mappingModelerPlus-superClassButton'>");
             superClassButton.data("classLabel", classLabel);
-            superClassButton.css({ position: "absolute", transform: "translate(-50%,-50%)", cursor: "pointer" });
+            // no padding: the button keeps the size of the room left for it in the box, at every zoom; no background: the
+            // white of the button style shows as a frame on the colored box
+            superClassButton.css({ position: "absolute", transform: "translate(0,-50%)", cursor: "pointer", padding: 0, backgroundColor: "transparent" });
             superClassButton.on("click", function (event) {
                 event.stopPropagation();
                 self.showSuperClassMenu(classLabel, event);
@@ -1539,8 +1554,9 @@ var MappingModelerPlus = (function () {
                 if (self.guessGraph.data.nodes.get(classNodeId).hidden) {
                     return superClassButton.hide();
                 }
-                var nodeBox = network.getBoundingBox(classNodeId);
-                var buttonPosition = network.canvasToDOM({ x: nodeBox.right - self.superClassButtonSize / 2 - 3, y: (nodeBox.top + nodeBox.bottom) / 2 });
+                var nodePosition = network.getPositions([classNodeId])[classNodeId];
+                var labelWidth = self.getLabelWidth(self.guessGraph.data.nodes.get(classNodeId).label);
+                var buttonPosition = network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + self.superClassButtonGap, y: nodePosition.y });
                 superClassButton.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize, backgroundSize: "contain" });
             });
     };

@@ -207,7 +207,7 @@ var MappingModelerPlus = (function () {
     self.linkKeyDashes = { declared: false, ai: [8, 6], row: [2, 5] };
     // an arrow joining links on several kinds of key is drawn with the first kind of this order among them
     self.linkKeyKindOrder = ["declared", "ai", "row"];
-    self.linkArrowStyle = { color: "#409304", fadedColor: "#b9d6a4", decidedWidth: 3, proposedWidth: 1.5, oppositeRoundness: 0.2, labelBackground: "rgba(255,255,255,0.9)" };
+    self.linkArrowStyle = { color: "#409304", fadedColor: "#b9d6a4", vagueColor: "#9e9e9e", decidedWidth: 3, proposedWidth: 1.5, oppositeRoundness: 0.2, labelBackground: "rgba(255,255,255,0.9)" };
     self.linkFocusAnimation = { duration: 400 };
     // a clicked class gathers the classes its links reach on a circle around it, at least this far, back to their ring after
     self.linkFocusRadius = 400;
@@ -223,6 +223,18 @@ var MappingModelerPlus = (function () {
     self.linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
     // the superclass decided for each class drawn on the links graph, by class label: the options assuming another one drop out
     self.decidedSuperClassByClass = {};
+    self.superClassOptionsByClass = {};
+    self.superClassMenuClass = null;
+    // the arrows of a focused class proposed under a superclass an undecided class may still take, one color each
+    self.superClassAssumptionColors = ["#d62828", "#0077b6", "#f77f00", "#6d597a", "#8d6e63", "#ff006e", "#00a6a6", "#bc6c25"];
+    // the labels of vis.js edges, by default; a focused class moves the classes it reaches away until no labels overlap,
+    // the circle growing by a factor a few times at most
+    self.linkLabelFont = "14px arial";
+    self.linkLabelHeight = 20;
+    self.maxShownLinkPossibilities = 3;
+    self.linkLabelSpread = { growthFactor: 1.3, maxAttempts: 6, pointStep: 8, tangentHalfSpan: 0.05 };
+    // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph
+    self.superClassButtonSize = 20;
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
@@ -919,7 +931,8 @@ var MappingModelerPlus = (function () {
     };
 
     // after the canvas of vis.js, which would cover a legend added before it
-    self.renderStepLegend = function (legendKeys) {
+    // extraEdgeItems follow the edges of the step, as the superclasses the arrows of a focused class are proposed under
+    self.renderStepLegend = function (legendKeys, extraEdgeItems) {
         var legendItems = { nodes: [], edges: [] };
         var stepLegendItemEntries = Object.entries(self.getStepLegendItems());
         stepLegendItemEntries.forEach(function ([legendKey, stepLegendItem]) {
@@ -934,6 +947,7 @@ var MappingModelerPlus = (function () {
             }
             legendItems[stepLegendItem.section].push(legendItem);
         });
+        legendItems.edges = legendItems.edges.concat(extraEdgeItems || []);
         // drawn again on each click of a class: a legend the user closed stays closed
         var shownLegend = LegendOverlayWidget.instances[self.graphDivId];
         var isLegendExpanded = shownLegend ? shownLegend.expanded : true;
@@ -1300,6 +1314,7 @@ var MappingModelerPlus = (function () {
         self.linksByEdgeId = {};
         self.entryByNodeId = {};
         self.decidedSuperClassByClass = {};
+        self.superClassOptionsByClass = {};
         ["masterDataGuess", "importantClassesGuess", "eventsGuess"].forEach(function (guessKey) {
             var stepGuess = self.currentAiKeys[guessKey];
             if (!stepGuess) {
@@ -1317,6 +1332,11 @@ var MappingModelerPlus = (function () {
                 var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
                 if (decidedParent) {
                     self.decidedSuperClassByClass[classLabel] = decidedParent.parentLabel;
+                }
+                if (parentOptions.length > 0) {
+                    var sortedParentOptions = parentOptions.slice();
+                    sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
+                    self.superClassOptionsByClass[classLabel] = sortedParentOptions;
                 }
                 var nodeLabel = self.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : self.currentSource, classLabel);
                 linkClasses.push({
@@ -1352,6 +1372,8 @@ var MappingModelerPlus = (function () {
                 x: classPosition.x,
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,
+                // room for the superclass button inside the box, as the subclass button of KGquery_graph
+                margin: self.superClassOptionsByClass[linkClass.label] ? { top: 5, bottom: 5, left: 5, right: 5 + self.superClassButtonSize } : 5,
                 shapeProperties: { borderDashes: linkClass.isDecided ? false : [4, 4] },
                 data: { id: classNodeId, label: linkClass.nodeLabel, type: "Class" },
                 title: linkClass.definition,
@@ -1366,11 +1388,18 @@ var MappingModelerPlus = (function () {
         var linkArrowById = {};
         // the arrows joining the same two classes, either way: each bends its own way
         var arrowIdsByClassPair = {};
-        var addToArrow = function (link, option, isDecided) {
-            var fromNodeId = self.linkNodeIdByLabel[link.fromClass];
-            var toNodeId = self.linkNodeIdByLabel[link.toClass];
-            var assumption = option && option.assumes ? option.assumes : null;
-            var arrowId = fromNodeId + ">" + toNodeId + (assumption ? "|" + assumption.class + "|" + assumption.superClass : "");
+        var addToArrow = function ({ link, option, assumption, isDecided, isVague }) {
+            // an arrow points the way its property reads, against the key for an inverse option
+            var isInverse = Boolean(option) && option.inverse;
+            var fromNodeId = self.linkNodeIdByLabel[isInverse ? link.toClass : link.fromClass];
+            var toNodeId = self.linkNodeIdByLabel[isInverse ? link.fromClass : link.toClass];
+            var arrowId =
+                fromNodeId +
+                ">" +
+                toNodeId +
+                (assumption ? "|" + assumption.class + "|" + assumption.superClass : "") +
+                (option ? "|" + option.propertyIri + "|" + option.inverse : "") +
+                (isVague ? "|vague" : "");
             if (!linkArrowById[arrowId]) {
                 var classPair = [fromNodeId, toNodeId];
                 classPair.sort();
@@ -1385,6 +1414,7 @@ var MappingModelerPlus = (function () {
                     to: toNodeId,
                     assumption: assumption,
                     pairArrowIds: arrowIdsByClassPair[classPairKey],
+                    isVague: isVague,
                     keyKinds: [],
                     decidedOption: null,
                     bestOption: null,
@@ -1409,21 +1439,37 @@ var MappingModelerPlus = (function () {
         };
         links.forEach(function (link) {
             var decidedOption = link.decision ? (link.propertyOptions || []).find((option) => option.propertyIri == link.decision.propertyIri) : null;
-            var drawnOptions = decidedOption ? [decidedOption] : self.getVisibleLinkOptions(link);
-            if (drawnOptions.length == 0) {
-                addToArrow(link, null, false);
+            if (decidedOption) {
+                return addToArrow({ link: link, option: decidedOption, assumption: self.getOpenAssumption(decidedOption), isDecided: true, isVague: false });
             }
-            drawnOptions.forEach((option) => addToArrow(link, option, Boolean(decidedOption)));
+            if (self.isLinkVague(link)) {
+                return addToArrow({ link: link, option: null, assumption: null, isDecided: false, isVague: true });
+            }
+            var shownPossibilities = self.getShownLinkPossibilities(link);
+            shownPossibilities.forEach((possibility) => addToArrow({ link: link, option: possibility.option, assumption: possibility.assumption, isDecided: false, isVague: false }));
         });
         self.linkArrows = Object.values(linkArrowById);
+        // several keys joining the same two classes may carry different relations: their arrows name their tables
+        var linkCountByClassPair = {};
+        links.forEach(function (link) {
+            var classPair = [link.fromClass, link.toClass];
+            classPair.sort();
+            var classPairKey = classPair.join(">");
+            linkCountByClassPair[classPairKey] = (linkCountByClassPair[classPairKey] || 0) + 1;
+        });
         self.linkArrows.forEach(function (linkArrow) {
-            var arrowLinkCount = self.linksByEdgeId[linkArrow.id].length;
+            var arrowLinks = self.linksByEdgeId[linkArrow.id];
             var labelOption = linkArrow.decidedOption || linkArrow.bestOption;
             var probabilityText = labelOption && !linkArrow.decidedOption ? " " + labelOption.probability + "%" : "";
-            var propertyText = labelOption ? labelOption.propertyLabel + (labelOption.inverse ? " (inverse)" : "") + probabilityText : "no proposal";
-            var isAssumptionOpen = Boolean(linkArrow.assumption) && !self.decidedSuperClassByClass[linkArrow.assumption.class];
-            var assumptionText = isAssumptionOpen ? " if " + linkArrow.assumption.class + " is a " + linkArrow.assumption.superClass : "";
-            linkArrow.label = propertyText + assumptionText + (arrowLinkCount > 1 ? ", " + arrowLinkCount + " relations" : "");
+            var proposalText = linkArrow.isVague ? "related to" : "no proposal";
+            var propertyText = labelOption ? labelOption.propertyLabel + probabilityText : proposalText;
+            var superClassText = linkArrow.assumption ? " (" + linkArrow.assumption.superClass + ")" : "";
+            var classPair = [arrowLinks[0].fromClass, arrowLinks[0].toClass];
+            classPair.sort();
+            var isSharedClassPair = arrowLinks.length == 1 && linkCountByClassPair[classPair.join(">")] > 1;
+            var isAgainstKey = linkArrow.from != self.linkNodeIdByLabel[arrowLinks[0].fromClass];
+            var tablesText = isSharedClassPair ? "\n" + self.getLinkTablesText(arrowLinks[0], isAgainstKey) : "";
+            linkArrow.label = propertyText + superClassText + (arrowLinks.length > 1 ? ", " + arrowLinks.length + " relations" : "") + tablesText;
             var keyKind = self.linkKeyKindOrder.find((orderedKeyKind) => linkArrow.keyKinds.indexOf(orderedKeyKind) > -1);
             linkArrow.keyKind = keyKind;
             edges.push({
@@ -1438,7 +1484,8 @@ var MappingModelerPlus = (function () {
                 // the arrows of one pair of classes bend apart, each a little more than the one before
                 smooth:
                     linkArrow.pairArrowIds.length > 1 ? { type: "curvedCW", roundness: self.linkArrowStyle.oppositeRoundness * (linkArrow.pairArrowIds.indexOf(linkArrow.id) + 1) } : false,
-                font: { color: self.linkArrowStyle.color, background: self.linkArrowStyle.labelBackground },
+                // along its line: the labels of the arrows of one pair of classes lie side by side, as their curves
+                font: { color: self.linkArrowStyle.color, background: self.linkArrowStyle.labelBackground, align: "middle" },
                 data: { id: linkArrow.id },
             });
         });
@@ -1456,9 +1503,75 @@ var MappingModelerPlus = (function () {
             if (self.guessGraph != guessGraph) {
                 return;
             }
-            // a redraw after a choice keeps the links of the class shown
-            var classNodeId = self.linkClassNodeIdByNodeId[self.highlightedLinkClassNodeId] || null;
-            self.highlightLinkClass(classNodeId);
+            self.addSuperClassButtons();
+        });
+        // a redraw after a choice keeps the links of the class shown: focused now, before draw calls back once drawn, so
+        // that the whole graph never shows in between
+        var classNodeId = self.linkClassNodeIdByNodeId[self.highlightedLinkClassNodeId] || null;
+        self.highlightLinkClass(classNodeId, true);
+    };
+
+    // the button of each class with superclass options, inside the right end of its box, as the subclass button of
+    // KGquery_graph; inside the frame of vis, so that the next graph drawn takes them away
+    self.addSuperClassButtons = function () {
+        var network = self.guessGraph.network;
+        Object.keys(self.superClassOptionsByClass).forEach(function (classLabel) {
+            var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button mappingModelerPlus-superClassButton'>");
+            superClassButton.data("classLabel", classLabel);
+            superClassButton.css({ position: "absolute", transform: "translate(-50%,-50%)", cursor: "pointer" });
+            superClassButton.on("click", function (event) {
+                event.stopPropagation();
+                self.showSuperClassMenu(classLabel, event);
+            });
+            $(network.canvas.frame).append(superClassButton);
+        });
+        self.placeSuperClassButtons();
+        network.on("afterDrawing", self.placeSuperClassButtons);
+    };
+
+    self.placeSuperClassButtons = function () {
+        var network = self.guessGraph.network;
+        var buttonSize = Math.round(self.superClassButtonSize * network.getScale());
+        $(network.canvas.frame)
+            .find(".mappingModelerPlus-superClassButton")
+            .each(function () {
+                var superClassButton = $(this);
+                var classNodeId = self.linkNodeIdByLabel[superClassButton.data("classLabel")];
+                if (self.guessGraph.data.nodes.get(classNodeId).hidden) {
+                    return superClassButton.hide();
+                }
+                var nodeBox = network.getBoundingBox(classNodeId);
+                var buttonPosition = network.canvasToDOM({ x: nodeBox.right - self.superClassButtonSize / 2 - 3, y: (nodeBox.top + nodeBox.bottom) / 2 });
+                superClassButton.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize, backgroundSize: "contain" });
+            });
+    };
+
+    // the superclass options of a class with their probability, the decided one checked: a choice is a decision of the class,
+    // and the arrows of its links are drawn again for it
+    self.showSuperClassMenu = function (classLabel, event) {
+        self.superClassMenuClass = classLabel;
+        var decidedSuperClass = self.decidedSuperClassByClass[classLabel];
+        var menuHtml = "";
+        self.superClassOptionsByClass[classLabel].forEach(function (parentOption, parentIndex) {
+            var checkText = parentOption.parentLabel == decidedSuperClass ? "&#10003; " : "";
+            var optionText = CommonBotFunctions.escapeHtml(parentOption.parentLabel) + " " + parentOption.probability + "%";
+            menuHtml += '<span class="popupMenuItem" onclick="MappingModelerPlus.chooseSuperClass(' + parentIndex + ')">' + checkText + optionText + "</span>";
+        });
+        var undecidedCheckText = decidedSuperClass ? "" : "&#10003; ";
+        menuHtml += '<span class="popupMenuItem" onclick="MappingModelerPlus.chooseSuperClass(null)">' + undecidedCheckText + "Not decided</span>";
+        $("#popupMenuWidgetDiv").html(menuHtml);
+        PopupMenuWidget.showPopup({ x: event.clientX, y: event.clientY }, "popupMenuWidgetDiv");
+    };
+
+    self.chooseSuperClass = function (parentIndex) {
+        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+        var classLabel = self.superClassMenuClass;
+        var parentOption = parentIndex == null ? null : self.superClassOptionsByClass[classLabel][parentIndex];
+        var assumption = { class: classLabel, superClass: parentOption ? parentOption.parentLabel : null };
+        self.applySuperClassDecision(assumption, function (error) {
+            if (error) {
+                return MainController.errorAlert(error);
+            }
         });
     };
 
@@ -1523,26 +1636,67 @@ var MappingModelerPlus = (function () {
     };
 
     // one class alone with its arrows, labelled, and the trees of the classes they reach, zoomed on; no class shows every
-    // arrow faded and unlabelled
-    self.highlightLinkClass = function (classNodeId) {
+    // arrow faded and unlabelled; a graph drawn again is zoomed on at once
+    self.highlightLinkClass = function (classNodeId, isWithoutAnimation) {
         self.highlightedLinkClassNodeId = classNodeId;
         var shownClassNodeIds = classNodeId ? [classNodeId] : null;
         var legendKeys = new Set();
-        var arrowUpdates = self.linkArrows.map(function (linkArrow) {
+        // each superclass assumed by the arrows shown takes the next color, so that two undecided classes never share one
+        var assumptionLegendItems = [];
+        var colorByAssumptionKey = {};
+        var shownArrows = [];
+        var isArrowOfClass = function (linkArrow) {
             var fromClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.from];
             var toClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.to];
             var isOfClass = Boolean(classNodeId) && (fromClassNodeId == classNodeId || toClassNodeId == classNodeId);
-            if (isOfClass) {
-                shownClassNodeIds.push(fromClassNodeId, toClassNodeId);
+            return isOfClass;
+        };
+        // every superclass the hover of a shown arrow lists, drawn or not, so that its swatch matches its arrows
+        self.linkArrows.forEach(function (linkArrow) {
+            if (!isArrowOfClass(linkArrow)) {
+                return;
             }
+            self.linksByEdgeId[linkArrow.id].forEach(function (link) {
+                var openClass = self.getOpenClass(link);
+                if (!openClass || self.isLinkVague(link)) {
+                    return;
+                }
+                self.superClassOptionsByClass[openClass].forEach(function (parentOption) {
+                    var assumption = { class: openClass, superClass: parentOption.parentLabel };
+                    var assumptionKey = self.getAssumptionKey(assumption);
+                    if (colorByAssumptionKey[assumptionKey]) {
+                        return;
+                    }
+                    var colorRank = assumptionLegendItems.length % self.superClassAssumptionColors.length;
+                    colorByAssumptionKey[assumptionKey] = self.superClassAssumptionColors[colorRank];
+                    var legendText = self.getSuperClassProbabilityText(assumption) + " (" + assumption.class + ")";
+                    assumptionLegendItems.push({ label: legendText, color: colorByAssumptionKey[assumptionKey], swatch: "line", cat: assumptionKey });
+                });
+            });
+        });
+        var arrowUpdates = self.linkArrows.map(function (linkArrow) {
+            var fromClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.from];
+            var toClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.to];
+            var isOfClass = isArrowOfClass(linkArrow);
             if (!classNodeId || isOfClass) {
                 legendKeys.add(linkArrow.keyKind);
+            }
+            var arrowColor = self.linkArrowStyle.fadedColor;
+            if (isOfClass) {
+                shownClassNodeIds.push(fromClassNodeId, toClassNodeId);
+                shownArrows.push(linkArrow);
+                arrowColor = linkArrow.isVague ? self.linkArrowStyle.vagueColor : self.linkArrowStyle.color;
+            }
+            if (isOfClass && linkArrow.assumption) {
+                arrowColor = colorByAssumptionKey[self.getAssumptionKey(linkArrow.assumption)];
             }
             var arrowUpdate = {
                 id: linkArrow.id,
                 hidden: Boolean(classNodeId) && !isOfClass,
                 label: isOfClass ? linkArrow.label : "",
-                color: isOfClass ? self.linkArrowStyle.color : self.linkArrowStyle.fadedColor,
+                color: arrowColor,
+                font: { color: arrowColor },
+                title: self.getLinkArrowTooltip(linkArrow, isOfClass ? colorByAssumptionKey : {}),
             };
             return arrowUpdate;
         });
@@ -1557,43 +1711,291 @@ var MappingModelerPlus = (function () {
             return ringAngle;
         };
         reachedClassNodeIds.sort((classNodeIdA, classNodeIdB) => getRingAngle(classNodeIdA) - getRingAngle(classNodeIdB));
-        // a circle long enough for the trees side by side, one superClassSpacing each
-        var focusRadius = Math.max(self.linkFocusRadius, (reachedClassNodeIds.length * self.superClassSpacing) / Math.PI);
-        var treeShiftByClassNodeId = {};
-        reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
-            var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
-            var angle = self.linkFocusSector.start + (self.linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
-            treeShiftByClassNodeId[reachedClassNodeId] = {
-                x: classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
-                y: classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
-            };
-        });
         var treeNodeIds = Object.keys(self.linkClassNodeIdByNodeId);
         var shownNodeIds = shownClassNodeIds ? treeNodeIds.filter((treeNodeId) => shownClassNodeIds.indexOf(self.linkClassNodeIdByNodeId[treeNodeId]) > -1) : treeNodeIds;
-        var nodeUpdates = treeNodeIds.map(function (treeNodeId) {
-            var ringPosition = self.linkRingPositionByNodeId[treeNodeId];
-            var treeShift = treeShiftByClassNodeId[self.linkClassNodeIdByNodeId[treeNodeId]] || { x: 0, y: 0 };
-            var nodeUpdate = { id: treeNodeId, hidden: shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
-            return nodeUpdate;
-        });
-        self.guessGraph.data.nodes.update(nodeUpdates);
+        var placeOnFocusCircle = function (focusRadius) {
+            var treeShiftByClassNodeId = {};
+            reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
+                var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
+                var angle = self.linkFocusSector.start + (self.linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
+                treeShiftByClassNodeId[reachedClassNodeId] = {
+                    x: classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
+                    y: classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
+                };
+            });
+            var nodeUpdates = treeNodeIds.map(function (treeNodeId) {
+                var ringPosition = self.linkRingPositionByNodeId[treeNodeId];
+                var treeShift = treeShiftByClassNodeId[self.linkClassNodeIdByNodeId[treeNodeId]] || { x: 0, y: 0 };
+                var nodeUpdate = { id: treeNodeId, hidden: shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
+                return nodeUpdate;
+            });
+            self.guessGraph.data.nodes.update(nodeUpdates);
+        };
         self.guessGraph.data.edges.update(arrowUpdates);
-        self.guessGraph.network.fit({ nodes: shownNodeIds, animation: self.linkFocusAnimation });
+        // a circle long enough for the trees side by side, one superClassSpacing each, then larger until no labels overlap
+        var focusRadius = Math.max(self.linkFocusRadius, (reachedClassNodeIds.length * self.superClassSpacing) / Math.PI);
+        placeOnFocusCircle(focusRadius);
+        for (var spreadAttempt = 0; classNodeId && spreadAttempt < self.linkLabelSpread.maxAttempts && self.hasOverlappingLabels(shownArrows); spreadAttempt++) {
+            focusRadius *= self.linkLabelSpread.growthFactor;
+            placeOnFocusCircle(focusRadius);
+        }
+        self.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : self.linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
-        self.renderStepLegend(legendKeys);
+        self.renderStepLegend(legendKeys, assumptionLegendItems);
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
         // link clicked would read as a click outside
         self.guessGraph.network.unselectAll();
     };
 
+    // the superclasses of the combination an option holds under, one per end undecided when it was proposed; a guess
+    // saved before the combinations assumes one class
+    self.getOptionAssumptions = function (option) {
+        if (!option.assumes) {
+            return [];
+        }
+        var optionAssumptions = Array.isArray(option.assumes) ? option.assumes : [option.assumes];
+        return optionAssumptions;
+    };
+
     // the options of a link still possible: an option assuming a superclass the user did not decide for its class drops out
     self.getVisibleLinkOptions = function (link) {
         var visibleOptions = (link.propertyOptions || []).filter(function (option) {
-            var decidedSuperClass = option.assumes ? self.decidedSuperClassByClass[option.assumes.class] : null;
-            var isPossible = !decidedSuperClass || decidedSuperClass == option.assumes.superClass;
+            var isPossible = self.getOptionAssumptions(option).every(function (assumption) {
+                var decidedSuperClass = self.decidedSuperClassByClass[assumption.class];
+                return !decidedSuperClass || decidedSuperClass == assumption.superClass;
+            });
             return isPossible;
         });
         return visibleOptions;
+    };
+
+    // the superclass an option assumes for a class still undecided, null once all are decided
+    self.getOpenAssumption = function (option) {
+        var openAssumption = self.getOptionAssumptions(option).find((assumption) => !self.decidedSuperClassByClass[assumption.class]) || null;
+        return openAssumption;
+    };
+
+    self.getSuperClassProbabilityText = function (assumption) {
+        var parentOptions = self.superClassOptionsByClass[assumption.class] || [];
+        var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass);
+        var probabilityText = assumedParent ? " " + assumedParent.probability + "%" : "";
+        var superClassProbabilityText = assumption.superClass + probabilityText;
+        return superClassProbabilityText;
+    };
+
+    // shown on hover: every link of an arrow with all its options, under each superclass its undecided class may take,
+    // with their probabilities, each superclass in the color of its arrows; texts of the model, never read as html
+    self.getLinkArrowTooltip = function (linkArrow, colorByAssumptionKey) {
+        var tooltip = $("<div>");
+        var appendOptions = function (link, options) {
+            options.forEach(function (option) {
+                var readingText = option.inverse ? ", read from " + link.toClass : "";
+                tooltip.append($("<div style='padding-left:1em'>").text(option.propertyLabel + " " + option.probability + "%" + readingText));
+            });
+            if (options.length == 0) {
+                tooltip.append($("<div style='padding-left:1em'>").text("no proposal"));
+            }
+        };
+        self.linksByEdgeId[linkArrow.id].forEach(function (link) {
+            tooltip.append($("<div style='font-weight:bold'>").text(link.fromClass + " → " + link.toClass), $("<div>").text(self.getLinkTablesText(link)));
+            if (self.isLinkVague(link)) {
+                tooltip.append($("<div>").text("Both superclasses undecided: decide one with the button of its class"));
+                return;
+            }
+            var openClass = self.getOpenClass(link);
+            self.getSuperClassHypotheses(link).forEach(function (superClassHypothesis) {
+                var assumption = superClassHypothesis.assumption;
+                if (!assumption) {
+                    tooltip.append($("<div style='font-style:italic'>").text(openClass ? "Under any superclass" : "Proposed"));
+                    return appendOptions(link, superClassHypothesis.options);
+                }
+                var assumptionColor = colorByAssumptionKey[self.getAssumptionKey(assumption)] || self.linkArrowStyle.color;
+                var swatch = $("<span style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
+                var superClassText = $("<b>").css("color", assumptionColor).text(self.getSuperClassProbabilityText(assumption));
+                var classText = $("<span style='color:#777'>").text(" (" + assumption.class + ")");
+                tooltip.append($("<div style='margin-top:4px'>").append(swatch, superClassText, classText));
+                appendOptions(link, superClassHypothesis.options);
+            });
+        });
+        var tooltipElement = tooltip[0];
+        return tooltipElement;
+    };
+
+    // the labels of the shown arrows, written along their line at its middle as vis.js draws them, each taken as points
+    // a few pixels apart on its length: two labels overlap when points of both are closer than a label height, in canvas
+    // pixels
+    self.hasOverlappingLabels = function (linkArrows) {
+        var network = self.guessGraph.network;
+        var measureContext = document.createElement("canvas").getContext("2d");
+        measureContext.font = self.linkLabelFont;
+        var shownLabels = linkArrows.map(function (linkArrow) {
+            var edgeType = network.body.edges[linkArrow.id].edgeType;
+            // the direction of the line at its middle, from two points on each side of it
+            var labelCenter = edgeType.getPoint(0.5);
+            var tangentStart = edgeType.getPoint(0.5 - self.linkLabelSpread.tangentHalfSpan);
+            var tangentEnd = edgeType.getPoint(0.5 + self.linkLabelSpread.tangentHalfSpan);
+            var tangentLength = Math.hypot(tangentEnd.x - tangentStart.x, tangentEnd.y - tangentStart.y) || 1;
+            var labelLines = linkArrow.label.split("\n");
+            var lineWidths = labelLines.map((labelLine) => measureContext.measureText(labelLine).width);
+            var labelWidth = Math.max(...lineWidths);
+            var labelPoints = [];
+            for (var distanceFromStart = 0; distanceFromStart <= labelWidth; distanceFromStart += self.linkLabelSpread.pointStep) {
+                var distanceFromCenter = distanceFromStart - labelWidth / 2;
+                labelPoints.push({
+                    x: labelCenter.x + (distanceFromCenter * (tangentEnd.x - tangentStart.x)) / tangentLength,
+                    y: labelCenter.y + (distanceFromCenter * (tangentEnd.y - tangentStart.y)) / tangentLength,
+                });
+            }
+            var shownLabel = { points: labelPoints, lineCount: labelLines.length };
+            return shownLabel;
+        });
+        // two labels keep apart by half the height of each
+        var areLabelsTooClose = function (shownLabel, otherShownLabel) {
+            var minimumDistance = (self.linkLabelHeight * (shownLabel.lineCount + otherShownLabel.lineCount)) / 2;
+            var areTooClose = shownLabel.points.some((labelPoint) =>
+                otherShownLabel.points.some((otherPoint) => Math.hypot(labelPoint.x - otherPoint.x, labelPoint.y - otherPoint.y) < minimumDistance),
+            );
+            return areTooClose;
+        };
+        var hasOverlappingLabels = shownLabels.some(function (shownLabel, labelIndex) {
+            var laterShownLabels = shownLabels.slice(labelIndex + 1);
+            var isOverlapping = laterShownLabels.some((laterShownLabel) => areLabelsTooClose(shownLabel, laterShownLabel));
+            return isOverlapping;
+        });
+        return hasOverlappingLabels;
+    };
+
+    self.isSuperClassOpen = function (classLabel) {
+        var isSuperClassOpen = Boolean(self.superClassOptionsByClass[classLabel]) && !self.decidedSuperClassByClass[classLabel];
+        return isSuperClassOpen;
+    };
+
+    // both ends undecided: too vague for a property, the link is drawn without one until a superclass is decided
+    self.isLinkVague = function (link) {
+        var isLinkVague = link.fromClass != link.toClass && self.isSuperClassOpen(link.fromClass) && self.isSuperClassOpen(link.toClass);
+        return isLinkVague;
+    };
+
+    // whether the domain and range of the property of an option fit the superclasses each end may still take: the decided
+    // one, else the one the option assumes, else any; a guess made before the pairs were kept, or a pair it did not read
+    // as a superclass decided since, keeps the option
+    self.isOptionFitting = function (link, option) {
+        if (!link.fittingPropertiesByClassPair) {
+            return true;
+        }
+        var getEndIris = function (classLabel) {
+            var parentOptions = self.superClassOptionsByClass[classLabel];
+            if (!parentOptions) {
+                return null;
+            }
+            var classAssumption = self.getOptionAssumptions(option).find((assumption) => assumption.class == classLabel);
+            var assumedSuperClass = classAssumption ? classAssumption.superClass : null;
+            var endSuperClass = self.decidedSuperClassByClass[classLabel] || assumedSuperClass;
+            var endParentOptions = endSuperClass ? parentOptions.filter((parentOption) => parentOption.parentLabel == endSuperClass) : parentOptions;
+            var endIris = endParentOptions.map((parentOption) => parentOption.parentId);
+            return endIris;
+        };
+        // an inverse option holds from the TO class to the FROM class
+        var domainIris = getEndIris(option.inverse ? link.toClass : link.fromClass);
+        var rangeIris = getEndIris(option.inverse ? link.fromClass : link.toClass);
+        var classPairEntries = Object.entries(link.fittingPropertiesByClassPair);
+        var readPairEntries = classPairEntries.filter(function ([classPairKey]) {
+            var [domainIri, rangeIri] = classPairKey.split(" ");
+            var isReadPair = (!domainIris || domainIris.includes(domainIri)) && (!rangeIris || rangeIris.includes(rangeIri));
+            return isReadPair;
+        });
+        if (readPairEntries.length == 0) {
+            return true;
+        }
+        var isOptionFitting = readPairEntries.some(([, fittingProperties]) => fittingProperties.includes(option.propertyIri));
+        return isOptionFitting;
+    };
+
+    // the options a link draws, fitting its decided superclasses; while an end is undecided, those assuming one of its
+    // superclasses, an arrow each: the options assuming the other end were proposed with this one open. One per
+    // property, way and open assumption
+    self.getDrawnLinkOptions = function (link) {
+        var visibleOptions = self.getVisibleLinkOptions(link);
+        var fittingOptions = visibleOptions.filter((option) => self.isOptionFitting(link, option));
+        var hasUndecidedEnd = self.isSuperClassOpen(link.fromClass) || self.isSuperClassOpen(link.toClass);
+        var candidateOptions = hasUndecidedEnd ? fittingOptions.filter((option) => !option.assumes || self.getOpenAssumption(option)) : fittingOptions;
+        // both ends decided: the same property may come from the options of each end
+        var bestOptionByKey = {};
+        candidateOptions.forEach(function (option) {
+            var openAssumption = self.getOpenAssumption(option);
+            var optionKey = option.propertyIri + "|" + option.inverse + "|" + (openAssumption ? openAssumption.class + "|" + openAssumption.superClass : "");
+            var bestOption = bestOptionByKey[optionKey];
+            // a tie between the options of the two ends goes to the first class by name, not to the order of the answer
+            var getAssumedClass = function (candidateOption) {
+                var candidateAssumptions = self.getOptionAssumptions(candidateOption);
+                var assumedClass = candidateAssumptions.length > 0 ? candidateAssumptions[0].class : "";
+                return assumedClass;
+            };
+            var isBetter =
+                !bestOption ||
+                option.probability > bestOption.probability ||
+                (option.probability == bestOption.probability && getAssumedClass(option) < getAssumedClass(bestOption));
+            if (isBetter) {
+                bestOptionByKey[optionKey] = option;
+            }
+        });
+        var drawnOptions = Object.values(bestOptionByKey);
+        drawnOptions.sort(
+            (optionA, optionB) =>
+                optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.inverse) - Number(optionB.inverse),
+        );
+        return drawnOptions;
+    };
+
+    // the link as its property reads: from the TO class for an inverse option
+    self.getLinkTripleText = function (link, option) {
+        var subjectClass = option.inverse ? link.toClass : link.fromClass;
+        var objectClass = option.inverse ? link.fromClass : link.toClass;
+        var linkTripleText = subjectClass + " " + option.propertyLabel + " " + objectClass;
+        return linkTripleText;
+    };
+
+    self.getOpenClass = function (link) {
+        var openClass = [link.fromClass, link.toClass].find((classLabel) => self.isSuperClassOpen(classLabel));
+        return openClass;
+    };
+
+    self.getAssumptionKey = function (assumption) {
+        var assumptionKey = assumption.class + "|" + assumption.superClass;
+        return assumptionKey;
+    };
+
+    // the drawn options of a link grouped by the superclass of its undecided end they assume, best first, in the order of
+    // the superclasses; the options assuming none, or a superclass the class no longer offers, in a last group without one
+    self.getSuperClassHypotheses = function (link) {
+        var drawnOptions = self.getDrawnLinkOptions(link);
+        var openClass = self.getOpenClass(link);
+        var parentOptions = openClass ? self.superClassOptionsByClass[openClass] : [];
+        var superClassHypotheses = parentOptions.map(function (parentOption) {
+            var assumedOptions = drawnOptions.filter((option) => self.getOpenAssumption(option) && self.getOpenAssumption(option).superClass == parentOption.parentLabel);
+            var superClassHypothesis = { assumption: { class: openClass, superClass: parentOption.parentLabel }, options: assumedOptions };
+            return superClassHypothesis;
+        });
+        var parentLabels = parentOptions.map((parentOption) => parentOption.parentLabel);
+        var unassumedOptions = drawnOptions.filter((option) => !self.getOpenAssumption(option) || parentLabels.indexOf(self.getOpenAssumption(option).superClass) < 0);
+        if (!openClass || unassumedOptions.length > 0) {
+            superClassHypotheses.push({ assumption: null, options: unassumedOptions });
+        }
+        return superClassHypotheses;
+    };
+
+    // the arrows a link draws, at most maxShownLinkPossibilities: the best option of each superclass its undecided end may
+    // take, "no proposal" for one without any, then the next best of each in turn
+    self.getShownLinkPossibilities = function (link) {
+        var superClassHypotheses = self.getSuperClassHypotheses(link);
+        var shownPossibilities = superClassHypotheses.map((superClassHypothesis) => ({ option: superClassHypothesis.options[0] || null, assumption: superClassHypothesis.assumption }));
+        var longestOptionCount = Math.max(...superClassHypotheses.map((superClassHypothesis) => superClassHypothesis.options.length));
+        for (var optionRank = 1; optionRank < longestOptionCount; optionRank++) {
+            var rankedHypotheses = superClassHypotheses.filter((superClassHypothesis) => superClassHypothesis.options[optionRank]);
+            rankedHypotheses.forEach((superClassHypothesis) => shownPossibilities.push({ option: superClassHypothesis.options[optionRank], assumption: superClassHypothesis.assumption }));
+        }
+        var cappedPossibilities = shownPossibilities.slice(0, self.maxShownLinkPossibilities);
+        return cappedPossibilities;
     };
 
     // the key a link rests on: a foreign key declared in the database, one the AI found in the data, or the row holding both
@@ -1607,7 +2009,8 @@ var MappingModelerPlus = (function () {
     };
 
     self.getAssumptionText = function (option) {
-        var assumptionText = option.assumes ? "if " + option.assumes.class + " is a " + option.assumes.superClass + ": " : "";
+        var assumptionTexts = self.getOptionAssumptions(option).map((assumption) => assumption.class + " is a " + assumption.superClass);
+        var assumptionText = assumptionTexts.length > 0 ? "if " + assumptionTexts.join(" and ") + ": " : "";
         return assumptionText;
     };
 
@@ -1629,14 +2032,19 @@ var MappingModelerPlus = (function () {
         return keyText;
     };
 
-    // how many objects of each class the other holds, read both ways
-    self.getLinkCardinalityFields = function (link) {
-        var cardinalityFields = [
-            ["Per " + link.fromClass, link.cardinality ? link.cardinality + " " + link.toClass : null],
-            ["Per " + link.toClass, link.inverseCardinality ? link.inverseCardinality + " " + link.fromClass : null],
-        ];
-        return cardinalityFields;
+    // the tables a link joins, the key pointing from one to the other; written from the TO table on an arrow drawn
+    // against the key
+    self.getLinkTablesText = function (link, isAgainstKey) {
+        if (!link.foreignKey) {
+            return self.getLinkKeyText(link);
+        }
+        var foreignKey = link.foreignKey;
+        var linkTablesText = isAgainstKey ? foreignKey.referencedTable + " ← " + foreignKey.table : foreignKey.table + " → " + foreignKey.referencedTable;
+        return linkTablesText;
     };
+
+    // the cardinalities the AI guessed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
+    self.cardinalitySymbols = { one: "1", several: "0..*" };
 
     // the named fields of a card, the empty ones left out; texts of the model or of the server, never read as html
     self.getFieldsTable = function (fields) {
@@ -1845,14 +2253,17 @@ var MappingModelerPlus = (function () {
         self.renderLinkCard();
     };
 
-    // the options of a link its arrow draws: those assuming the superclass of the arrow, or none
+    // the options of a link its arrow draws: those assuming the open superclass of the arrow, or none; a vague link none
     self.getArrowLinkOptions = function (link, arrowAssumption) {
-        var visibleOptions = self.getVisibleLinkOptions(link);
-        var arrowOptions = visibleOptions.filter(function (option) {
-            if (!arrowAssumption || !option.assumes) {
-                return !arrowAssumption && !option.assumes;
+        if (self.isLinkVague(link)) {
+            return [];
+        }
+        var arrowOptions = self.getDrawnLinkOptions(link).filter(function (option) {
+            var openAssumption = self.getOpenAssumption(option);
+            if (!arrowAssumption || !openAssumption) {
+                return !arrowAssumption && !openAssumption;
             }
-            var isArrowAssumption = option.assumes.class == arrowAssumption.class && option.assumes.superClass == arrowAssumption.superClass;
+            var isArrowAssumption = openAssumption.class == arrowAssumption.class && openAssumption.superClass == arrowAssumption.superClass;
             return isArrowAssumption;
         });
         return arrowOptions;
@@ -1899,20 +2310,51 @@ var MappingModelerPlus = (function () {
         var headerPanel = $("<div class='masterData-panel'>");
         var getClassChip = function (classLabel) {
             var isAssumedClass = arrowAssumption && arrowAssumption.class == classLabel;
-            var classChip = $("<span class='masterData-class'>").text(classLabel + (isAssumedClass ? " as " + arrowAssumption.superClass : ""));
-            return classChip;
+            var classText = classLabel + (isAssumedClass ? " as " + arrowAssumption.superClass : "");
+            return $("<span class='masterData-class'>").text(classText);
         };
+        var foreignKey = link.foreignKey;
+        var keyPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
+        if (foreignKey) {
+            var keyOriginText = foreignKey.foundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
+            var tableChipStyle = "flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:3px 8px;border-radius:4px;background:#eef1f4;color:#333;font-size:0.85em;font-weight:600";
+            var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : self.cardinalitySymbols[link.inverseCardinality] || "";
+            var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : self.cardinalitySymbols[link.cardinality] || "";
+            var multiplicityStyle = "position:absolute;top:26px;color:#444;font-size:0.85em;font-weight:700;line-height:1";
+            // an unbroken line with its arrowhead, the join columns above its middle and setting its width, a multiplicity under each end
+            var joinLine = $("<div style='flex:1 0 auto;min-width:60px;position:relative;margin:0 6px;padding:0 22px 18px;text-align:center'>").append(
+                $("<div style='position:absolute;left:0;right:6px;top:21px;border-top:1.5px solid #8a94a0'>"),
+                $("<div style='position:absolute;right:0;top:17.25px;border-left:7px solid #8a94a0;border-top:4.5px solid transparent;border-bottom:4.5px solid transparent'>"),
+                $("<span style='color:#2b6cb0;font-family:monospace;font-size:0.8em;line-height:20px'>").text(foreignKey.columns.join(", ")),
+                $("<span style='" + multiplicityStyle + ";left:2px'>").text(tableMultiplicity),
+                $("<span style='" + multiplicityStyle + ";right:10px'>").text(referencedTableMultiplicity),
+            );
+            if (tableMultiplicity && referencedTableMultiplicity) {
+                var multiplicityOriginText = foreignKey.multiplicities ? "read in the schema" : "guessed by the AI";
+                var multiplicityText = AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
+                joinLine.attr("title", multiplicityText);
+            }
+            keyPanel.append(
+                $("<div style='font-size:0.75em;color:#777;margin-bottom:6px'>").text(keyOriginText),
+                $("<div style='display:flex;align-items:center'>").append(
+                    $("<span style='" + tableChipStyle + "'>").text(foreignKey.table),
+                    joinLine,
+                    $("<span style='" + tableChipStyle + "'>").text(foreignKey.referencedTable),
+                ),
+            );
+        } else {
+            keyPanel.text(self.getLinkKeyText(link));
+        }
         // an arrow drawing several links, one per key: each has its own card
         var edgeLinks = self.currentLinkCard.edgeLinks || [link];
         var keysDiv = $("<div>");
         edgeLinks.forEach(function (edgeLink) {
             if (edgeLinks.length == 1) {
-                keysDiv.append($("<div>").text(self.getLinkKeyText(edgeLink)));
                 return;
             }
             var keyButton = $("<button type='button' class='masterData-option'>")
                 .toggleClass("masterData-selected", edgeLink == link)
-                .text(self.getLinkKeyText(edgeLink));
+                .text(self.getLinkTablesText(edgeLink));
             keyButton.on("click", function () {
                 self.currentLinkCard = { link: edgeLink, edgeLinks: edgeLinks, assumption: self.currentLinkCard.assumption };
                 self.renderLinkCard();
@@ -1920,9 +2362,13 @@ var MappingModelerPlus = (function () {
             keysDiv.append(keyButton);
         });
         headerPanel.append(
-            $("<div class='masterData-optionTitle'>").append(getClassChip(link.fromClass), $("<span>").text("→"), getClassChip(link.toClass)),
+            $("<div class='masterData-optionTitle'>").append(
+                getClassChip(link.fromClass),
+                $("<span style='margin:0 8px'>").text("→"),
+                getClassChip(link.toClass),
+            ),
             keysDiv,
-            self.getFieldsTable(self.getLinkCardinalityFields(link).concat([["Participation in", link.viaEvent || null]])),
+            keyPanel,
         );
         cardDiv.append(headerPanel);
         var optionsDiv = $("<div class='masterData-stepContent'>");
@@ -1937,12 +2383,12 @@ var MappingModelerPlus = (function () {
             optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
-                var openAssumption = option.assumes && !self.decidedSuperClassByClass[option.assumes.class] ? option.assumes : null;
+                var openAssumption = self.getOpenAssumption(option);
                 if (!openAssumption) {
                     return self.applyLinkDecision(link, { propertyIri: option.propertyIri });
                 }
                 var confirmationText =
-                    "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + link.fromClass + " " + optionTitle + " " + link.toClass;
+                    "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + self.getLinkTripleText(link, option);
                 if (!confirm(confirmationText)) {
                     return;
                 }
@@ -1965,7 +2411,9 @@ var MappingModelerPlus = (function () {
             );
             optionsDiv.append($("<div class='masterData-readingBox'>").append(optionButton, moreDetails));
         });
-        if (visibleOptions.length == 0) {
+        if (self.isLinkVague(link)) {
+            optionsDiv.append($("<div class='masterData-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
+        } else if (visibleOptions.length == 0) {
             var noOptionText = link.hasNoAllowedProperty
                 ? "No property of the upper ontologies has a domain and a range fitting these two classes: the superclass of one of them is likely wrong."
                 : "No property of the upper ontologies was proposed: right click the relation to choose one, or ask the chat.";
@@ -1975,7 +2423,7 @@ var MappingModelerPlus = (function () {
         var footer = $("<div class='masterData-footer'>");
         // the choice may be an option of another arrow of the link, under another superclass
         var decidedOption = link.decision ? self.getVisibleLinkOptions(link).find((option) => option.propertyIri == link.decision.propertyIri) : null;
-        var writtenText = decidedOption ? link.fromClass + " " + decidedOption.propertyLabel + (decidedOption.inverse ? " (inverse)" : "") + " " + link.toClass : "nothing chosen yet";
+        var writtenText = decidedOption ? self.getLinkTripleText(link, decidedOption) : "nothing chosen yet";
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
         undoButton.prop("disabled", !link.decision);
         undoButton.on("click", function () {
@@ -2957,6 +3405,12 @@ var MappingModelerPlus = (function () {
         // the next steps the server carried the change to
         Object.entries(nextGuesses || {}).forEach(([nextGuessKey, nextGuess]) => (self.currentAiKeys[nextGuessKey] = nextGuess));
         self.drawWorkflowTabs();
+        // Export.dataTable is shared: another datatable opened since may have replaced the findings
+        var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".aiFindings-table:visible");
+        if (isFindingsTableOpen) {
+            var findingRows = self.getAiFindingRows();
+            Export.dataTable.clear().rows.add(findingRows).draw(false);
+        }
         var changedStepIndex = self.workflowSteps.findIndex((workflowStep) => workflowStep.guessKey == guessKey);
         // a change of an earlier step may make the step shown outdated, or no longer reached
         if (changedStepIndex < self.currentStepIndex) {
@@ -3802,12 +4256,12 @@ var MappingModelerPlus = (function () {
     };
 
     // a property of step 4 chosen under a superclass assumption decides the superclass of the class too, in the step of
-    // steps 1 to 3 holding its entry, as its card would
+    // steps 1 to 3 holding its entry, as its card would; no superclass leaves the class open until the links
     self.applySuperClassDecision = function (assumption, callback) {
-        var assumedParent = null;
+        var isDecisionApplied = false;
         AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
             var classGuess = self.currentAiKeys[guessKey];
-            if (assumedParent || !classGuess) {
+            if (isDecisionApplied || !classGuess) {
                 return;
             }
             var classEntry = self.getGuessEntries(classGuess).find((guessEntry) => self.getDecidedClassLabel(guessEntry, classGuess) == assumption.class);
@@ -3815,15 +4269,19 @@ var MappingModelerPlus = (function () {
                 return;
             }
             var parentOptions = self.getDecidedClassification(classEntry, classGuess).parentOptions || [];
-            assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
-            if (!assumedParent) {
+            var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
+            if (assumption.superClass && !assumedParent) {
                 return;
             }
+            isDecisionApplied = true;
             var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
             var classStep = self.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
-            self.applyDecision(classEntry, { readingIndex: readingIndex, superClassId: assumedParent.parentId }, classStep.chatStep, callback);
+            var decision = assumedParent
+                ? { readingIndex: readingIndex, superClassId: assumedParent.parentId }
+                : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
+            self.applyDecision(classEntry, decision, classStep.chatStep, callback);
         });
-        if (!assumedParent) {
+        if (!isDecisionApplied) {
             return callback(assumption.superClass + " is no longer a superclass option of " + assumption.class);
         }
     };

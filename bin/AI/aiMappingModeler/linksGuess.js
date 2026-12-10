@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
-import { askKeyModel, keyDetectionModelId, getKeyDetection, writeMappingAiKeys, readDatabaseSchema, addAiKeysToSchema, aiForeignKeyPrefix } from "./keyDetection.js";
+import { askKeyModel, keyDetectionModelId, getKeyDetection, writeMappingAiKeys, readDatabaseSchema, addAiKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "./keyDetection.js";
 import {
     getGuessPhaseStep,
     carryStepGuessedAgain,
@@ -23,8 +23,11 @@ import { readFittingPropertiesByClassPair } from "./columnRestrictionSuggestion.
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const eventsGuessPromptPath = join(currentDirectory, "prompts/events_guess.md");
 const linkPropertiesPromptPath = join(currentDirectory, "prompts/link_properties.md");
-// per superclass assumed: an undecided class gets the options of each of its alternatives
+// per combination of superclasses the ends of a link may take
 const maxPropertyOptions = 3;
+// about 1.4 s each, measured on sully: 145 combinations in 203 s; beyond about 4 minutes, the user decides superclasses first
+const maxLinkCombinations = 170;
+const maxClassesToDecideShown = 5;
 
 // the label of the class of one entry, as the links graph of the client draws it: the class of its decided reading, the
 // first one while undecided
@@ -249,6 +252,7 @@ function computeLinks(schema, aiKeys, eventsGuess) {
         const rowClasses = mainClassesByTable[table] || classesByTable[table] || [];
         return rowClasses;
     };
+    const multiplicitiesByForeignKey = getDeclaredKeyMultiplicities(schema);
     const links = [];
     getForeignKeyGroups(schema, aiKeys).forEach(function (keyGroup) {
         const implicitEvent = implicitEventByColumn[keyGroup.table + "." + keyGroup.columns[0]];
@@ -271,6 +275,7 @@ function computeLinks(schema, aiKeys, eventsGuess) {
                     referencedTable: keyGroup.referencedTable,
                     referencedColumns: keyGroup.referencedColumns,
                     foundInData: keyGroup.foundInData,
+                    multiplicities: multiplicitiesByForeignKey[keyGroup.table + "|" + keyGroup.constraintName] || null,
                 };
                 links.push(link);
             });
@@ -346,12 +351,10 @@ function getObjectPropertiesText(modelText) {
     return propertiesTextBlocks.join("\n");
 }
 
-// what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take,
-// the alternatives the properties are proposed for, written as their options in parentOptionsByClass; upperClassesByClass
-// the IRI of each, with the superclass label an option assuming it names, null once decided
+// what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take;
+// upperClassesByClass the IRI of each, with the superclass label an option assuming it names, null once decided
 function describeClassAnchors(guesses) {
     const anchorTexts = {};
-    const parentOptionsByClass = {};
     const upperClassesByClass = {};
     guesses.forEach(function (guess) {
         getGuessEntries(guess).forEach(function (entry) {
@@ -380,40 +383,44 @@ function describeClassAnchors(guesses) {
             } else if (classification.parentOptions.length > 0) {
                 const optionTexts = classification.parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
                 anchorTexts[classLabel] = classLabel + " not decided, subClassOf one of: " + optionTexts.join(", ");
-                parentOptionsByClass[classLabel] = classification.parentOptions;
                 upperClassesByClass[classLabel] = classification.parentOptions.map((parentOption) => ({ classIri: parentOption.parentId, superClass: parentOption.parentLabel }));
             }
         });
     });
-    return { anchorTexts, parentOptionsByClass, upperClassesByClass };
+    return { anchorTexts, upperClassesByClass };
 }
 
-// the alternatives a link is proposed under, as link_properties.md asks, each with the upper class IRIs of both ends: the
-// end not assumed keeps every superclass it may still take, a link from a class to itself assumes both ends at once
+// the combinations a link is proposed under, as link_properties.md asks: one per pair of superclasses its two ends may
+// still take, each with the superclasses it assumes, those of the undecided ends; a link from a class to itself takes
+// the same superclass at both ends
 function getLinkAlternatives(link, upperClassesByClass) {
     const fromUpperClasses = upperClassesByClass[link.fromClass] || [];
     const toUpperClasses = upperClassesByClass[link.toClass] || [];
-    const allFromIris = fromUpperClasses.map((upperClass) => upperClass.classIri);
-    const allToIris = toUpperClasses.map((upperClass) => upperClass.classIri);
     const isLinkToItself = link.fromClass == link.toClass;
-    if (fromUpperClasses.length > 0 && fromUpperClasses[0].superClass) {
-        const fromAlternatives = fromUpperClasses.map((upperClass) => ({
-            assumption: { class: link.fromClass, superClass: upperClass.superClass },
-            fromIris: [upperClass.classIri],
-            toIris: isLinkToItself ? [upperClass.classIri] : allToIris,
-        }));
-        return fromAlternatives;
+    const linkAlternatives = [];
+    fromUpperClasses.forEach(function (fromUpperClass) {
+        const toUpperClassesOfPair = isLinkToItself ? [fromUpperClass] : toUpperClasses;
+        toUpperClassesOfPair.forEach(function (toUpperClass) {
+            const assumptions = [];
+            if (fromUpperClass.superClass) {
+                assumptions.push({ class: link.fromClass, superClass: fromUpperClass.superClass });
+            }
+            if (toUpperClass.superClass && !isLinkToItself) {
+                assumptions.push({ class: link.toClass, superClass: toUpperClass.superClass });
+            }
+            linkAlternatives.push({ assumptions: assumptions, fromIris: [fromUpperClass.classIri], toIris: [toUpperClass.classIri] });
+        });
+    });
+    // an end with no upper class: nothing is allowed, the model reads it
+    if (linkAlternatives.length == 0) {
+        linkAlternatives.push({ assumptions: [], fromIris: [], toIris: [] });
     }
-    if (toUpperClasses.length > 0 && toUpperClasses[0].superClass) {
-        const toAlternatives = toUpperClasses.map((upperClass) => ({ assumption: { class: link.toClass, superClass: upperClass.superClass }, fromIris: allFromIris, toIris: [upperClass.classIri] }));
-        return toAlternatives;
-    }
-    const decidedAlternatives = [{ assumption: null, fromIris: allFromIris, toIris: allToIris }];
-    return decidedAlternatives;
+    return linkAlternatives;
 }
 
-function getAssumptionKey(assumption) {
-    const assumptionKey = assumption ? assumption.class + "|" + assumption.superClass : "";
+function getAssumptionKey(assumptions) {
+    const assumptionTexts = assumptions.map((assumption) => assumption.class + "|" + assumption.superClass);
+    const assumptionKey = assumptionTexts.join(" & ");
     return assumptionKey;
 }
 
@@ -422,29 +429,40 @@ function getAssumptionKey(assumption) {
 async function readAllowedLinkProperties(links, upperClassesByClass, preparedSource, source, userContext) {
     const linkAlternatives = links.map((link) => getLinkAlternatives(link, upperClassesByClass));
     const classPairs = [];
-    linkAlternatives.forEach(function (alternatives) {
+    const classPairKeysByLink = linkAlternatives.map(function (alternatives) {
+        const linkClassPairKeys = [];
         alternatives.forEach(function (alternative) {
             alternative.fromIris.forEach(function (fromIri) {
                 alternative.toIris.forEach(function (toIri) {
                     classPairs.push({ fromClass: fromIri, toClass: toIri }, { fromClass: toIri, toClass: fromIri });
+                    linkClassPairKeys.push(fromIri + " " + toIri, toIri + " " + fromIri);
                 });
             });
         });
+        return linkClassPairKeys;
     });
     const fittingPropertiesByClassPair = await readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext);
     const allowedByLink = linkAlternatives.map(function (alternatives) {
         const allowedByAssumption = {};
         alternatives.forEach(function (alternative) {
-            allowedByAssumption[getAssumptionKey(alternative.assumption)] = getAlternativeProperties(alternative, fittingPropertiesByClassPair);
+            allowedByAssumption[getAssumptionKey(alternative.assumptions)] = getAlternativeProperties(alternative, fittingPropertiesByClassPair);
         });
         return allowedByAssumption;
     });
-    return { linkAlternatives, allowedByLink };
+    // the properties fitting each pair of superclasses, by "fromIri toIri", each way: a link proposed again once a
+    // superclass is decided checks its options against the pair
+    const fittingByLink = classPairKeysByLink.map(function (linkClassPairKeys) {
+        const linkFittingProperties = {};
+        linkClassPairKeys.forEach((classPairKey) => (linkFittingProperties[classPairKey] = fittingPropertiesByClassPair[classPairKey]));
+        return linkFittingProperties;
+    });
+    return { linkAlternatives, allowedByLink, fittingByLink };
 }
 
-// whether a property may carry a link, its way and under the superclass the option assumes, from allowedByLink of the link
-function isLinkOptionAllowed(allowedByAssumption, propertyIri, isInverse, assumption) {
-    const allowedProperties = allowedByAssumption[getAssumptionKey(assumption)];
+// whether a property may carry a link, its way and under the combination of superclasses the option assumes, from
+// allowedByLink of the link
+function isLinkOptionAllowed(allowedByAssumption, propertyIri, isInverse, assumptions) {
+    const allowedProperties = allowedByAssumption[getAssumptionKey(assumptions)];
     const allowedWayProperties = allowedProperties ? (isInverse ? allowedProperties.inverseProperties : allowedProperties.forwardProperties) : null;
     const isAllowed = Boolean(allowedWayProperties) && allowedWayProperties.has(propertyIri);
     return isAllowed;
@@ -464,20 +482,10 @@ function getAlternativeProperties(alternative, fittingPropertiesByClassPair) {
     return { forwardProperties, inverseProperties };
 }
 
-// the class and the superclass an option assumes, as the guess writes them; null when the class is decided or the
-// superclass is none of its options
-function readAssumption(answeredAssumption, parentOptionsByClass) {
-    const lowerCaseClass = readText(answeredAssumption?.class).toLowerCase();
-    const assumedClass = Object.keys(parentOptionsByClass).find((classLabel) => classLabel.toLowerCase() == lowerCaseClass);
-    const assumedParent = assumedClass ? findParentOption(parentOptionsByClass[assumedClass], readText(answeredAssumption.superClass)) : null;
-    const assumption = assumedParent ? { class: assumedClass, superClass: assumedParent.parentLabel } : null;
-    return assumption;
-}
-
 // the options of the links: each link keeps the options the model named among the properties allowed for it, under the
-// superclass the option assumes, in the order the model wrote them, at most maxPropertyOptions per superclass assumed;
-// the cardinality is read from the answer too
-function readPropertyOptions(links, answeredLinks, preparedSource, parentOptionsByClass, allowedByLink) {
+// combination of superclasses the option names by its number, in the order the model wrote them, at most
+// maxPropertyOptions per combination; the cardinality is read from the answer too
+function readPropertyOptions(links, answeredLinks, preparedSource, linkAlternatives, allowedByLink) {
     const answeredByLinkIndex = {};
     let droppedOptionCount = 0;
     (Array.isArray(answeredLinks) ? answeredLinks : []).forEach(function (answeredLink) {
@@ -496,12 +504,12 @@ function readPropertyOptions(links, answeredLinks, preparedSource, parentOptions
             if (!propertySource || !property) {
                 return;
             }
-            const assumption = option.assumes ? readAssumption(option.assumes, parentOptionsByClass) : null;
-            if (option.assumes && !assumption) {
+            const alternative = linkAlternatives[linkIndex][Number(option.combination) - 1];
+            if (!alternative) {
                 return;
             }
-            const assumptionKey = getAssumptionKey(assumption);
-            if (!isLinkOptionAllowed(allowedByLink[linkIndex], propertyIri, Boolean(option.inverse), assumption)) {
+            const assumptionKey = getAssumptionKey(alternative.assumptions);
+            if (!isLinkOptionAllowed(allowedByLink[linkIndex], propertyIri, Boolean(option.inverse), alternative.assumptions)) {
                 droppedOptionCount++;
                 return;
             }
@@ -517,16 +525,21 @@ function readPropertyOptions(links, answeredLinks, preparedSource, parentOptions
                 probability: Math.min(100, Math.max(0, Number(option.probability) || 0)),
                 inverse: Boolean(option.inverse),
             };
-            if (assumption) {
-                propertyOption.assumes = assumption;
+            if (alternative.assumptions.length > 0) {
+                propertyOption.assumes = alternative.assumptions;
             }
             options.push(propertyOption);
         });
         link.propertyOptions = options;
+        // the schema gives the multiplicities of a declared foreign key
+        if (link.foreignKey && link.foreignKey.multiplicities) {
+            return;
+        }
         const answeredCardinality = readText(answeredLink.cardinality).toLowerCase();
         const answeredInverseCardinality = readText(answeredLink.inverseCardinality).toLowerCase();
-        link.cardinality = cardinalityWords.includes(answeredCardinality) ? answeredCardinality : "";
-        link.inverseCardinality = cardinalityWords.includes(answeredInverseCardinality) ? answeredInverseCardinality : "";
+        // a link proposed again keeps its cardinality when the answer gives none
+        link.cardinality = cardinalityWords.includes(answeredCardinality) ? answeredCardinality : link.cardinality;
+        link.inverseCardinality = cardinalityWords.includes(answeredInverseCardinality) ? answeredInverseCardinality : link.inverseCardinality;
     });
     return droppedOptionCount;
 }
@@ -539,15 +552,46 @@ function readText(value) {
     return text;
 }
 
-// the property options of every link, by the object properties of the upper ontologies, for each alternative of an
-// undecided class
+// the classes whose superclass to decide first when the links make too many combinations, by the number of combinations
+// their links make, most first
+function getClassesMakingCombinations(links, linkAlternatives) {
+    const combinationCountByClass = {};
+    links.forEach(function (link, linkIndex) {
+        const alternatives = linkAlternatives[linkIndex];
+        const assumedClasses = new Set();
+        alternatives.forEach((alternative) => alternative.assumptions.forEach((assumption) => assumedClasses.add(assumption.class)));
+        assumedClasses.forEach((assumedClass) => (combinationCountByClass[assumedClass] = (combinationCountByClass[assumedClass] || 0) + alternatives.length));
+    });
+    const classesMakingCombinations = Object.keys(combinationCountByClass);
+    classesMakingCombinations.sort((classA, classB) => combinationCountByClass[classB] - combinationCountByClass[classA] || classA.localeCompare(classB));
+    return classesMakingCombinations;
+}
+
+// the property options of every link, by the object properties of the upper ontologies, for each combination of the
+// superclasses its ends may still take
 async function guessLinkProperties(links, classAnchors, domain, preparedSource, source, userContext, tellStep) {
     if (links.length == 0) {
         return null;
     }
+    // counted before the upper ontologies are read, so that a refused guess reads nothing
+    const countedAlternatives = links.map((link) => getLinkAlternatives(link, classAnchors.upperClassesByClass));
+    const combinationCount = countedAlternatives.reduce((count, alternatives) => count + alternatives.length, 0);
+    if (combinationCount > maxLinkCombinations) {
+        const classesToDecide = getClassesMakingCombinations(links, countedAlternatives);
+        const classesToDecideShown = classesToDecide.slice(0, maxClassesToDecideShown);
+        const tooManyCombinationsError =
+            "the links make " +
+            combinationCount +
+            " combinations of superclasses, more than " +
+            maxLinkCombinations +
+            " the model answers in a few minutes: decide the superclass of some classes first, those making the most combinations are " +
+            classesToDecideShown.join(", ");
+        return { error: tooManyCombinationsError };
+    }
     // a property is proposed only when its domain and range fit both classes: the model chooses among them
     tellStep("the properties whose domain and range fit each link are read in the upper ontologies");
-    const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties(links, classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    const { linkAlternatives, allowedByLink, fittingByLink } = await readAllowedLinkProperties(links, classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    links.forEach((link, linkIndex) => (link.fittingPropertiesByClassPair = fittingByLink[linkIndex]));
     const getPropertyText = function (propertyIri) {
         const propertySource = getPropertySource(preparedSource, propertyIri);
         const property = propertySource ? preparedSource.ontologyModels[propertySource].properties[propertyIri] : null;
@@ -557,13 +601,13 @@ async function guessLinkProperties(links, classAnchors, domain, preparedSource, 
     const linkLines = links.map(function (link, linkIndex) {
         const linkLine = "Link " + (linkIndex + 1) + ": " + link.fromClass + " -> " + link.toClass + (link.viaEvent ? ", participation in " + link.viaEvent : "") + ", " + describeLinkEvidence(link);
         const anchorLines = [classAnchors.anchorTexts[link.fromClass], classAnchors.anchorTexts[link.toClass]].filter(Boolean);
-        linkAlternatives[linkIndex].forEach(function (alternative) {
-            const assumptionKey = getAssumptionKey(alternative.assumption);
-            const allowedProperties = allowedByLink[linkIndex][assumptionKey];
+        linkAlternatives[linkIndex].forEach(function (alternative, alternativeIndex) {
+            const allowedProperties = allowedByLink[linkIndex][getAssumptionKey(alternative.assumptions)];
             const forwardTexts = Array.from(allowedProperties.forwardProperties).map(getPropertyText);
             const inverseTexts = Array.from(allowedProperties.inverseProperties).map(getPropertyText);
-            const assumptionText = alternative.assumption ? "if " + alternative.assumption.class + " is a " + alternative.assumption.superClass + ", " : "";
-            anchorLines.push(assumptionText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
+            const assumptionTexts = alternative.assumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
+            const combinationText = "combination " + (alternativeIndex + 1) + (assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "") + ", ";
+            anchorLines.push(combinationText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
         });
         const indentedAnchorLines = anchorLines.map((anchorLine) => "\n  " + anchorLine);
         const anchoredLinkLine = linkLine + indentedAnchorLines.join("");
@@ -590,7 +634,7 @@ async function guessLinkProperties(links, classAnchors, domain, preparedSource, 
     if (answer.error) {
         return { error: answer.error };
     }
-    const droppedOptionCount = readPropertyOptions(links, answer.answer?.links, preparedSource, classAnchors.parentOptionsByClass, allowedByLink);
+    const droppedOptionCount = readPropertyOptions(links, answer.answer?.links, preparedSource, linkAlternatives, allowedByLink);
     tellStep(droppedOptionCount + " options outside the properties allowed by domain and range dropped");
     return null;
 }
@@ -709,4 +753,61 @@ async function guessLinks(source, databaseId, userInfo, userSources, tellStep) {
     return { linksGuess };
 }
 
-export { guessEvents, guessLinks, getDecidedClassLabel, getEntriesGuessedFrom, getClassGuesses, describeClassAnchors, computeLinks, readAllowedLinkProperties, isLinkOptionAllowed };
+// both ends decided, some property fitting their two superclasses and no option among them, in its way; a pair the guess
+// did not read, a superclass decided since, counts as no option. A guess made before the pairs were kept is left as is
+function hasNoFittingOption(link, upperClassesByClass) {
+    if (!link.fittingPropertiesByClassPair) {
+        return false;
+    }
+    const fromUpperClasses = upperClassesByClass[link.fromClass] || [];
+    const toUpperClasses = upperClassesByClass[link.toClass] || [];
+    const isFromDecided = fromUpperClasses.length == 1 && !fromUpperClasses[0].superClass;
+    const isToDecided = toUpperClasses.length == 1 && !toUpperClasses[0].superClass;
+    if (!isFromDecided || !isToDecided) {
+        return false;
+    }
+    const fromIri = fromUpperClasses[0].classIri;
+    const toIri = toUpperClasses[0].classIri;
+    const forwardProperties = link.fittingPropertiesByClassPair[fromIri + " " + toIri];
+    const inverseProperties = link.fittingPropertiesByClassPair[toIri + " " + fromIri];
+    const isPairRead = Boolean(forwardProperties) && Boolean(inverseProperties);
+    // nothing fits the pair: the model can only answer none
+    if (isPairRead && forwardProperties.length == 0 && inverseProperties.length == 0) {
+        return false;
+    }
+    const hasFittingOption = isPairRead && link.propertyOptions.some((option) => (option.inverse ? inverseProperties : forwardProperties).includes(option.propertyIri));
+    const hasNoFittingOption = !hasFittingOption;
+    return hasNoFittingOption;
+}
+
+// null or { error }: once the superclass of a class is decided, its links left without an option fitting their two
+// superclasses are proposed again by the model, the others keep theirs
+async function guessLinksLeftWithoutOption(aiKeys, decidedClassLabel, preparedSource, source, userContext) {
+    if (!aiKeys.linksGuess || !aiKeys.eventsGuess) {
+        return null;
+    }
+    const classAnchors = describeClassAnchors([aiKeys.masterDataGuess, aiKeys.importantClassesGuess, aiKeys.eventsGuess]);
+    const linksWithoutOption = aiKeys.linksGuess.links.filter(
+        (link) => !link.decision && (link.fromClass == decidedClassLabel || link.toClass == decidedClassLabel) && hasNoFittingOption(link, classAnchors.upperClassesByClass),
+    );
+    if (linksWithoutOption.length == 0) {
+        return null;
+    }
+    // a change by hand has no progress line to tell
+    const ignoreStep = function () {};
+    const propertiesError = await guessLinkProperties(linksWithoutOption, classAnchors, aiKeys.masterDataGuess.domain, preparedSource, source, userContext, ignoreStep);
+    return propertiesError;
+}
+
+export {
+    guessEvents,
+    guessLinks,
+    getDecidedClassLabel,
+    getEntriesGuessedFrom,
+    getClassGuesses,
+    describeClassAnchors,
+    computeLinks,
+    readAllowedLinkProperties,
+    isLinkOptionAllowed,
+    guessLinksLeftWithoutOption,
+};

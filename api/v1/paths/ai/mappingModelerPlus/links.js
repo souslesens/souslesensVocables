@@ -36,7 +36,7 @@ export default function () {
         summary: "Guess the links between the classes of a database, step 4 of MappingModeler+",
         description:
             "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
-            "of the upper ontologies proposed for it; a link touching an undecided class gets options per superclass it may take. Written in the mapping as aiKeys.linksGuess.",
+            "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as aiKeys.linksGuess.",
         operationId: "mappingModelerPlusLinks",
         parameters: [
             {
@@ -57,7 +57,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
+                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, fittingPropertiesByClassPair, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },

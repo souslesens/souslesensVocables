@@ -9,7 +9,7 @@ import { runAgentLoop } from "../ontologyFromDb/revision/revisionAgent.js";
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
 import { readPromptWithSkillRules } from "../skills/skills.js";
 import { changeGuessMapping, mappingChangeNames } from "./mappingGuess.js";
-import { getDecidedClassLabel, getEntriesGuessedFrom, describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, computeLinks } from "./linksGuess.js";
+import { getDecidedClassLabel, getEntriesGuessedFrom, describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, computeLinks, guessLinksLeftWithoutOption } from "./linksGuess.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const masterDataGuessPromptPath = join(currentDirectory, "prompts/master_data_guess.md");
@@ -1173,7 +1173,17 @@ function recomputeLinks(aiKeys, schema) {
     const allComputedLinks = computeLinks(schema, aiKeys, aiKeys.eventsGuess);
     const computedLinks = allComputedLinks.filter((computedLink) => !removedIdentities.includes(getLinkIdentityKey(computedLink)));
     const computedIdentities = new Set(computedLinks.map(getLinkIdentityKey));
-    const keptLinks = computedLinks.map((computedLink) => linkByIdentity[getLinkIdentityKey(computedLink)] || computedLink);
+    const keptLinks = computedLinks.map(function (computedLink) {
+        const keptLink = linkByIdentity[getLinkIdentityKey(computedLink)];
+        if (!keptLink) {
+            return computedLink;
+        }
+        // the schema may have changed since the guess
+        if (keptLink.foreignKey && computedLink.foreignKey) {
+            keptLink.foreignKey.multiplicities = computedLink.foreignKey.multiplicities;
+        }
+        return keptLink;
+    });
     const userLinks = linksGuess.links.filter((link) => link.isAddedByUser && !computedIdentities.has(getLinkIdentityKey(link)));
     const addedCount = computedLinks.filter((computedLink) => !linkByIdentity[getLinkIdentityKey(computedLink)]).length;
     const removedCount = linksGuess.links.filter((link) => !link.isAddedByUser && !computedIdentities.has(getLinkIdentityKey(link))).length;
@@ -1225,9 +1235,9 @@ function carryEntryChange(aiKeys, guessKey, guess, entriesBefore) {
         linksGuess.links.forEach(function (link) {
             renameLinkClasses(link);
             link.propertyOptions.forEach(function (option) {
-                if (option.assumes) {
-                    option.assumes.class = renamedClasses[option.assumes.class] || option.assumes.class;
-                }
+                // a guess saved before the combinations assumes one class
+                const assumptions = Array.isArray(option.assumes) ? option.assumes : option.assumes ? [option.assumes] : [];
+                assumptions.forEach((assumption) => (assumption.class = renamedClasses[assumption.class] || assumption.class));
             });
         });
         (linksGuess.removedLinks || []).forEach(renameLinkClasses);
@@ -1316,23 +1326,24 @@ function findLinkOption(link, optionReference) {
     return link.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference) || null;
 }
 
-// { assumption } the property may carry the link under, by the domain and range of the upper ontologies, null when the
-// link touches no undecided class, or { error }: an option the user or the chat adds follows the rule of the model
+// { assumptions } the combination of superclasses the property may carry the link under, by the domain and range of the
+// upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
+// follows the rule of the model
 async function readAllowedAssumption(aiKeys, link, propertyIri, isInverse, preparedSource, source, userContext) {
     const classGuesses = [aiKeys.masterDataGuess, aiKeys.importantClassesGuess, aiKeys.eventsGuess].filter((classGuess) => classGuess);
     const classAnchors = describeClassAnchors(classGuesses);
     const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
-    const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumption));
+    const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
     if (!allowedAlternative) {
         const wayText = isInverse ? link.toClass + " to " + link.fromClass : link.fromClass + " to " + link.toClass;
         return { error: "the domain and range of " + propertyIri + " do not fit a relation from " + wayText + " under the superclasses of these classes" };
     }
-    return { assumption: allowedAlternative.assumption };
+    return { assumptions: allowedAlternative.assumptions };
 }
 
-// { summary, entryLabel } of one change on one link of a links guess, or { error }; allowedAssumption is the superclass an
-// added option holds under, read by readAllowedAssumption
-function changeGuessLink(preparedSource, guess, changeName, changeInput, allowedAssumption) {
+// { summary, entryLabel } of one change on one link of a links guess, or { error }; allowedAssumptions are the
+// superclasses an added option holds under, read by readAllowedAssumption
+function changeGuessLink(preparedSource, guess, changeName, changeInput, allowedAssumptions) {
     const linkId = readText(changeInput.link);
     const link = linkId ? findGuessLink(guess, linkId) : null;
     if (!link) {
@@ -1369,11 +1380,12 @@ function changeGuessLink(preparedSource, guess, changeName, changeInput, allowed
             probability: Math.min(100, Math.max(0, Number(changeInput.probability) || 0)),
             inverse: Boolean(changeInput.inverse),
         };
-        if (allowedAssumption) {
-            addedOption.assumes = allowedAssumption;
+        if (allowedAssumptions.length > 0) {
+            addedOption.assumes = allowedAssumptions;
         }
         link.propertyOptions.push(addedOption);
-        const assumptionText = allowedAssumption ? ", if " + allowedAssumption.class + " is a " + allowedAssumption.superClass : "";
+        const assumptionTexts = allowedAssumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
+        const assumptionText = assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "";
         summary = "property " + addedOption.propertyLabel + " added to the relation " + link.id + assumptionText;
     } else if (changeName == "remove_link_property_option") {
         const removedOption = findLinkOption(link, changeInput.property);
@@ -1450,10 +1462,10 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     } else if (changeName == "add_link_property_option") {
         const link = findGuessLink(guess, readText(changeInput.link));
         const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-        const allowed = link && propertyIri ? await readAllowedAssumption(aiKeys, link, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumption: null };
-        changed = allowed.error ? allowed : changeGuessLink(preparedSource, guess, changeName, changeInput, allowed.assumption);
+        const allowed = link && propertyIri ? await readAllowedAssumption(aiKeys, link, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
+        changed = allowed.error ? allowed : changeGuessLink(preparedSource, guess, changeName, changeInput, allowed.assumptions);
     } else if (changedGuessKey == "linksGuess") {
-        changed = changeGuessLink(preparedSource, guess, changeName, changeInput, null);
+        changed = changeGuessLink(preparedSource, guess, changeName, changeInput, []);
     } else if (changedGuessKey == "mappingGuess") {
         changed = await changeGuessMapping(guess, changeName, changeInput, preparedSource, userContext);
     } else if (changeName == "add_local_class") {
@@ -1471,6 +1483,15 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     }
     if (changedGuessKey == "entries") {
         carryEntryChange(aiKeys, guessKey, guess, entriesBefore);
+    }
+    if (changeName == "apply_decision" && !changeInput.isLeftToLinks) {
+        const decidedEntry = findByLabel(getGuessEntries(guess), changed.entryLabel);
+        const decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, guess) : null;
+        const proposalError = decidedClassLabel ? await guessLinksLeftWithoutOption(aiKeys, decidedClassLabel, preparedSource, source, userContext) : null;
+        // the decision is written all the same, its relations keep their options
+        if (proposalError) {
+            changed.summary += "; its relations were not proposed again: " + proposalError.error;
+        }
     }
     const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
     if (isTablesChange && aiKeys.linksGuess && aiKeys.eventsGuess) {

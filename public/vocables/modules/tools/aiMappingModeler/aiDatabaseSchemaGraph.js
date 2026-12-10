@@ -109,13 +109,12 @@ var AIDatabaseSchemaGraph = (function () {
             };
         });
         var edges = Object.values(foreignKeyEdges);
-        // the multiplicities read in the schema, in the middle of the edge: one label per edge in vis.js, turned to stay
-        // readable, so the "->" of the columns tells which multiplicity counts which table
+        // the multiplicities read in the schema, drawn at each end of the edge once the graph is drawn
         var foreignKeyMultiplicities = tableKeys.foreignKeyMultiplicities || {};
         edges.forEach(function (edge) {
             var multiplicities = foreignKeyMultiplicities[edge.id];
             if (multiplicities) {
-                edge.label = multiplicities.table + "  " + edge.label + "  " + multiplicities.referencedTable;
+                edge.data = { multiplicities: multiplicities };
                 edge.title = self.getMultiplicityText(edge.from, edge.to, multiplicities.table, multiplicities.referencedTable);
             }
         });
@@ -241,6 +240,10 @@ var AIDatabaseSchemaGraph = (function () {
             // physics only places the tables, a dragged table then stays where it is dropped
             schemaGraph.network.setOptions({ physics: false });
             self.separateOverlappingTables(schemaGraph);
+            schemaGraph.network.on("afterDrawing", function (canvasContext) {
+                self.drawMultiplicities(schemaGraph.network, canvasContext);
+            });
+            schemaGraph.network.redraw();
             // after the canvas of vis.js, which would cover a legend added before it
             LegendOverlayWidget.destroy(schemaGraphDiv);
             var legendNodes = [{ type: "table", label: "Table", color: self.tableColor.background, swatch: "box" }];
@@ -261,6 +264,52 @@ var AIDatabaseSchemaGraph = (function () {
             if (focusedTable) {
                 schemaGraph.network.focus(focusedTable, { scale: self.readableScale });
             }
+        });
+    };
+
+    self.multiplicityFont = "bold 13px sans-serif";
+    // canvas pixels between the border of a table and its multiplicity, along the edge and aside of it
+    self.multiplicityDistanceAlongEdge = 16;
+    self.multiplicityDistanceAsideEdge = 10;
+
+    // each multiplicity beside the table it counts, where the edge leaves its box, as on a UML association: vis.js has a
+    // single label per edge, in its middle
+    self.drawMultiplicities = function (network, canvasContext) {
+        canvasContext.font = self.multiplicityFont;
+        canvasContext.textAlign = "center";
+        canvasContext.textBaseline = "middle";
+        canvasContext.lineWidth = 4;
+        canvasContext.strokeStyle = "#fff";
+        canvasContext.fillStyle = self.foreignKeyColor;
+        network.body.data.edges.forEach(function (edge) {
+            if (!edge.data || !edge.data.multiplicities) {
+                return;
+            }
+            var tablePositions = network.getPositions([edge.from, edge.to]);
+            var fromPosition = tablePositions[edge.from];
+            var toPosition = tablePositions[edge.to];
+            if (!fromPosition || !toPosition || edge.from == edge.to) {
+                return;
+            }
+            var edgeLength = Math.hypot(toPosition.x - fromPosition.x, toPosition.y - fromPosition.y);
+            var edgeDirection = { x: (toPosition.x - fromPosition.x) / edgeLength, y: (toPosition.y - fromPosition.y) / edgeLength };
+            var tableEnds = [
+                { table: edge.from, center: fromPosition, direction: edgeDirection, multiplicity: edge.data.multiplicities.table },
+                { table: edge.to, center: toPosition, direction: { x: -edgeDirection.x, y: -edgeDirection.y }, multiplicity: edge.data.multiplicities.referencedTable },
+            ];
+            tableEnds.forEach(function (tableEnd) {
+                var tableBox = network.getBoundingBox(tableEnd.table);
+                var halfWidth = (tableBox.right - tableBox.left) / 2;
+                var halfHeight = (tableBox.bottom - tableBox.top) / 2;
+                // distance from the center to the border of the box, along the edge
+                var distanceToWidthBorder = tableEnd.direction.x == 0 ? Infinity : halfWidth / Math.abs(tableEnd.direction.x);
+                var distanceToHeightBorder = tableEnd.direction.y == 0 ? Infinity : halfHeight / Math.abs(tableEnd.direction.y);
+                var distanceAlongEdge = Math.min(distanceToWidthBorder, distanceToHeightBorder) + self.multiplicityDistanceAlongEdge;
+                var textX = tableEnd.center.x + tableEnd.direction.x * distanceAlongEdge - tableEnd.direction.y * self.multiplicityDistanceAsideEdge;
+                var textY = tableEnd.center.y + tableEnd.direction.y * distanceAlongEdge + tableEnd.direction.x * self.multiplicityDistanceAsideEdge;
+                canvasContext.strokeText(tableEnd.multiplicity, textX, textY);
+                canvasContext.fillText(tableEnd.multiplicity, textX, textY);
+            });
         });
     };
 

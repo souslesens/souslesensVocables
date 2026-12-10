@@ -6,6 +6,9 @@ import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
 import Sparql_proxy from "../../sparqlProxies/sparql_proxy.js";
 import Lineage_createResource from "../lineage/lineage_createResource.js";
+import Lineage_decoration from "../lineage/lineage_decoration.js";
+import Lineage_sources from "../lineage/lineage_sources.js";
+import Lineage_whiteboard from "../lineage/lineage_whiteboard.js";
 import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
@@ -62,7 +65,7 @@ var AIMappingBuild = (function () {
     // and the button writing its classes in the source
     self.showOntologyPanel = function () {
         var aiKeys = MappingModelerPlus.currentAiKeys;
-        var ontologyReport = { createdResources: [], defaults: [], notBuilt: [] };
+        var ontologyReport = { createdResources: [], defaults: [], notBuilt: [], noProposalLinks: [] };
         var classPlan = self.getClassPlan(aiKeys, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(aiKeys, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='masterData-panel'>");
@@ -87,6 +90,12 @@ var AIMappingBuild = (function () {
         });
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
         var writtenText = $("<div>");
+        // a relation with no property under the superclasses taken would be written without it
+        var noProposalCount = ontologyReport.noProposalLinks.length;
+        if (noProposalCount > 0) {
+            writeButton.prop("disabled", true);
+            writtenText.text(noProposalCount + " relation(s) with no proposal: right click each one to choose its property or remove it.");
+        }
         writeButton.on("click", function () {
             writeButton.prop("disabled", true);
             ontologyReport.createdResources = [];
@@ -102,8 +111,67 @@ var AIMappingBuild = (function () {
         ontologyPanel.append(writeButton, writtenText);
         $("#mappingModelerPlus_explanation").empty().append(ontologyPanel);
         MappingModelerPlus.clearGuessGraph();
-        MappingModelerPlus.guessGraph = new VisjsGraphClass(MappingModelerPlus.graphDivId, ontologyGraph, { visjsOptions: { interaction: { hover: true } } });
-        MappingModelerPlus.guessGraph.draw(function () {});
+        // the layout and fonts of the Lineage whiteboard
+        var visjsOptions = {
+            interaction: { hover: true },
+            physics: { barnesHut: { springLength: 0, damping: 0.15, centralGravity: 0.8 }, minVelocity: 0.75 },
+            nodes: { font: { color: Lineage_whiteboard.defaultNodeFontColor } },
+            edges: { font: { multi: true, size: 10, strokeWidth: 0 } },
+        };
+        MappingModelerPlus.guessGraph = new VisjsGraphClass(MappingModelerPlus.graphDivId, ontologyGraph, {
+            visjsOptions: visjsOptions,
+            onclickFn: function () {
+                PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+            },
+            onRightClickFn: self.showOntologyPopupMenu,
+        });
+        MappingModelerPlus.guessGraph.draw(function () {
+            Lineage_sources.setTopLevelOntologyFromImports(MappingModelerPlus.currentSource);
+            Lineage_decoration.decorateByUpperOntologyByClass(ontologyGraph.nodes, MappingModelerPlus.guessGraph);
+        });
+    };
+
+    // a class not written yet has nothing to describe in the source
+    self.showOntologyPopupMenu = function (nodeOrEdge, point, event) {
+        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+        if (!nodeOrEdge || !nodeOrEdge.data) {
+            return;
+        }
+        var html = "";
+        if (nodeOrEdge.data.noProposalLinkId) {
+            MappingModelerPlus.popupMenuLink = MappingModelerPlus.currentAiKeys.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+            html += '<span class="popupMenuItem" onclick="MappingModelerPlus.showPropertyChoiceDialog()">Choose the property</span>';
+            html += '<span class="popupMenuItem" onclick="MappingModelerPlus.removeLink()">Remove</span>';
+        } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
+            self.popupMenuNode = nodeOrEdge;
+            html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuNodeInfos()">Node Infos</span>';
+        } else {
+            return;
+        }
+        $("#popupMenuWidgetDiv").html(html);
+        point.x = event.x;
+        point.y = event.y;
+        PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
+    };
+
+    self.showPopupMenuNodeInfos = function () {
+        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+        NodeInfosWidget.showNodeInfos(self.popupMenuNode.data.source, self.popupMenuNode, "smallDialogDiv");
+    };
+
+    // the IRI of the class, else of its nearest superclass already in the source: a class not written yet has no ancestor
+    // in the model of the source, the Lineage legend colors it as that superclass
+    self.getClassIriInSource = function (classPlan, classLabel) {
+        var classChain = [];
+        var currentClass = classLabel;
+        while (classPlan[currentClass] && classChain.indexOf(currentClass) < 0) {
+            if (classPlan[currentClass].classIri) {
+                return classPlan[currentClass].classIri;
+            }
+            classChain.push(currentClass);
+            currentClass = classPlan[currentClass].superClassId;
+        }
+        return currentClass;
     };
 
     // { nodes, edges } of the domain ontology: each class of the plan and its superclass, the relations of step 4 between
@@ -112,22 +180,39 @@ var AIMappingBuild = (function () {
         var nodes = [];
         var edges = [];
         var nodeIds = {};
-        var addClassNode = function (nodeId, label, color, isUpperClass) {
+        var source = MappingModelerPlus.currentSource;
+        // drawn as Lineage draws classes: a dot colored by the source holding the class
+        var addClassNode = function (nodeId, label, nodeSource, classId, isNewClass) {
             if (nodeIds[nodeId]) {
                 return;
             }
             nodeIds[nodeId] = true;
-            nodes.push({ id: nodeId, label: label, shape: "box", color: color, borderWidth: isUpperClass ? 1 : 2, data: { id: nodeId, label: label, type: "Class" } });
+            nodes.push({
+                id: nodeId,
+                label: label,
+                shape: Lineage_whiteboard.defaultShape,
+                size: Lineage_whiteboard.defaultShapeSize,
+                shadow: Lineage_whiteboard.nodeShadow,
+                color: Lineage_whiteboard.getSourceColor(nodeSource),
+                data: { id: classId, label: label, source: nodeSource, type: "Class", isNewClass: isNewClass },
+            });
         };
         var plannedClassEntries = Object.entries(classPlan);
-        plannedClassEntries.forEach(([classLabel]) => addClassNode(classLabel, classLabel, MappingModelerPlus.getClassKindColor(classLabel), false));
+        plannedClassEntries.forEach(([classLabel, plannedClass]) => addClassNode(classLabel, classLabel, plannedClass.classSource || source, self.getClassIriInSource(classPlan, classLabel), !plannedClass.classIri));
         // a class of the plan names its superclass by IRI, a subclass of a local class by its label, which is a node already
         plannedClassEntries.forEach(function ([classLabel, plannedClass]) {
             if (plannedClass.classIri) {
                 return;
             }
-            addClassNode(plannedClass.superClassId, plannedClass.superClassLabel, MappingModelerPlus.classKindColors.upperClass, true);
-            edges.push(AIMappingColumnsGraph.getClassEdge(classLabel, plannedClass.superClassId, "subClassOf", "rdfs:subClassOf"));
+            addClassNode(plannedClass.superClassId, plannedClass.superClassLabel, plannedClass.superClassSource || source, plannedClass.superClassId, false);
+            edges.push({
+                id: classLabel + "_" + plannedClass.superClassId,
+                from: classLabel,
+                to: plannedClass.superClassId,
+                color: Lineage_whiteboard.defaultEdgeColor,
+                arrows: Lineage_whiteboard.arrowTypes.subClassOf,
+                data: { type: "rdfs:subClassOf" },
+            });
         });
         var links = (aiKeys.linksGuess || {}).links || [];
         links.forEach(function (link) {
@@ -135,14 +220,28 @@ var AIMappingBuild = (function () {
                 return;
             }
             var fittingOptions = (link.propertyOptions || []).filter(function (option) {
-                var assumedClass = option.assumes ? classPlan[option.assumes.class] : null;
-                return !assumedClass || assumedClass.superClassLabel == option.assumes.superClass;
+                var isFitting = MappingModelerPlus.getOptionAssumptions(option).every(function (assumption) {
+                    var assumedClass = classPlan[assumption.class];
+                    return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
+                });
+                return isFitting;
             });
             var decidedOption = link.decision ? fittingOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
             var linkOption = decidedOption || self.getMostProbableOption(fittingOptions, (option) => option.propertyIri);
             var relationText = link.fromClass + " -> " + link.toClass;
             if (!linkOption) {
-                ontologyReport.notBuilt.push(relationText + ": no property");
+                ontologyReport.noProposalLinks.push(link);
+                edges.push({
+                    id: link.id,
+                    from: link.fromClass,
+                    to: link.toClass,
+                    label: "no proposal",
+                    font: { color: MappingModelerPlus.linkArrowStyle.vagueColor },
+                    color: MappingModelerPlus.linkArrowStyle.vagueColor,
+                    dashes: true,
+                    arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
+                    data: { noProposalLinkId: link.id },
+                });
                 return;
             }
             if (!decidedOption) {
@@ -150,14 +249,18 @@ var AIMappingBuild = (function () {
             }
             var fromNodeId = linkOption.inverse ? link.toClass : link.fromClass;
             var toNodeId = linkOption.inverse ? link.fromClass : link.toClass;
+            // drawn as a Lineage restriction
             edges.push({
                 id: link.id,
                 from: fromNodeId,
                 to: toNodeId,
                 label: linkOption.propertyLabel,
-                color: MappingModelerPlus.linkArrowStyle.color,
-                dashes: !decidedOption,
-                arrows: { to: { enabled: true, type: "arrow" } },
+                font: { color: Lineage_whiteboard.restrictionColor, size: Lineage_whiteboard.restrictionFontSize },
+                color: Lineage_whiteboard.restrictionColor,
+                width: Lineage_whiteboard.restrictionEdgeWidth,
+                dashes: true,
+                arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
+                data: { propertyId: linkOption.propertyIri, propertyLabel: linkOption.propertyLabel },
             });
         });
         var ontologyGraph = { nodes: nodes, edges: edges };
@@ -278,7 +381,7 @@ var AIMappingBuild = (function () {
                 return;
             }
             (guess.localClasses || []).forEach(function (localClass) {
-                classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, superClassLabel: localClass.superClassLabel, definition: localClass.definition };
+                classPlan[localClass.label] = { classIri: null, superClassId: localClass.superClassId, superClassLabel: localClass.superClassLabel, superClassSource: localClass.superClassSource, definition: localClass.definition };
             });
             MappingModelerPlus.getGuessEntries(guess).forEach(function (guessEntry) {
                 var classification = MappingModelerPlus.getDecidedClassification(guessEntry, guess);
@@ -307,7 +410,7 @@ var AIMappingBuild = (function () {
                     buildReport.defaults.push(classLabel + ": subclass of " + superClassParent.parentLabel + " (" + superClassParent.probability + " %)");
                 }
                 var definition = (reading && reading.definition) || guessEntry.definition;
-                classPlan[classLabel] = { classIri: null, superClassId: superClassParent.parentId, superClassLabel: superClassParent.parentLabel, definition: definition };
+                classPlan[classLabel] = { classIri: null, superClassId: superClassParent.parentId, superClassLabel: superClassParent.parentLabel, superClassSource: superClassParent.parentSource, definition: definition };
             });
         });
         return classPlan;

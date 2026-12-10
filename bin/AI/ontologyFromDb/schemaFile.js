@@ -51,6 +51,11 @@ function addKeyConstraint(schema, tableName, constraint) {
     if (constraint.type == "primary key") {
         constraint.columns.forEach(function (keyColumn) {
             schema.primaryKeys.push({ table_name: tableName, column_name: keyColumn.name });
+            // a primary key column is never null, as information_schema tells for a key declared apart from its column
+            const primaryKeyColumn = schema.columns.find((column) => column.table_name == tableName && column.column_name == keyColumn.name);
+            if (primaryKeyColumn) {
+                primaryKeyColumn.is_nullable = "NO";
+            }
         });
     }
     if (constraint.type == "foreign key") {

@@ -1,5 +1,5 @@
 import userManager from "../../../../../bin/user.js";
-import { followKeyDetection, getKeyDetection, clearKeyDetection, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { followKeyDetection, getKeyDetection, clearKeyDetection, readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
@@ -24,7 +24,8 @@ export default function () {
                 followKeyDetection(req.query.databaseId, req.query.clientSocketId);
                 keyDetection = await getKeyDetection(req.query.source, req.query.databaseId);
             }
-            res.status(200).json({ primaryKeys: schema.primaryKeys, foreignKeys: schema.foreignKeys, aiKeys: keyDetection.aiKeys, aiKeysStatus: keyDetection.status, aiKeysError: keyDetection.error });
+            const foreignKeyMultiplicities = getDeclaredKeyMultiplicities(schema);
+            res.status(200).json({ primaryKeys: schema.primaryKeys, foreignKeys: schema.foreignKeys, foreignKeyMultiplicities: foreignKeyMultiplicities, aiKeys: keyDetection.aiKeys, aiKeysStatus: keyDetection.status, aiKeysError: keyDetection.error });
         } catch (error) {
             console.error(error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -47,6 +48,7 @@ export default function () {
             200: {
                 description:
                     "{ primaryKeys: [{ table_name, column_name }], foreignKeys: [{ constraint_name, table_name, column_name, referenced_table, referenced_column }], " +
+                    "foreignKeyMultiplicities: { 'table|constraint_name': { table, referencedTable } } the UML multiplicities of each declared foreign key, each next to the table it counts, " +
                     "aiKeys: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
                     "tableGroups: [{ table, group: definition | computed, reason }], " +
                     "masterDataGuess: { domain, masterData: [{ label, definition, reason, classification: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ parentId, parentLabel, parentSource, definition, probability, impact }], reason }, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ label, rowIs, inData, askBusiness, definition, classKey }], decision: { readingIndex, superClassId } ? }], classificationByClass (by classKey), model, guessedAt }, importantClassesGuess: step 2 of MappingModeler+, the same entries under importantClasses with aboutMasterData, and decisionsByMasterData } " +

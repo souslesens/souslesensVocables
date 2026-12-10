@@ -109,6 +109,16 @@ var AIDatabaseSchemaGraph = (function () {
             };
         });
         var edges = Object.values(foreignKeyEdges);
+        // the multiplicities read in the schema, in the middle of the edge: one label per edge in vis.js, turned to stay
+        // readable, so the "->" of the columns tells which multiplicity counts which table
+        var foreignKeyMultiplicities = tableKeys.foreignKeyMultiplicities || {};
+        edges.forEach(function (edge) {
+            var multiplicities = foreignKeyMultiplicities[edge.id];
+            if (multiplicities) {
+                edge.label = multiplicities.table + "  " + edge.label + "  " + multiplicities.referencedTable;
+                edge.title = self.getMultiplicityText(edge.from, edge.to, multiplicities.table, multiplicities.referencedTable);
+            }
+        });
 
         AIDataSourceManager.getUndeclaredAiForeignKeys().forEach(function (aiForeignKey) {
             edges.push({
@@ -252,6 +262,12 @@ var AIDatabaseSchemaGraph = (function () {
                 schemaGraph.network.focus(focusedTable, { scale: self.readableScale });
             }
         });
+    };
+
+    // the UML multiplicities of a foreign key read as two sentences, each counted from a row of one table
+    self.getMultiplicityText = function (table, referencedTable, tableMultiplicity, referencedTableMultiplicity) {
+        var multiplicityText = "Per row of " + table + ": " + referencedTableMultiplicity + " " + referencedTable + "\nPer row of " + referencedTable + ": " + tableMultiplicity + " " + table;
+        return multiplicityText;
     };
 
     // barnesHut sees a box as a circle: tall tables still overlap once the physics is stopped

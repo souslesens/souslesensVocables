@@ -678,6 +678,29 @@ function getKnownAiKeys(databaseId) {
     return knownAiKeys;
 }
 
+// the UML multiplicities of each declared foreign key, by "table|constraint", each written next to the table it counts.
+// A row holds one value of the key, so one referenced row at most, none when a key column may be null. A referenced
+// row may be named by any number of rows, by one at most when the key is the whole primary key of its table. The keys
+// the AI found in the data hold none of these guarantees and get none
+function getDeclaredKeyMultiplicities(schema) {
+    const keyColumnsByForeignKey = {};
+    schema.foreignKeys.forEach(function (keyColumn) {
+        const foreignKeyId = keyColumn.table_name + "|" + keyColumn.constraint_name;
+        keyColumnsByForeignKey[foreignKeyId] = (keyColumnsByForeignKey[foreignKeyId] || []).concat([keyColumn]);
+    });
+    const multiplicitiesByForeignKey = {};
+    Object.entries(keyColumnsByForeignKey).forEach(function ([foreignKeyId, keyColumns]) {
+        const table = keyColumns[0].table_name;
+        const columnNames = keyColumns.map((keyColumn) => keyColumn.column_name);
+        const tableColumns = schema.columns.filter((column) => column.table_name == table && columnNames.includes(column.column_name));
+        const isKeyNullable = tableColumns.some((column) => column.is_nullable != "NO");
+        const tablePrimaryKeyColumns = schema.primaryKeys.filter((primaryKey) => primaryKey.table_name == table);
+        const isWholePrimaryKey = tablePrimaryKeyColumns.length == columnNames.length && tablePrimaryKeyColumns.every((primaryKey) => columnNames.includes(primaryKey.column_name));
+        multiplicitiesByForeignKey[foreignKeyId] = { table: isWholePrimaryKey ? "0..1" : "0..*", referencedTable: isKeyNullable ? "0..1" : "1" };
+    });
+    return multiplicitiesByForeignKey;
+}
+
 export {
     startKeyDetection,
     followKeyDetection,
@@ -694,4 +717,5 @@ export {
     schemaFileDirectory,
     keyDetectionChannel,
     aiForeignKeyPrefix,
+    getDeclaredKeyMultiplicities,
 };

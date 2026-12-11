@@ -131,6 +131,40 @@ const changeGuessTool = {
 };
 // rows of a query kept in the change log, enough to show what the data said
 const loggedRowCount = 5;
+// the last tool results go back to the model whole, an older one is replaced: a follow-up question reads the recent ones
+const keptToolResultCount = 5;
+const droppedToolResultText = "result dropped from the conversation, run the tool again if it is needed";
+
+// the conversation as the model reads it, the tool results older than the last keptToolResultCount replaced
+function getConversationWithRecentToolResults(messages) {
+    let toolResultCount = 0;
+    messages.forEach(function (message) {
+        if (Array.isArray(message.content)) {
+            toolResultCount += message.content.filter((block) => block.type == "tool_result").length;
+        }
+    });
+    const droppedToolResultCount = toolResultCount - keptToolResultCount;
+    let toolResultsSeen = 0;
+    const conversation = messages.map(function (message) {
+        if (!Array.isArray(message.content)) {
+            return message;
+        }
+        const content = message.content.map(function (block) {
+            if (block.type != "tool_result") {
+                return block;
+            }
+            toolResultsSeen++;
+            if (toolResultsSeen > droppedToolResultCount) {
+                return block;
+            }
+            const droppedBlock = { type: "tool_result", tool_use_id: block.tool_use_id, content: droppedToolResultText };
+            return droppedBlock;
+        });
+        const compactedMessage = { role: message.role, content: content };
+        return compactedMessage;
+    });
+    return conversation;
+}
 
 function getToolOutcome(toolName, toolResult) {
     if (toolResult.error) {
@@ -235,9 +269,11 @@ export default function () {
             const upperOntologyReaders = getUpperOntologyReaders(preparedSource.checkedOntologies, { user: found.userInfo, userSources: found.userSources }, {});
             toolFunctionsByName.search_upper_ontologies = upperOntologyReaders.search_upper_ontologies;
             toolFunctionsByName.get_upper_ontology_terms = upperOntologyReaders.get_upper_ontology_terms;
+            const toolTurns = [];
             const answerText = await runAgentLoop({
                 system: system,
-                conversation: messages,
+                conversation: getConversationWithRecentToolResults(messages),
+                toolTurns: toolTurns,
                 tools: [runSqlTool, searchUpperOntologiesTool, getUpperOntologyTermsTool, changeGuessTool],
                 toolFunctionsByName: toolFunctionsByName,
                 getToolOutcome: getToolOutcome,
@@ -251,7 +287,7 @@ export default function () {
             if (answerText === null) {
                 return;
             }
-            sendProgress({ type: "answer", text: answerText });
+            sendProgress({ type: "answer", text: answerText, toolTurns: toolTurns });
             res.end();
         } catch (error) {
             // the page stopped the answer: the model call under way was aborted on purpose
@@ -274,7 +310,10 @@ export default function () {
             "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and important classes guesses of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
             "textDelta, toolCall, toolResult, table { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, guess, nextGuesses } for each change of the guess the user asked for, " +
-            "then answer { text } or error { error }.",
+            "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +
+            "the next question sends them back, and the model reads the last " +
+            keptToolResultCount +
+            " tool results whole.",
         operationId: "mappingModelerPlusChat",
         parameters: [
             {
@@ -290,7 +329,14 @@ export default function () {
                         screen: { type: "object", description: "what the user has open: the database, the step, the card of an entry and the choices on it" },
                         messages: {
                             type: "array",
-                            items: { type: "object", properties: { role: { type: "string", enum: ["user", "assistant"] }, content: { type: "string" } }, required: ["role", "content"] },
+                            items: {
+                                type: "object",
+                                properties: {
+                                    role: { type: "string", enum: ["user", "assistant"] },
+                                    content: { description: "The text of a turn, or the content blocks of a tool turn as the answer event gave them" },
+                                },
+                                required: ["role", "content"],
+                            },
                         },
                     },
                 },

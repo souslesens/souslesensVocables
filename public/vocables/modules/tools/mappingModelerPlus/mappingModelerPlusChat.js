@@ -122,6 +122,8 @@ var MappingModelerPlusChat = (function () {
             ChatBotInterface.appendEntry(self.getTableEntry(progressEvent));
         } else if (progressEvent.type == "answer") {
             requestState.hasAnswered = true;
+            // the tool calls of the answer go back to the model with the next question
+            progressEvent.toolTurns.forEach((toolTurn) => self.messages.push(toolTurn));
             self.messages.push({ role: "assistant", content: progressEvent.text });
             ChatBotInterface.appendEntry(ChatBotInterface.assistantTurnHtml(progressEvent.text));
         } else if (progressEvent.type == "error") {
@@ -250,6 +252,10 @@ var MappingModelerPlusChat = (function () {
         self.messages = conversation.messages;
         ChatBotInterface.openTranscriptUnderGraph();
         conversation.messages.forEach(function (message) {
+            // a tool turn holds content blocks, the page shows only the text of the questions and the answers
+            if (typeof message.content != "string") {
+                return;
+            }
             if (message.role == "user") {
                 return ChatBotInterface.appendEntry(ChatBotInterface.userTurnHtml(message.content, false));
             }

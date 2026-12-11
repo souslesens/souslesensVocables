@@ -4,7 +4,7 @@
 // Runs against a local server: SLS_URL (default http://localhost:3100), the MCP server of the chat bot at
 // SLS_MCP_URL (default http://localhost:3111/mcp), the chat bot reaching for <host>:3011/mcp otherwise.
 
-/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion */
+/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion, MappingModelerPlusChat */
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 
@@ -254,6 +254,52 @@ test("MappingModelerPlus chat", async ({ page }) => {
     console.log("MMP history:", JSON.stringify(await checkHistory(page)));
     await screenshot(page, "mmp-5-reset");
     console.log("MMP console errors:", JSON.stringify(pageProblems.consoleErrors));
+    expect(pageProblems.pageErrors).toEqual([]);
+});
+
+// the tool calls of an answer go back to the model: a follow-up question about a query is answered without running it again
+test("MappingModelerPlus chat keeps the tool results for the next question", async ({ page }) => {
+    const pageProblems = watchPage(page);
+    const chatRequestBodies = [];
+    page.on("request", (request) => {
+        if (request.url().includes("/api/v1/ai/mappingModelerPlus/chat")) {
+            chatRequestBodies.push(request.postDataJSON());
+        }
+    });
+    await openMappingModelerPlus(page);
+
+    let turnCounts = await countTurns(page);
+    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    let outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
+    expect(outcome.errorText).toBeNull();
+    const keptToolResultCount = await page.evaluate(() => {
+        var toolResultBlocks = [];
+        MappingModelerPlusChat.messages.forEach(function (message) {
+            if (Array.isArray(message.content)) {
+                message.content.forEach(function (block) {
+                    if (block.type == "tool_result") {
+                        toolResultBlocks.push(block);
+                    }
+                });
+            }
+        });
+        return toolResultBlocks.length;
+    });
+    expect(keptToolResultCount).toBeGreaterThan(0);
+    const queryTableCount = await page.locator("#chatBotInterface-thread .masterData-evidenceTable").count();
+    await screenshot(page, "mmp-memory-1-first-answer");
+
+    turnCounts = await countTurns(page);
+    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
+    await screenshot(page, "mmp-memory-2-follow-up");
+    expect(outcome.errorText).toBeNull();
+    const followUpBody = chatRequestBodies[chatRequestBodies.length - 1];
+    const sentToolTurns = followUpBody.messages.filter((message) => Array.isArray(message.content));
+    expect(sentToolTurns.length).toBeGreaterThan(0);
+    // no query ran again: the tables of the thread are the ones of the first answer
+    await expect(page.locator("#chatBotInterface-thread .masterData-evidenceTable")).toHaveCount(queryTableCount);
+    console.log("MMP follow-up answer:", outcome.answerHtml);
     expect(pageProblems.pageErrors).toEqual([]);
 });
 

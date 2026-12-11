@@ -157,9 +157,10 @@ function getReadingToolOutcome(toolName, toolResult) {
 }
 
 // the model calls tools until it answers in text; null when the page closed meanwhile, no turn is paid for nobody.
-// The text of every turn is streamed as textDelta events, a turn calling tools included: the page decides what it shows
-async function runAgentLoop({ system, conversation, tools, toolFunctionsByName, getToolOutcome, usage, sendProgress, isRequestClosed, abortSignal, model }) {
-    const messages = conversation.map((message) => ({ role: message.role, content: String(message.content) }));
+// The text of every turn is streamed as textDelta events, a turn calling tools included: the page decides what it shows.
+// toolTurns, when given, receives the tool calls and results of this answer, for a caller that keeps them in its conversation
+async function runAgentLoop({ system, conversation, tools, toolFunctionsByName, getToolOutcome, usage, sendProgress, isRequestClosed, abortSignal, model, toolTurns }) {
+    const messages = conversation.map((message) => ({ role: message.role, content: Array.isArray(message.content) ? message.content : String(message.content) }));
     for (let agentTurn = 0; agentTurn < maxAgentTurns; agentTurn++) {
         if (isRequestClosed()) {
             return null;
@@ -218,6 +219,11 @@ async function runAgentLoop({ system, conversation, tools, toolFunctionsByName, 
             toolResults.push({ type: "tool_result", tool_use_id: toolUse.id, content: JSON.stringify(toolResult) });
         }
         messages.push({ role: "user", content: toolResults });
+        if (toolTurns) {
+            // the thinking of a past turn is not sent back to the model
+            const keptBlocks = completion.content.filter((block) => block.type == "text" || block.type == "tool_use");
+            toolTurns.push({ role: "assistant", content: keptBlocks }, { role: "user", content: toolResults });
+        }
     }
     throw new Error("the agent stopped after " + maxAgentTurns + " turns without answering");
 }

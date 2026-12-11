@@ -1,0 +1,462 @@
+<style>
+    /* the one look of every chat of SousLeSens: MappingModelerPlus, sls-virtual-db-creator, sls-chatbot */
+    .chatBotInterface-panel {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        background: #fff;
+        color: #1f2933;
+        font-size: 14px;
+        line-height: 1.55;
+        border: 1px solid #b6c0cb;
+        border-radius: 12px;
+        box-shadow: 0 3px 14px rgba(15, 30, 50, 0.12);
+        overflow: hidden;
+    }
+    .chatBotInterface-transcript {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 16px 24px 20px;
+        background: #fff;
+    }
+    .chatBotInterface-thread {
+        max-width: 780px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+    .chatBotInterface-time {
+        align-self: center;
+        color: #9aa5b1;
+        font-size: 11.5px;
+        margin-top: 6px;
+    }
+    .chatBotInterface-turn-user {
+        align-self: flex-end;
+        max-width: 78%;
+        padding: 9px 15px;
+        border-radius: 16px 16px 4px 16px;
+        background: #d5e3fa;
+        border: 1px solid #adc5ea;
+        color: #16324f;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-turn-assistant {
+        align-self: stretch;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-turn-assistant p {
+        margin: 0 0 10px;
+    }
+    .chatBotInterface-turn-assistant p:last-child,
+    .chatBotInterface-turn-assistant ul:last-child,
+    .chatBotInterface-turn-assistant ol:last-child,
+    .chatBotInterface-turn-assistant .chatBotInterface-code-block:last-child {
+        margin-bottom: 0;
+    }
+    .chatBotInterface-turn-assistant h3,
+    .chatBotInterface-turn-assistant h4,
+    .chatBotInterface-turn-assistant h5,
+    .chatBotInterface-turn-assistant h6 {
+        margin: 16px 0 8px;
+        font-size: 14.5px;
+        font-weight: 600;
+        line-height: 1.35;
+    }
+    .chatBotInterface-turn-assistant ul,
+    .chatBotInterface-turn-assistant ol {
+        margin: 0 0 10px;
+        padding-left: 22px;
+    }
+    .chatBotInterface-turn-assistant li {
+        margin-bottom: 4px;
+    }
+    .chatBotInterface-turn-assistant code {
+        background: #f1f3f5;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 12.5px;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-turn-assistant pre {
+        background: #f6f8fa;
+        border: 1px solid #d6dbe1;
+        border-radius: 8px;
+        padding: 10px 12px;
+        overflow-x: auto;
+        margin: 0;
+    }
+    .chatBotInterface-turn-assistant pre code {
+        background: none;
+        padding: 0;
+    }
+    .chatBotInterface-turn-assistant a {
+        color: #2b6cb0;
+    }
+    .chatBotInterface-code-block {
+        position: relative;
+        margin: 0 0 10px;
+    }
+    .chatBotInterface-code-block .chatBotInterface-copy-code-button {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        padding: 3px 5px;
+        background: #f6f8fa;
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .chatBotInterface-code-block:hover .chatBotInterface-copy-code-button,
+    .chatBotInterface-code-block .chatBotInterface-copy-code-button:focus {
+        opacity: 1;
+    }
+    .chatBotInterface-turn-error {
+        align-self: stretch;
+        padding: 9px 14px;
+        border-radius: 8px;
+        background: #fdf1f0;
+        color: #a4322a;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-turn-actions {
+        align-self: stretch;
+        margin-top: -8px;
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .chatBotInterface-turn-assistant:hover + .chatBotInterface-turn-actions,
+    .chatBotInterface-turn-actions:hover {
+        opacity: 1;
+    }
+    .chatBotInterface-icon-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: none;
+        background: none;
+        color: #9aa5b1;
+        cursor: pointer;
+        padding: 3px 7px;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 12px;
+    }
+    .chatBotInterface-icon-button:hover {
+        background: #f1f3f5;
+        color: #3e4c59;
+    }
+    .chatBotInterface-icon-button .chatBotInterface-icon {
+        width: 14px;
+        height: 14px;
+    }
+    .chatBotInterface-tool-event {
+        align-self: stretch;
+        border-left: 2px solid #dfe3e8;
+        padding: 2px 0 2px 10px;
+        color: #7b8794;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 11.5px;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-tool-event-pending {
+        border-left-color: #2b6cb0;
+    }
+    .chatBotInterface-tool-name {
+        color: #3e4c59;
+    }
+    .chatBotInterface-tool-outcome {
+        color: #9aa5b1;
+    }
+    .chatBotInterface-tool-outcome-error {
+        color: #a4322a;
+    }
+    .chatBotInterface-version-event {
+        align-self: stretch;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid #b9dcc4;
+        background: #eef8f1;
+        color: #1f5c35;
+        font-size: 13px;
+    }
+    .chatBotInterface-working {
+        align-self: stretch;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 14px;
+        border: 1px solid #b7c8e6;
+        border-left: 3px solid #2b6cb0;
+        border-radius: 10px;
+        background: #eef4fd;
+        color: #2b4a6f;
+        font-size: 13px;
+    }
+    .chatBotInterface-working-spinner {
+        flex: 0 0 auto;
+        width: 15px;
+        height: 15px;
+        border: 2px solid #b7c8e6;
+        border-top-color: #2b6cb0;
+        border-radius: 50%;
+        animation: chatBotInterface-spin 0.8s linear infinite;
+    }
+    .chatBotInterface-working-label {
+        flex: 1 1 auto;
+        overflow-wrap: anywhere;
+    }
+    .chatBotInterface-working-step {
+        font-weight: 600;
+    }
+    .chatBotInterface-working-detail {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 12px;
+        color: #4a6b8f;
+    }
+    .chatBotInterface-working-elapsed {
+        flex: 0 0 auto;
+        color: #5f7fa8;
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+    }
+    @keyframes chatBotInterface-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+    .chatBotInterface-dots span {
+        animation: chatBotInterface-blink 1.4s infinite both;
+        font-size: 16px;
+        line-height: 0;
+    }
+    .chatBotInterface-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+    }
+    .chatBotInterface-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+    }
+    @keyframes chatBotInterface-blink {
+        0%,
+        80%,
+        100% {
+            opacity: 0.2;
+        }
+        40% {
+            opacity: 1;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .chatBotInterface-working-spinner {
+            animation-duration: 2.4s;
+        }
+        .chatBotInterface-dots span {
+            animation: none;
+            opacity: 0.6;
+        }
+    }
+    .chatBotInterface-composer {
+        flex: 0 0 auto;
+        border-top: 1px solid #c3ccd6;
+        background: #f6f8fa;
+        padding: 10px 24px 12px;
+    }
+    .chatBotInterface-composer-inner {
+        max-width: 780px;
+        margin: 0 auto;
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        border: 1px solid #d6dbe1;
+        border-radius: 14px;
+        padding: 6px 6px 6px 14px;
+        background: #fff;
+    }
+    .chatBotInterface-composer-inner:focus-within {
+        border-color: #b7c8e6;
+        box-shadow: 0 0 0 3px rgba(43, 108, 176, 0.09);
+    }
+    .chatBotInterface-input {
+        flex: 1 1 auto;
+        resize: none;
+        border: none;
+        outline: none;
+        min-height: 26px;
+        max-height: 180px;
+        padding: 5px 0;
+        font-family: inherit;
+        font-size: 14px;
+        line-height: 1.5;
+        background: none;
+    }
+    .chatBotInterface-composer-buttons {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+    }
+    .chatBotInterface-round-button,
+    .chatBotInterface-ghost-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        cursor: pointer;
+        padding: 0;
+    }
+    .chatBotInterface-round-button {
+        border-radius: 50%;
+        width: 32px;
+        height: 32px;
+        background: #2b6cb0;
+        color: #fff;
+    }
+    .chatBotInterface-round-button:hover {
+        background: #245a94;
+    }
+    .chatBotInterface-round-button:disabled {
+        background: #cbd2d9;
+        cursor: default;
+    }
+    .chatBotInterface-ghost-button {
+        border-radius: 8px;
+        width: 30px;
+        height: 30px;
+        background: none;
+        color: #9aa5b1;
+    }
+    .chatBotInterface-ghost-button:hover {
+        background: #f1f3f5;
+        color: #3e4c59;
+    }
+    .chatBotInterface-icon {
+        width: 17px;
+        height: 17px;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+    }
+    .chatBotInterface-icon-filled {
+        fill: currentColor;
+        stroke: none;
+    }
+    .chatBotInterface-hint {
+        max-width: 780px;
+        margin: 6px auto 0;
+        color: #9aa5b1;
+        font-size: 11.5px;
+    }
+    .chatBotInterface-fold-icon {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+    }
+    /* fixed: the panel clips what overflows it, the list opens above the history button */
+    .chatBotInterface-history-menu {
+        position: fixed;
+        width: 300px;
+        max-height: 320px;
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid #d6dbe1;
+        border-radius: 10px;
+        box-shadow: 0 6px 20px rgba(15, 30, 50, 0.15);
+        padding: 6px;
+        z-index: 20;
+    }
+    .chatBotInterface-history-menu-hidden {
+        display: none;
+    }
+    .chatBotInterface-history-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .chatBotInterface-history-item:hover {
+        background: #f1f3f5;
+    }
+    .chatBotInterface-history-item-active {
+        background: #e7eefb;
+    }
+    .chatBotInterface-history-item-title {
+        font-size: 13px;
+        color: #1f2933;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .chatBotInterface-history-item-time {
+        font-size: 11px;
+        color: #9aa5b1;
+    }
+    .chatBotInterface-history-empty {
+        padding: 10px;
+        font-size: 12px;
+        color: #9aa5b1;
+        text-align: center;
+    }
+    .chatBotInterface-collapsed .chatBotInterface-fold-icon {
+        transform: rotate(180deg);
+    }
+    .chatBotInterface-collapsed .chatBotInterface-transcript,
+    .chatBotInterface-collapsed .chatBotInterface-hint {
+        display: none;
+    }
+    /* before the first question: the composer alone, its container as high as its content */
+    .chatBotInterface-composerOnly .chatBotInterface-transcript,
+    .chatBotInterface-composerOnly .chatBotInterface-hint,
+    .chatBotInterface-composerOnly #chatBotInterface-foldButton {
+        display: none;
+    }
+</style>
+
+<div id="chatBotInterface-panel" class="chatBotInterface-panel">
+    <div id="chatBotInterface-transcript" class="chatBotInterface-transcript">
+        <div id="chatBotInterface-thread" class="chatBotInterface-thread"></div>
+    </div>
+
+    <div class="chatBotInterface-composer">
+        <div id="chatBotInterface-historyMenu" class="chatBotInterface-history-menu chatBotInterface-history-menu-hidden"></div>
+        <div class="chatBotInterface-composer-inner">
+            <textarea id="chatBotInterface-input" class="chatBotInterface-input" rows="1"></textarea>
+            <div class="chatBotInterface-composer-buttons">
+                <button id="chatBotInterface-foldButton" class="chatBotInterface-ghost-button" title="Fold the conversation" aria-label="Fold the conversation" aria-expanded="true">
+                    <svg class="chatBotInterface-fold-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                <button id="chatBotInterface-historyButton" class="chatBotInterface-ghost-button" title="Earlier conversations" aria-label="Earlier conversations">
+                    <svg class="chatBotInterface-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3 3" />
+                    </svg>
+                </button>
+                <button id="chatBotInterface-resetButton" class="chatBotInterface-ghost-button" title="New conversation" aria-label="New conversation">
+                    <svg class="chatBotInterface-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7h16" />
+                        <path d="M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z" />
+                        <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+                        <path d="M10 11v6M14 11v6" />
+                    </svg>
+                </button>
+                <button id="chatBotInterface-sendButton" class="chatBotInterface-round-button" title="Send" aria-label="Send">
+                    <svg class="chatBotInterface-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 19V6" />
+                        <path d="M6 12l6-6 6 6" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div class="chatBotInterface-hint">Enter to send, Shift+Enter for a new line.</div>
+    </div>
+</div>

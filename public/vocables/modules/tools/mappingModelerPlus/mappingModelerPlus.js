@@ -260,7 +260,7 @@ var MappingModelerPlus = (function () {
                     "' style='flex: 1; min-height: 0; width: 100%'></div></div>",
             );
             self.drawWorkflowTabs();
-            MappingModelerPlusChat.mount(self.getChatContext, self.replaceGuess, self.prepareSource);
+            MappingModelerPlusChat.mount();
             $("#lateralPanelDiv").load("./modules/tools/mappingModelerPlus/html/mappingModelerPlusLeftPanel.html", function () {
                 self.initCardDialog();
                 $("#mappingModelerPlus_deleteAllButton").on("click", self.deleteAllAiKeys);

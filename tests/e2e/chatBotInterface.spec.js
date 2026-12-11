@@ -247,7 +247,10 @@ test("MappingModelerPlus chat", async ({ page }) => {
         await checkCopyButton(page);
     }
 
-    console.log("MMP elapsed before stop:", await checkStop(page, "Read the database: for each of its tables, count its rows with a query, then list them all with their columns.", ".chatBotInterface-turn-error"));
+    console.log(
+        "MMP elapsed before stop:",
+        await checkStop(page, "Read the database: for each of its tables, count its rows with a query, then list them all with their columns.", ".chatBotInterface-turn-error"),
+    );
     await screenshot(page, "mmp-4-stopped");
     await checkFold(page);
     await checkReset(page);

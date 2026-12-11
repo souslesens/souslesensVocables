@@ -194,6 +194,7 @@ var MappingModelerPlus = (function () {
     self.linkArrows = [];
     self.linkClassNodeIdByNodeId = {};
     self.highlightedLinkClassNodeId = null;
+    self.colorByAssumptionKey = {};
     // the legend keys of each node of the links graph, for a legend of what is shown
     self.linkLegendKeysByNodeId = {};
     // { databaseId, columnsByTable } of the database open, read by the forms of the changes made by hand
@@ -216,6 +217,9 @@ var MappingModelerPlus = (function () {
     self.linkRingPositionByNodeId = {};
     // in screen pixels, how far from the line or the label of a shown link a click still takes it
     self.linkClickTolerance = 12;
+    // the popup of an arrow, this many screen pixels off the mouse, and the milliseconds left to reach it
+    self.linkArrowPopupOffset = 8;
+    self.linkArrowPopupHideDelay = 400;
     // the start a reading of the model repeats, which the card already writes
     self.rowIsPrefixRegex = /^one row is\s+/i;
     // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
@@ -1466,8 +1470,13 @@ var MappingModelerPlus = (function () {
             var labelOption = linkArrow.decidedOption || linkArrow.bestOption;
             var probabilityText = labelOption && !linkArrow.decidedOption ? " " + labelOption.probability + "%" : "";
             var proposalText = linkArrow.isVague ? "related to" : "no proposal";
+            // a superclass still open names its arrow, its properties listed on hover
+            var isOpenSuperClassArrow = Boolean(linkArrow.assumption) && !linkArrow.decidedOption;
             var propertyText = labelOption ? labelOption.propertyLabel + probabilityText : proposalText;
-            var superClassText = linkArrow.assumption ? " (" + linkArrow.assumption.superClass + ")" : "";
+            if (isOpenSuperClassArrow) {
+                propertyText = linkArrow.assumption.superClass;
+            }
+            var superClassText = linkArrow.assumption && !isOpenSuperClassArrow ? " (" + linkArrow.assumption.superClass + ")" : "";
             var classPair = [arrowLinks[0].fromClass, arrowLinks[0].toClass];
             classPair.sort();
             var isSharedClassPair = arrowLinks.length == 1 && linkCountByClassPair[classPair.join(">")] > 1;
@@ -1502,11 +1511,26 @@ var MappingModelerPlus = (function () {
         };
         var guessGraph = new VisjsGraphClass(self.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         self.guessGraph = guessGraph;
+        self.hideLinkArrowPopup();
         guessGraph.draw(function () {
             if (self.guessGraph != guessGraph) {
                 return;
             }
             self.addSuperClassButtons();
+            // vis hovers an arrow only on its line, never on its label
+            $(guessGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
+                var hoveredArrowId = self.getShownLinkArrowAt({ x: event.offsetX, y: event.offsetY });
+                var hoveredArrow = self.linkArrows.find((linkArrow) => linkArrow.id == hoveredArrowId);
+                // a green arrow, both classes decided, is chosen by a click
+                if (!hoveredArrow || !hoveredArrow.assumption) {
+                    return self.scheduleLinkArrowPopupHide();
+                }
+                self.keepLinkArrowPopup();
+                if (hoveredArrowId != self.linkArrowPopupArrowId) {
+                    self.showLinkArrowPopup(hoveredArrowId, event);
+                }
+            });
+            $(guessGraph.network.canvas.frame.canvas).on("mouseleave", self.scheduleLinkArrowPopupHide);
         });
         // a redraw after a choice keeps the links of the class shown: focused now, before draw calls back once drawn, so
         // that the whole graph never shows in between
@@ -1668,7 +1692,7 @@ var MappingModelerPlus = (function () {
             var isOfClass = Boolean(classNodeId) && (fromClassNodeId == classNodeId || toClassNodeId == classNodeId);
             return isOfClass;
         };
-        // every superclass the hover of a shown arrow lists, drawn or not, so that its swatch matches its arrows
+        // every superclass an undecided class of a shown arrow may take, drawn or not, so that its swatch matches its arrows
         self.linkArrows.forEach(function (linkArrow) {
             if (!isArrowOfClass(linkArrow)) {
                 return;
@@ -1713,7 +1737,6 @@ var MappingModelerPlus = (function () {
                 label: isOfClass ? linkArrow.label : "",
                 color: arrowColor,
                 font: { color: arrowColor },
-                title: self.getLinkArrowTooltip(linkArrow, isOfClass ? colorByAssumptionKey : {}),
             };
             return arrowUpdate;
         });
@@ -1748,6 +1771,7 @@ var MappingModelerPlus = (function () {
             });
             self.guessGraph.data.nodes.update(nodeUpdates);
         };
+        self.colorByAssumptionKey = colorByAssumptionKey;
         self.guessGraph.data.edges.update(arrowUpdates);
         // a circle long enough for the trees side by side, one superClassSpacing each, then larger until no labels overlap
         var focusRadius = Math.max(self.linkFocusRadius, (reachedClassNodeIds.length * self.superClassSpacing) / Math.PI);
@@ -1800,42 +1824,90 @@ var MappingModelerPlus = (function () {
         return superClassProbabilityText;
     };
 
-    // shown on hover: every link of an arrow with all its options, under each superclass its undecided class may take,
-    // with their probabilities, each superclass in the color of its arrows; texts of the model, never read as html
-    self.getLinkArrowTooltip = function (linkArrow, colorByAssumptionKey) {
-        var tooltip = $("<div>");
-        var appendOptions = function (link, options) {
-            options.forEach(function (option) {
-                var readingText = option.inverse ? ", read from " + link.toClass : "";
-                tooltip.append($("<div style='padding-left:1em'>").text(option.propertyLabel + " " + option.probability + "%" + readingText));
-            });
-            if (options.length == 0) {
-                tooltip.append($("<div style='padding-left:1em'>").text("no proposal"));
-            }
-        };
-        self.linksByEdgeId[linkArrow.id].forEach(function (link) {
-            tooltip.append($("<div style='font-weight:bold'>").text(link.fromClass + " → " + link.toClass), $("<div>").text(self.getLinkTablesText(link)));
+    // shown on hover: every link of an arrow with the options its arrow draws, under the superclass of the arrow, each a
+    // choice; texts of the model, never read as html
+    self.showLinkArrowPopup = function (arrowId, mouseEvent) {
+        var linkArrow = self.linkArrows.find((shownArrow) => shownArrow.id == arrowId);
+        var arrowLinks = self.linksByEdgeId[arrowId];
+        var assumption = linkArrow.assumption;
+        var popup = $("#mappingModelerPlus_arrowPopup");
+        if (popup.length == 0) {
+            popup = $("<div id='mappingModelerPlus_arrowPopup' class='masterData-arrowPopup'>").appendTo("body");
+            popup.on("mouseenter", self.keepLinkArrowPopup);
+            popup.on("mouseleave", self.scheduleLinkArrowPopupHide);
+        }
+        popup.empty();
+        if (assumption) {
+            var assumptionColor = self.colorByAssumptionKey[self.getAssumptionKey(assumption)] || self.linkArrowStyle.color;
+            var swatch = $("<span style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
+            var superClassText = $("<b>").css("color", assumptionColor).text(self.getSuperClassProbabilityText(assumption));
+            var classText = $("<span style='color:#777'>").text(" (" + assumption.class + ")");
+            popup.append($("<div>").append(swatch, superClassText, classText));
+        }
+        arrowLinks.forEach(function (link) {
+            popup.append($("<div style='margin-top:6px;font-weight:bold'>").text(link.fromClass + " → " + link.toClass), $("<div>").text(self.getLinkTablesText(link)));
             if (self.isLinkVague(link)) {
-                tooltip.append($("<div>").text("Both superclasses undecided: decide one with the button of its class"));
+                popup.append($("<div>").text("Both superclasses undecided: decide one with the button of its class"));
                 return;
             }
-            var openClass = self.getOpenClass(link);
-            self.getSuperClassHypotheses(link).forEach(function (superClassHypothesis) {
-                var assumption = superClassHypothesis.assumption;
-                if (!assumption) {
-                    tooltip.append($("<div style='font-style:italic'>").text(openClass ? "Under any superclass" : "Proposed"));
-                    return appendOptions(link, superClassHypothesis.options);
-                }
-                var assumptionColor = colorByAssumptionKey[self.getAssumptionKey(assumption)] || self.linkArrowStyle.color;
-                var swatch = $("<span style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
-                var superClassText = $("<b>").css("color", assumptionColor).text(self.getSuperClassProbabilityText(assumption));
-                var classText = $("<span style='color:#777'>").text(" (" + assumption.class + ")");
-                tooltip.append($("<div style='margin-top:4px'>").append(swatch, superClassText, classText));
-                appendOptions(link, superClassHypothesis.options);
+            var arrowOptions = self.getArrowLinkOptions(link, assumption);
+            arrowOptions.forEach(function (option) {
+                var isDecided = Boolean(link.decision) && link.decision.propertyIri == option.propertyIri;
+                var readingText = option.inverse ? ", read from " + link.toClass : "";
+                var optionText = (isDecided ? "✓ " : "") + option.propertyLabel + " " + option.probability + "%" + readingText;
+                var optionButton = $("<button type='button' class='masterData-arrowPopupOption'>").text(optionText);
+                optionButton.on("click", function () {
+                    self.hideLinkArrowPopup();
+                    self.entryCard = null;
+                    self.currentLinkCard = null;
+                    self.closeCard();
+                    self.chooseLinkOption(link, option);
+                });
+                popup.append(optionButton);
             });
+            if (arrowOptions.length == 0) {
+                popup.append($("<div>").text("no proposal"));
+            }
         });
-        var tooltipElement = tooltip[0];
-        return tooltipElement;
+        self.linkArrowPopupArrowId = arrowId;
+        // a little off the mouse, so that it reaches the popup by leaving the arrow
+        popup.css({ left: mouseEvent.clientX + self.linkArrowPopupOffset, top: mouseEvent.clientY + self.linkArrowPopupOffset, display: "block" });
+    };
+
+    // a hide already pending is not delayed again, so that the mouse moving off the arrows still hides it
+    self.scheduleLinkArrowPopupHide = function () {
+        if (!self.linkArrowPopupArrowId || self.linkArrowPopupHideTimer) {
+            return;
+        }
+        self.linkArrowPopupHideTimer = setTimeout(self.hideLinkArrowPopup, self.linkArrowPopupHideDelay);
+    };
+
+    self.keepLinkArrowPopup = function () {
+        clearTimeout(self.linkArrowPopupHideTimer);
+        self.linkArrowPopupHideTimer = null;
+    };
+
+    self.hideLinkArrowPopup = function () {
+        self.keepLinkArrowPopup();
+        self.linkArrowPopupArrowId = null;
+        $("#mappingModelerPlus_arrowPopup").css("display", "none");
+    };
+
+    // an option assuming a superclass still undecided decides it first, then the property
+    self.chooseLinkOption = function (link, option) {
+        var openAssumption = self.getOpenAssumption(option);
+        if (!openAssumption) {
+            return self.applyLinkDecision(link, { propertyIri: option.propertyIri });
+        }
+        var linkCard = self.currentLinkCard;
+        self.applySuperClassDecision(openAssumption, function (error) {
+            if (error) {
+                return MainController.errorAlert(error);
+            }
+            // the step drawn again after the superclass closed the card
+            self.currentLinkCard = linkCard;
+            self.applyLinkDecision(link, { propertyIri: option.propertyIri });
+        });
     };
 
     // the labels of the shown arrows, written along their line at its middle as vis.js draws them, each taken as points
@@ -1997,14 +2069,14 @@ var MappingModelerPlus = (function () {
         return superClassHypotheses;
     };
 
-    // the arrows a link draws, at most maxShownLinkPossibilities: the best option of each superclass its undecided end may
-    // take, "no proposal" for one without any, then the next best of each in turn
+    // the arrows a link draws, at most maxShownLinkPossibilities: one per superclass its undecided end may take, its other
+    // options listed on hover; with both ends decided, the best options in turn
     self.getShownLinkPossibilities = function (link) {
         var superClassHypotheses = self.getSuperClassHypotheses(link);
         var shownPossibilities = superClassHypotheses.map((superClassHypothesis) => ({ option: superClassHypothesis.options[0] || null, assumption: superClassHypothesis.assumption }));
         var longestOptionCount = Math.max(...superClassHypotheses.map((superClassHypothesis) => superClassHypothesis.options.length));
         for (var optionRank = 1; optionRank < longestOptionCount; optionRank++) {
-            var rankedHypotheses = superClassHypotheses.filter((superClassHypothesis) => superClassHypothesis.options[optionRank]);
+            var rankedHypotheses = superClassHypotheses.filter((superClassHypothesis) => !superClassHypothesis.assumption && superClassHypothesis.options[optionRank]);
             rankedHypotheses.forEach((superClassHypothesis) => shownPossibilities.push({ option: superClassHypothesis.options[optionRank], assumption: superClassHypothesis.assumption }));
         }
         var cappedPossibilities = shownPossibilities.slice(0, self.maxShownLinkPossibilities);
@@ -2266,6 +2338,13 @@ var MappingModelerPlus = (function () {
         var clickedArrow = self.linkArrows.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
         self.entryCard = null;
         self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.assumption };
+        // a click on an arrow both of whose classes are decided chooses its property, its card on the right click
+        var isChosenOnClick = Boolean(clickPoint) && !clickedArrow.assumption && !clickedArrow.isVague && Boolean(clickedArrow.bestOption) && edgeLinks.length == 1 && !self.getOpenClass(edgeLinks[0]);
+        if (isChosenOnClick) {
+            self.currentLinkCard = null;
+            self.closeCard();
+            return self.chooseLinkOption(edgeLinks[0], clickedArrow.bestOption);
+        }
         self.renderLinkCard();
     };
 
@@ -2393,22 +2472,11 @@ var MappingModelerPlus = (function () {
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
                 var openAssumption = self.getOpenAssumption(option);
-                if (!openAssumption) {
-                    return self.applyLinkDecision(link, { propertyIri: option.propertyIri });
-                }
-                var confirmationText = "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + self.getLinkTripleText(link, option);
-                if (!confirm(confirmationText)) {
+                var confirmationText = openAssumption ? "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + self.getLinkTripleText(link, option) : "";
+                if (openAssumption && !confirm(confirmationText)) {
                     return;
                 }
-                var linkCard = self.currentLinkCard;
-                self.applySuperClassDecision(openAssumption, function (error) {
-                    if (error) {
-                        return MainController.errorAlert(error);
-                    }
-                    // the step drawn again after the superclass closed the card
-                    self.currentLinkCard = linkCard;
-                    self.applyLinkDecision(link, { propertyIri: option.propertyIri });
-                });
+                self.chooseLinkOption(link, option);
             });
             var moreDetails = $("<details>").append(
                 $("<summary>").text("More details"),
@@ -2477,11 +2545,16 @@ var MappingModelerPlus = (function () {
                 success: function () {
                     link.decision = decision;
                     self.currentAiKeys.linksGuess = savedLinksGuess;
+                    // a superclass decided just before replaced the guess drawn: the links come from the one saved
+                    self.currentGuess = savedLinksGuess;
                     self.drawLinksGraph();
-                    // the arrow is drawn again from the saved links: the card takes them, the keys of the arrow with it
-                    var arrowLinks = Object.values(self.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
-                    self.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: self.currentLinkCard.assumption };
-                    self.renderLinkCard();
+                    // a choice made on the graph opens no card
+                    if (self.currentLinkCard) {
+                        // the arrow is drawn again from the saved links: the card takes them, the keys of the arrow with it
+                        var arrowLinks = Object.values(self.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
+                        self.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: self.currentLinkCard.assumption };
+                        self.renderLinkCard();
+                    }
                     self.drawWorkflowTabs();
                     UI.message(CommonBotFunctions.escapeHtml("Choice saved for the relation"));
                 },
@@ -3704,6 +3777,7 @@ var MappingModelerPlus = (function () {
         var edgeLinks = nodeOrEdge ? self.linksByEdgeId[nodeOrEdge.id] || [] : [];
         var cardLink = self.currentLinkCard ? self.currentLinkCard.link : null;
         self.popupMenuLink = edgeLinks.indexOf(cardLink) > -1 ? cardLink : edgeLinks[0] || null;
+        self.popupMenuArrowId = nodeOrEdge ? nodeOrEdge.id : null;
         var guessKey = self.workflowSteps[self.currentStepIndex].guessKey;
         var html = "";
         if (self.popupMenuEntry) {
@@ -3717,6 +3791,7 @@ var MappingModelerPlus = (function () {
             }
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeEntry()">Remove</span>';
         } else if (self.popupMenuLink) {
+            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showLinkPropertyDetails()">Property details</span>';
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showPropertyChoiceDialog()">Choose the property</span>';
             html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeLink()">Remove</span>';
         } else if (guessKey == "linksGuess") {
@@ -3762,6 +3837,14 @@ var MappingModelerPlus = (function () {
             return;
         }
         self.changeGuessByHand("remove_entry", { entry: guessEntry.label });
+    };
+
+    self.showLinkPropertyDetails = function () {
+        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+        var linkArrow = self.linkArrows.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
+        self.entryCard = null;
+        self.currentLinkCard = { link: self.popupMenuLink, edgeLinks: self.linksByEdgeId[linkArrow.id], assumption: linkArrow.assumption };
+        self.renderLinkCard();
     };
 
     self.removeLink = function () {

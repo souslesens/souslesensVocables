@@ -4,7 +4,9 @@ import Export from "../../shared/export.js";
 import OntologyModels from "../../shared/ontologyModels.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
+import Sparql_OWL from "../../sparqlProxies/sparql_OWL.js";
 import Sparql_proxy from "../../sparqlProxies/sparql_proxy.js";
+import Lineage_createRelation from "../lineage/lineage_createRelation.js";
 import Lineage_createResource from "../lineage/lineage_createResource.js";
 import Lineage_decoration from "../lineage/lineage_decoration.js";
 import Lineage_sources from "../lineage/lineage_sources.js";
@@ -30,6 +32,8 @@ var AIMappingBuild = (function () {
     self.tableEdgeColor = "#8f8a8c";
     self.columnNodeIdLength = 8;
     self.edgeIdLength = 5;
+    // the kind Lineage lists first, and MappingModeler takes when none is chosen
+    self.restrictionConstraintType = "http://www.w3.org/2002/07/owl#someValuesFrom";
 
     self.showBuildPanel = function () {
         MappingModelerPlus.clearGuessGraph();
@@ -62,10 +66,10 @@ var AIMappingBuild = (function () {
     };
 
     // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
-    // and the button writing its classes in the source
+    // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
         var aiKeys = MappingModelerPlus.currentAiKeys;
-        var ontologyReport = { createdResources: [], defaults: [], notBuilt: [], noProposalLinks: [] };
+        var ontologyReport = { createdResources: [], createdRestrictions: [], defaults: [], notBuilt: [], noProposalLinks: [] };
         var classPlan = self.getClassPlan(aiKeys, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(aiKeys, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='masterData-panel'>");
@@ -73,7 +77,8 @@ var AIMappingBuild = (function () {
             $("<div class='masterData-note'>").append(
                 $("<div>").text("- Your choices first, else the most probable option of the AI"),
                 $("<div>").text("- The new classes are written in the source with their superclass and definition"),
-                $("<div>").text("- A class already in the source with the same label is reused"),
+                $("<div>").text("- Each relation is written as an owl:someValuesFrom restriction between its classes"),
+                $("<div>").text("- A class already in the source with the same label is reused, a restriction on the same classes and property too"),
             ),
         );
         var reportLists = [
@@ -99,14 +104,34 @@ var AIMappingBuild = (function () {
         writeButton.on("click", function () {
             writeButton.prop("disabled", true);
             ontologyReport.createdResources = [];
-            self.writeNewResources(MappingModelerPlus.currentSource, classPlan, null, ontologyReport, function (error) {
-                writeButton.prop("disabled", false);
-                if (error) {
-                    return MainController.errorAlert(error);
-                }
-                var createdClasses = ontologyReport.createdResources;
-                writtenText.text(createdClasses.length > 0 ? "Created in the source: " + createdClasses.join(", ") : "Every class was already in the source.");
-            });
+            ontologyReport.createdRestrictions = [];
+            var source = MappingModelerPlus.currentSource;
+            var resourceIriByLabel = {};
+            async.series(
+                [
+                    function (callbackSeries) {
+                        self.writeNewResources(source, classPlan, null, ontologyReport, function (error, iriByLabel) {
+                            resourceIriByLabel = iriByLabel;
+                            callbackSeries(error);
+                        });
+                    },
+                    function (callbackSeries) {
+                        self.writeRestrictions(source, ontologyGraph, classPlan, resourceIriByLabel, ontologyReport, callbackSeries);
+                    },
+                ],
+                function (error) {
+                    writeButton.prop("disabled", false);
+                    if (error) {
+                        return MainController.errorAlert(error);
+                    }
+                    var createdClasses = ontologyReport.createdResources;
+                    var createdRestrictions = ontologyReport.createdRestrictions;
+                    var classesText = createdClasses.length > 0 ? "Classes created in the source: " + createdClasses.join(", ") + "." : "Every class was already in the source.";
+                    var restrictionsText =
+                        createdRestrictions.length > 0 ? "Restrictions created in the source: " + createdRestrictions.join(", ") + "." : "Every restriction was already in the source.";
+                    writtenText.text(classesText + " " + restrictionsText);
+                },
+            );
         });
         ontologyPanel.append(writeButton, writtenText);
         $("#mappingModelerPlus_explanation").empty().append(ontologyPanel);
@@ -221,17 +246,9 @@ var AIMappingBuild = (function () {
             if (!classPlan[link.fromClass] || !classPlan[link.toClass]) {
                 return;
             }
-            var fittingOptions = (link.propertyOptions || []).filter(function (option) {
-                var isFitting = MappingModelerPlus.getOptionAssumptions(option).every(function (assumption) {
-                    var assumedClass = classPlan[assumption.class];
-                    return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
-                });
-                return isFitting;
-            });
-            var decidedOption = link.decision ? fittingOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
-            var linkOption = decidedOption || self.getMostProbableOption(fittingOptions, (option) => option.propertyIri);
+            var linkChoice = self.getLinkChoice(link, classPlan);
             var relationText = link.fromClass + " -> " + link.toClass;
-            if (!linkOption) {
+            if (!linkChoice) {
                 ontologyReport.noProposalLinks.push(link);
                 edges.push({
                     id: link.id,
@@ -246,7 +263,8 @@ var AIMappingBuild = (function () {
                 });
                 return;
             }
-            if (!decidedOption) {
+            var linkOption = linkChoice.option;
+            if (!linkChoice.isDecided) {
                 ontologyReport.defaults.push(relationText + ": " + linkOption.propertyLabel + " (" + linkOption.probability + " %)");
             }
             var fromNodeId = linkOption.inverse ? link.toClass : link.fromClass;
@@ -267,6 +285,25 @@ var AIMappingBuild = (function () {
         });
         var ontologyGraph = { nodes: nodes, edges: edges };
         return ontologyGraph;
+    };
+
+    // { option, isDecided } of a relation of step 4: among the options whose superclass assumptions hold in the class plan,
+    // the one decided, else the most probable; null when none fits. Steps 5 and 7 take the same property this way
+    self.getLinkChoice = function (link, classPlan) {
+        var fittingOptions = (link.propertyOptions || []).filter(function (option) {
+            var isFitting = MappingModelerPlus.getOptionAssumptions(option).every(function (assumption) {
+                var assumedClass = classPlan[assumption.class];
+                return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
+            });
+            return isFitting;
+        });
+        var decidedOption = link.decision ? fittingOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
+        var chosenOption = decidedOption || self.getMostProbableOption(fittingOptions, (option) => option.propertyIri);
+        if (!chosenOption) {
+            return null;
+        }
+        var linkChoice = { option: chosenOption, isDecided: Boolean(decidedOption) };
+        return linkChoice;
     };
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
@@ -536,6 +573,100 @@ var AIMappingBuild = (function () {
         });
     };
 
+    // the IRI of a class of the plan once writeNewResources gave the new ones theirs, null for a class out of the plan
+    self.getWrittenClassIri = function (classPlan, resourceIriByLabel, classLabel) {
+        var plannedClass = classPlan[classLabel];
+        if (!plannedClass) {
+            return null;
+        }
+        var classIri = plannedClass.classIri || resourceIriByLabel[classLabel] || null;
+        return classIri;
+    };
+
+    // one restriction per relation edge of the ontology graph, written and cached as Lineage does without its dialog; a
+    // restriction the source or its imports hold on the same classes and property is reused, so a write run again creates
+    // none twice
+    self.writeRestrictions = function (source, ontologyGraph, classPlan, resourceIriByLabel, ontologyReport, callback) {
+        var restrictionEdges = ontologyGraph.edges.filter((edge) => edge.data.propertyId);
+        // no subject would read every restriction of the source
+        if (restrictionEdges.length == 0) {
+            return callback();
+        }
+        var getRestrictionKey = (subjectClassIri, propertyIri, targetClassIri) => subjectClassIri + " " + propertyIri + " " + targetClassIri;
+        var edgeRestrictions = restrictionEdges.map(function (edge) {
+            var edgeRestriction = {
+                edge: edge,
+                subjectClassIri: self.getWrittenClassIri(classPlan, resourceIriByLabel, edge.from),
+                propertyIri: edge.data.propertyId,
+                targetClassIri: self.getWrittenClassIri(classPlan, resourceIriByLabel, edge.to),
+            };
+            return edgeRestriction;
+        });
+        var subjectClassIris = edgeRestrictions.map((edgeRestriction) => edgeRestriction.subjectClassIri);
+        Sparql_OWL.getObjectRestrictions(source, subjectClassIris, {}, function (error, sourceRestrictions) {
+            if (error) {
+                return callback(error);
+            }
+            // in the source, then written by this run: two relations of step 4 may give the same restriction
+            var writtenRestrictionKeys = {};
+            sourceRestrictions.forEach(function (sourceRestriction) {
+                writtenRestrictionKeys[getRestrictionKey(sourceRestriction.subject.value, sourceRestriction.prop.value, sourceRestriction.value.value)] = true;
+            });
+            var restrictionWriteTriples = [];
+            var modelData = { restrictions: {} };
+            var createdRestrictionTexts = [];
+            edgeRestrictions.forEach(function (edgeRestriction) {
+                var edge = edgeRestriction.edge;
+                var propertyIri = edgeRestriction.propertyIri;
+                var restrictionKey = getRestrictionKey(edgeRestriction.subjectClassIri, propertyIri, edgeRestriction.targetClassIri);
+                if (writtenRestrictionKeys[restrictionKey]) {
+                    return;
+                }
+                writtenRestrictionKeys[restrictionKey] = true;
+                var restrictionTriples = Lineage_createRelation.getRestrictionTriples(
+                    edgeRestriction.subjectClassIri,
+                    edgeRestriction.targetClassIri,
+                    self.restrictionConstraintType,
+                    null,
+                    propertyIri,
+                );
+                var metaDataOptions = { domainSourceLabel: classPlan[edge.from].classSource || source, rangeSourceLabel: classPlan[edge.to].classSource || source };
+                var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "MappingModelerPlus", "candidate", metaDataOptions);
+                restrictionWriteTriples = restrictionWriteTriples.concat(restrictionTriples, metaDataTriples);
+                if (!modelData.restrictions[propertyIri]) {
+                    modelData.restrictions[propertyIri] = [];
+                }
+                modelData.restrictions[propertyIri].push({
+                    domain: edgeRestriction.subjectClassIri,
+                    range: edgeRestriction.targetClassIri,
+                    domainLabel: edge.from,
+                    rangeLabel: edge.to,
+                    constraintType: self.restrictionConstraintType,
+                    constraintTypeLabel: Sparql_common.getLabelFromURI(self.restrictionConstraintType),
+                    blankNodeId: restrictionTriples.blankNode,
+                });
+                createdRestrictionTexts.push(edge.from + " " + edge.data.propertyLabel + " " + edge.to);
+            });
+            if (restrictionWriteTriples.length == 0) {
+                return callback();
+            }
+            Sparql_generic.insertTriples(source, restrictionWriteTriples, null, function (error) {
+                if (error) {
+                    return callback(error);
+                }
+                ontologyReport.createdRestrictions = createdRestrictionTexts;
+                // updateModel appends only to a property the model already lists
+                var modelRestrictions = Config.ontologiesVocabularyModels[source].restrictions;
+                Object.keys(modelData.restrictions).forEach(function (propertyIri) {
+                    if (!modelRestrictions[propertyIri]) {
+                        modelRestrictions[propertyIri] = [];
+                    }
+                });
+                OntologyModels.updateModel(source, modelData, {}, callback);
+            });
+        });
+    };
+
     // the option the user applied on the card of step 6, else the most probable one
     self.getColumnOption = function (columnMapping) {
         var decidedOption = columnMapping.decision ? columnMapping.options[columnMapping.decision.optionIndex] : null;
@@ -582,14 +713,6 @@ var AIMappingBuild = (function () {
             edge.id = common.getRandomHexaId(self.edgeIdLength);
             mappingGraph.edges.push(edge);
         };
-        var getClassIri = function (classLabel) {
-            var plannedClass = classPlan[classLabel];
-            if (!plannedClass) {
-                return null;
-            }
-            var classIri = plannedClass.classIri || resourceIriByLabel[classLabel] || null;
-            return classIri;
-        };
         // a column node of a table typed by its class; the callers check no node holds this table and column yet
         var addColumnNode = function (table, column, nodeType, classLabel, columnData) {
             var legendItem = nodeType == "VirtualColumn" ? virtualColumnLegendItem : columnLegendItem;
@@ -605,7 +728,7 @@ var AIMappingBuild = (function () {
             addNode(MappingColumnsGraph.getVisjsTableNode(table));
             addNode(columnNode);
             addEdge({ from: table, to: columnNode.id, color: self.tableEdgeColor });
-            var classIri = getClassIri(classLabel);
+            var classIri = self.getWrittenClassIri(classPlan, resourceIriByLabel, classLabel);
             var classSource = classPlan[classLabel].classSource || source;
             addNode({
                 id: classIri,
@@ -673,7 +796,7 @@ var AIMappingBuild = (function () {
         // the identifier columns first: the value columns and the relations of a class may sit on the identifier of another
         classMappings.forEach(function (classMapping) {
             var classLabel = classMapping.classLabel;
-            if (!getClassIri(classLabel)) {
+            if (!self.getWrittenClassIri(classPlan, resourceIriByLabel, classLabel)) {
                 buildReport.notBuilt.push(classLabel + ": its class is not built");
                 return;
             }
@@ -743,12 +866,12 @@ var AIMappingBuild = (function () {
         var links = aiKeys.linksGuess ? aiKeys.linksGuess.links : [];
         links.forEach(function (link) {
             var linkText = link.fromClass + " -> " + link.toClass;
-            var decidedOption = link.decision ? link.propertyOptions.find((propertyOption) => propertyOption.propertyIri == link.decision.propertyIri) : null;
-            var propertyOption = decidedOption || self.getMostProbableOption(link.propertyOptions, (option) => option.propertyIri);
-            if (!propertyOption) {
+            var linkChoice = self.getLinkChoice(link, classPlan);
+            if (!linkChoice) {
                 buildReport.notBuilt.push(linkText + ": no property");
                 return;
             }
+            var propertyOption = linkChoice.option;
             var foreignKey = link.foreignKey;
             if (foreignKey && foreignKey.columns.length > 1) {
                 buildReport.notBuilt.push(linkText + ": key of " + foreignKey.columns.length + " columns");
@@ -776,7 +899,7 @@ var AIMappingBuild = (function () {
                 buildReport.notBuilt.push(linkText + ": no column of " + (fromColumn ? link.toClass : link.fromClass) + " in " + table);
                 return;
             }
-            if (!decidedOption) {
+            if (!linkChoice.isDecided) {
                 buildReport.defaults.push(linkText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
             }
             var fromNode = getClassNode(link.fromClass, table, fromColumn);

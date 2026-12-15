@@ -268,7 +268,7 @@ var Semantizer_Classes = (function () {
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
             onclickFn: self.showEntryCard,
-            onRightClickFn: Semantizer.showGraphPopupMenu,
+            onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         Semantizer.guessGraph = guessGraph;
@@ -521,7 +521,7 @@ var Semantizer_Classes = (function () {
 
     self.renameEntry = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = Semantizer.popupMenuEntry;
+        var guessEntry = Semantizer_GraphPopupMenu.popupMenuEntry;
         var readingIndex = self.getEntryReadingIndex(guessEntry);
         var classification = self.getClassification(guessEntry, readingIndex);
         var newLabel = prompt("New name of " + guessEntry.label, classification.classLabel || guessEntry.label);
@@ -534,7 +534,7 @@ var Semantizer_Classes = (function () {
 
     self.removeEntry = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = Semantizer.popupMenuEntry;
+        var guessEntry = Semantizer_GraphPopupMenu.popupMenuEntry;
         if (!confirm("Remove " + guessEntry.label + " from the guess?")) {
             return;
         }

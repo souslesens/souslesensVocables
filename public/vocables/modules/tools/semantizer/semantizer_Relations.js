@@ -279,7 +279,7 @@ var Semantizer_Relations = (function () {
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
             onclickFn: Semantizer_RelationCard.showLinksCard,
-            onRightClickFn: Semantizer.showGraphPopupMenu,
+            onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         Semantizer.guessGraph = guessGraph;

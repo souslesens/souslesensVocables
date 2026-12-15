@@ -17,13 +17,14 @@ var Containers_tree = (function () {
 
     // tree node only, no triple in the graph
     self.getRootContainerNode = function (source) {
+        var rootLabel = "root" + Containers_query.membership.label;
         var rootContainerNode = {
             id: self.rootContainerJstreeId,
-            text: "rootContainer",
+            text: rootLabel,
             parent: "#",
             type: "Container",
             state: { opened: true },
-            data: { type: "rootContainer", source: source, id: null, label: "rootContainer" },
+            data: { type: "rootContainer", source: source, id: null, label: rootLabel },
         };
         return rootContainerNode;
     };
@@ -420,7 +421,7 @@ var Containers_tree = (function () {
                 } else {
                     rootContainer = self.currentContainer.parents[self.currentContainer.parents.length];
                 }
-                var filter = " ?root rdfs:member+ ?ancestorParent  filter (?root=<" + rootContainer + ")"; //" ?container rdf:type <" + type + ">. ";
+                var filter = " ?root <" + Containers_query.membership.predicateUri + ">+ ?ancestorParent  filter (?root=<" + rootContainer + ")"; //" ?container rdf:type <" + type + ">. ";
                 Containers_graph.graphParentContainers(Lineage_sources.activeSource, null, { filter: filter });
             },
         };
@@ -497,7 +498,8 @@ var Containers_tree = (function () {
             return;
         }
 
-        var containerUri = Config.sources[source].graphUri + "bag/" + common.formatStringForTriple(newContainerLabel, true);
+        var membership = Containers_query.membership;
+        var containerUri = Config.sources[source].graphUri + membership.uriPathSegment + common.formatStringForTriple(newContainerLabel, true);
 
         var triples = [];
 
@@ -508,7 +510,7 @@ var Containers_tree = (function () {
             }
             triples.push({
                 subject: "<" + self.currentContainer.data.id + ">",
-                predicate: " rdfs:member",
+                predicate: "<" + membership.predicateUri + ">",
                 object: "<" + containerUri + ">",
             });
         }
@@ -516,7 +518,7 @@ var Containers_tree = (function () {
         triples.push({
             subject: "<" + containerUri + ">",
             predicate: " rdf:type",
-            object: "<http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag>",
+            object: "<" + membership.typeUri + ">",
         });
         triples.push({
             subject: containerUri,
@@ -596,7 +598,7 @@ var Containers_tree = (function () {
             if (true || nodeData.source == source) {
                 triples.push({
                     subject: "<" + container.data.id + ">",
-                    predicate: "<http://www.w3.org/2000/01/rdf-schema#member>",
+                    predicate: "<" + Containers_query.membership.predicateUri + ">",
                     object: "<" + nodeData.id + ">",
                 });
             } else {
@@ -648,7 +650,7 @@ var Containers_tree = (function () {
                             to: nodeData.id,
                             // arrows: " middle",
 
-                            data: { propertyId: "http://www.w3.org/2000/01/rdf-schema#member", source: source },
+                            data: { propertyId: Containers_query.membership.predicateUri, source: source },
                             font: { multi: true, size: 10 },
 
                             //  dashes: true,
@@ -713,18 +715,23 @@ var Containers_tree = (function () {
 
     self.menuActions.writeMovedNodeNewParent = function (movedNodeInfos) {
         var graphUri = Config.sources[self.currentSource].graphUri;
+        var memberPredicate = "<" + Containers_query.membership.predicateUri + ">";
         var query =
             "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>" +
             "with <" +
             graphUri +
             "> delete {<" +
             movedNodeInfos.oldParent +
-            "> rdfs:member <" +
+            "> " +
+            memberPredicate +
+            " <" +
             movedNodeInfos.nodeId +
             ">}" +
             "insert {<" +
             movedNodeInfos.newParent +
-            "> rdfs:member <" +
+            "> " +
+            memberPredicate +
+            " <" +
             movedNodeInfos.nodeId +
             ">}";
 

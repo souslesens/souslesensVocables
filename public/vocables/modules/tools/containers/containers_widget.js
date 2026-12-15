@@ -2,6 +2,7 @@ import Lineage_sources from "../lineage/lineage_sources.js";
 import Containers_graph from "./containers_graph.js";
 import common from "../../shared/common.js";
 import Containers_query from "./containers_query.js";
+import Classifiers from "./classifiers/classifiers.js";
 
 var Containers_widget = (function () {
     var self = {};
@@ -64,6 +65,25 @@ var Containers_widget = (function () {
             });
         });
         // });
+    };
+
+    // keys are the option values of Lineage_containers_membershipSelect in containersTab.html
+    self.memberships = {
+        rdfContainers: Containers_query.containerMembership,
+        iofClassifiers: Classifiers.membership,
+    };
+
+    /**
+     * @function
+     * @name setMembership
+     * @memberof Containers_widget
+     * @description Switches the containers tab between rdf:Bag containers and IOF classifiers, then redraws its tree.
+     * @param {string} membershipName - Key of Containers_widget.memberships: "rdfContainers" or "iofClassifiers"
+     * @returns {void}
+     */
+    self.setMembership = function (membershipName) {
+        Containers_query.membership = self.memberships[membershipName];
+        Containers_tree.search("lineage_containers_containersJstree");
     };
 
     self.execParentContainersSearch = function () {

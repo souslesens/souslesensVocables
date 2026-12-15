@@ -31,6 +31,10 @@
 
                 <button class="w3-button classesPanelButton size-of-button-small" onclick="Export.exportTreeToDataTable('lineage_containers_containersJstree','#')">Export</button>
                 <input type="checkbox" id="Lineage_unlockMoveContainer_cbx" /><img src="icons/unlock.png" />
+                <select id="Lineage_containers_membershipSelect" style="margin-left: 10px" onchange="Containers_widget.setMembership(this.value)">
+                    <option value="rdfContainers" selected>RDF Containers</option>
+                    <option value="iofClassifiers">IOF Classifiers</option>
+                </select>
             </div>
         </div>
     </div>

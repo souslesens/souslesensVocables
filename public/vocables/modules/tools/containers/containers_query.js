@@ -6,6 +6,19 @@ import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 var Containers_query = (function () {
     var self = {};
     self.descendantsLimit = 300;
+
+    /**
+     * Default membership of the containers tab: rdf:Bag resources grouping their content through rdfs:member.
+     * @memberof Containers_query
+     */
+    self.containerMembership = {
+        label: "Container",
+        predicateUri: "http://www.w3.org/2000/01/rdf-schema#member",
+        typeUri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#Bag",
+        uriPathSegment: "bag/",
+    };
+    self.membership = self.containerMembership;
+
     self.getTopContainer = function (source, options, callback) {
         if (!options) {
             options = {};
@@ -17,16 +30,23 @@ var Containers_query = (function () {
         }
 
         var fromStr = Sparql_common.getFromStr(source, false, false);
+        var memberPredicate = "<" + self.membership.predicateUri + ">";
         var query =
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n" +
             "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n" +
             "SELECT distinct ?member ?memberLabel " +
             fromStr +
             " where {" +
-            // a container created at the top has no member yet, only its rdf:Bag type
-            " { ?member rdfs:member ?x.} UNION { ?member rdf:type rdf:Bag.}\n" +
+            // a container created at the top has no member yet, only its type
+            " { ?member " +
+            memberPredicate +
+            " ?x.} UNION { ?member rdf:type <" +
+            self.membership.typeUri +
+            ">.}\n" +
             "   OPTIONAL { ?member rdfs:label ?memberLabel}\n" +
-            "    filter (not exists{?parent rdfs:member ?member.}) \n" +
+            "    filter (not exists{?parent " +
+            memberPredicate +
+            " ?member.}) \n" +
             filterStr +
             "    }";
 
@@ -58,6 +78,7 @@ var Containers_query = (function () {
             pathOperator = "{1," + options.depth + "}";
         }
 
+        var memberPredicate = "<" + self.membership.predicateUri + ">";
         var query =
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> \n" +
             "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> \n" +
@@ -65,12 +86,17 @@ var Containers_query = (function () {
             '(GROUP_CONCAT( distinct ?memberType;separator=",") as ?memberTypes) ' +
             fromStr +
             " WHERE {" +
-            "  ?root  rdfs:member" +
+            "  ?root  " +
+            memberPredicate +
             pathOperator +
             " ?member.\n" +
-            "  ?parent rdfs:member ?member .\n" +
+            "  ?parent " +
+            memberPredicate +
+            " ?member .\n" +
             "  OPTIONAL{?member rdf:type ?memberType.}" +
-            "  OPTIONAL{?member rdfs:member ?subMember} " +
+            "  OPTIONAL{?member " +
+            memberPredicate +
+            " ?subMember} " +
             "   OPTIONAL{?member rdfs:label ?memberLabel} \n" +
             "   OPTIONAL{?parent rdfs:label ?parentLabel} \n" +
             filter +
@@ -100,6 +126,7 @@ var Containers_query = (function () {
     self.getContainersAscendants = function (source, containerIds, options, callback) {
         var fromStr = Sparql_common.getFromStr(source, false, false);
         var url = Config.sources[source].sparql_server.url + "?format=json&query=";
+        var memberPredicate = "<" + self.membership.predicateUri + ">";
 
         function execQuery(filter, callback) {
             var pathOperator = "*";
@@ -109,7 +136,7 @@ var Containers_query = (function () {
 
             var filterAncestorsTypeStr = "";
             if (options.filterAncestorsType) {
-                filterAncestorsTypeStr = "  ?ancestor ^rdfs:member <" + options.filterAncestorsType + ">.\n";
+                filterAncestorsTypeStr = "  ?ancestor ^" + memberPredicate + " <" + options.filterAncestorsType + ">.\n";
             }
 
             var query =
@@ -118,13 +145,19 @@ var Containers_query = (function () {
                 "SELECT distinct  * " +
                 fromStr +
                 " where {" +
-                " ?ancestorParent rdfs:member ?ancestor.\n" +
+                " ?ancestorParent " +
+                memberPredicate +
+                " ?ancestor.\n" +
                 "  optional { ?ancestorParent rdfs:label ?ancestorParentLabel.}\n" +
                 "   optional { ?ancestor rdfs:label ?ancestorLabel.}\n" +
                 filterAncestorsTypeStr +
-                " ?ancestor rdfs:member* ?child. \n" +
+                " ?ancestor " +
+                memberPredicate +
+                "* ?child. \n" +
                 "{select * where{\n" +
-                "   ?childParent rdfs:member ?child. \n" +
+                "   ?childParent " +
+                memberPredicate +
+                " ?child. \n" +
                 "   optional { ?childParent rdfs:label ?childParentLabel.}" +
                 "   ?child rdfs:label ?childLabel." +
                 "\n" +
@@ -180,13 +213,14 @@ var Containers_query = (function () {
         if (!movedNodeInfos.nodeId || (!movedNodeInfos.oldParent && !movedNodeInfos.newParent)) {
             return;
         }
+        var memberPredicate = "<" + self.membership.predicateUri + ">";
         var deleteClause = "";
         if (movedNodeInfos.oldParent) {
-            deleteClause = " delete {<" + movedNodeInfos.oldParent + "> rdfs:member <" + movedNodeInfos.nodeId + ">}";
+            deleteClause = " delete {<" + movedNodeInfos.oldParent + "> " + memberPredicate + " <" + movedNodeInfos.nodeId + ">}";
         }
         var insertClause = "";
         if (movedNodeInfos.newParent) {
-            insertClause = " insert {<" + movedNodeInfos.newParent + "> rdfs:member <" + movedNodeInfos.nodeId + ">}";
+            insertClause = " insert {<" + movedNodeInfos.newParent + "> " + memberPredicate + " <" + movedNodeInfos.nodeId + ">}";
         }
 
         var graphUri = Config.sources[Lineage_sources.activeSource].graphUri;

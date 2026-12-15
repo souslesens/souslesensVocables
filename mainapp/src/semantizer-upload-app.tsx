@@ -14,7 +14,7 @@ interface UploadFormData {
 
 declare global {
     interface Window {
-        Semantizer: {
+        Semantizer_DataInput: {
             uploadFormData: UploadFormData;
             createDataBaseSourceMappings: () => void;
             createCsvSourceMappings: () => void;
@@ -24,7 +24,7 @@ declare global {
 }
 
 createUploadApp({
-    namespaceObject: window.Semantizer,
+    namespaceObject: window.Semantizer_DataInput,
     containerId: "mount-semantizer-upload-app-here",
     databaseConfig: {
         valueKey: "database",

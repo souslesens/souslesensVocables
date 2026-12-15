@@ -15,6 +15,7 @@ import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import Semantizer from "./semantizer.js";
+import Semantizer_DataInput from "./semantizer_DataInput.js";
 
 /**
  * AIMappingBuild module.
@@ -321,7 +322,7 @@ var AIMappingBuild = (function () {
         async.series(
             [
                 function (callbackSeries) {
-                    Semantizer.readMappingFile(function (error, mappingFile) {
+                    Semantizer_DataInput.readMappingFile(function (error, mappingFile) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -334,7 +335,7 @@ var AIMappingBuild = (function () {
                     if (oldNodeCount == 0) {
                         return callbackSeries();
                     }
-                    var fileName = Semantizer.getMappingFileName();
+                    var fileName = Semantizer_DataInput.getMappingFileName();
                     var replaceText =
                         "The mapping of " + source + " already holds " + oldNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
                     isMappingKept = !confirm(replaceText);
@@ -371,7 +372,7 @@ var AIMappingBuild = (function () {
                     $.ajax({
                         type: "POST",
                         url: Config.apiUrl + "/data/file",
-                        data: { dir: "graphs/", fileName: Semantizer.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
+                        data: { dir: "graphs/", fileName: Semantizer_DataInput.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
                         dataType: "json",
                         success: function () {
                             callbackSeries();

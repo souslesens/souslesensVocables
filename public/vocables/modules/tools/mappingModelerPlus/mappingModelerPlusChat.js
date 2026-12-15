@@ -6,7 +6,7 @@ var MappingModelerPlusChat = (function () {
     var self = {};
     // the conversation as the chat route takes it
     self.messages = [];
-    self.isWaiting = false;
+    self.isWaitingForAnswer = false;
     // the state of the request on its way, its events are read while it is the current one
     self.currentRequest = null;
     self.workingLabels = {
@@ -54,7 +54,7 @@ var MappingModelerPlusChat = (function () {
         }
         self.currentRequest.abortController.abort();
         self.currentRequest = null;
-        self.isWaiting = false;
+        self.isWaitingForAnswer = false;
         ChatBotInterface.setSendButtonStop(false);
     };
 
@@ -134,7 +134,7 @@ var MappingModelerPlusChat = (function () {
     self.send = function () {
         var inputElement = $("#chatBotInterface-input");
         var messageText = inputElement.val().trim();
-        if (!messageText || self.isWaiting) {
+        if (!messageText || self.isWaitingForAnswer) {
             return;
         }
         inputElement.val("");
@@ -148,7 +148,7 @@ var MappingModelerPlusChat = (function () {
         self.messages.push({ role: "user", content: messageText });
         ChatBotInterface.openTranscriptUnderGraph();
         ChatBotInterface.appendEntry(ChatBotInterface.userTurnHtml(messageText, true));
-        self.isWaiting = true;
+        self.isWaitingForAnswer = true;
         ChatBotInterface.setSendButtonStop(true);
         ChatBotInterface.setWorking(true, "Thinking");
         var requestState = { hasAnswered: false, streamError: null, liveTurn: null, liveText: "", isSourcePreparedAgain: false, abortController: new AbortController() };
@@ -182,7 +182,7 @@ var MappingModelerPlusChat = (function () {
                 });
             }
             self.currentRequest = null;
-            self.isWaiting = false;
+            self.isWaitingForAnswer = false;
             ChatBotInterface.setSendButtonStop(false);
             ChatBotInterface.setWorking(false);
             var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");

@@ -16,6 +16,7 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import Semantizer from "./semantizer.js";
 import Semantizer_DataInput from "./semantizer_DataInput.js";
+import Semantizer_Classes from "./semantizer_Classes.js";
 
 /**
  * AIMappingBuild module.
@@ -430,8 +431,8 @@ var AIMappingBuild = (function () {
                 };
             });
             Semantizer.getGuessEntries(guess).forEach(function (guessEntry) {
-                var classification = Semantizer.getDecidedClassification(guessEntry, guess);
-                var classLabel = Semantizer.getDecidedClassLabel(guessEntry, guess);
+                var classification = Semantizer_Classes.getDecidedClassification(guessEntry, guess);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, guess);
                 if (classPlan[classLabel]) {
                     return;
                 }
@@ -444,7 +445,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 var decision = guessEntry.decision || {};
-                var reading = Semantizer.getReadings(guessEntry)[decision.readingIndex || 0];
+                var reading = Semantizer_Classes.getReadings(guessEntry)[decision.readingIndex || 0];
                 var parentOptions = classification.parentOptions || [];
                 var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassParent) {
@@ -692,9 +693,9 @@ var AIMappingBuild = (function () {
         var datasourceId = Semantizer.currentDatabaseId;
         var source = Semantizer.currentSource;
         var classMappings = aiKeys.mappingGuess.classMappings;
-        var columnLegendItem = Semantizer.getLegendItem("Column");
-        var virtualColumnLegendItem = Semantizer.getLegendItem("VirtualColumn");
-        var classLegendItem = Semantizer.getLegendItem("Class");
+        var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
+        var virtualColumnLegendItem = Semantizer_Classes.getLegendItem("VirtualColumn");
+        var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var mappingGraph = { nodes: [], edges: [] };
         var graphIds = {};
         var propertyEdgeKeys = {};

@@ -10,6 +10,7 @@ import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import AIMappingBuild from "./aiMappingBuild.js";
 import Semantizer_DataInput from "./semantizer_DataInput.js";
+import Semantizer_Classes from "./semantizer_Classes.js";
 
 /**
  * Semantizer module.
@@ -39,9 +40,6 @@ var Semantizer = (function () {
     self.findingsDialogWidthRatio = 0.9;
     // the place of the finding target in a row of getAiFindingRows
     self.findingTargetIndex = 7;
-    self.startViewScale = 0.8;
-    // in ms, the time the graph takes to end the fits of its opening
-    self.startViewDuration = 4000;
 
     self.currentSource = null;
     // { databaseId: { name, ... } }, the databases of the mapping of the source
@@ -207,8 +205,6 @@ var Semantizer = (function () {
     // the popup of an arrow, this many screen pixels off the mouse, and the milliseconds left to reach it
     self.linkArrowPopupOffset = 8;
     self.linkArrowPopupHideDelay = 400;
-    // the start a reading of the model repeats, which the card already writes
-    self.rowIsPrefixRegex = /^one row is\s+/i;
     // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
     // outside
     self.linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
@@ -376,7 +372,7 @@ var Semantizer = (function () {
         };
         var card = self.entryCard;
         if (card && $("#semantizer_card").children().length > 0) {
-            var classification = self.getClassification(card.entry, card.readingIndex);
+            var classification = Semantizer_Classes.getClassification(card.entry, card.readingIndex);
             var parentOptions = classification.parentOptions || [];
             var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.superClassId);
             screen.openCard = {
@@ -546,124 +542,6 @@ var Semantizer = (function () {
         $("#semantizer_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
     };
 
-    // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
-    // found in none of the upper ontologies keeps its bare label
-    self.getClassLabel = function (source, label) {
-        var classLabel = source ? AIMappingModeler.getClassLabelInTool(source, label) : label;
-        return classLabel;
-    };
-
-    // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
-    // a superclass, is blue
-    self.classKindColors = { masterDataGuess: "#2a9d8f", importantClassesGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
-    self.classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
-
-    // the color of a class of steps 1 to 3 by its label, blue for any other class
-    self.getClassKindColor = function (classLabel) {
-        var classKindColor = self.classKindColors[self.getClassKind(classLabel)];
-        return classKindColor;
-    };
-
-    // the key of classKindColors of a class by its label
-    self.getClassKind = function (classLabel) {
-        var classGuessKey = ["masterDataGuess", "importantClassesGuess", "eventsGuess"].find(function (guessKey) {
-            var guess = self.currentAiKeys[guessKey];
-            return guess && self.getGuessEntries(guess).some((guessEntry) => self.getDecidedClassLabel(guessEntry, guess) == classLabel);
-        });
-        var classKind = classGuessKey || "upperClass";
-        return classKind;
-    };
-
-    // every node and edge the graphs of the steps may draw, by legend key, in the order of the legend
-    self.getStepLegendItems = function () {
-        var workflowStep = self.workflowSteps[self.currentStepIndex];
-        var columnColor = self.getLegendItem("Column").color;
-        var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
-        var stepLegendItems = {
-            entry: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
-            unclassifiedEntry: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
-            newClass: { section: "nodes", label: "Proposed class", color: self.classKindColors[workflowStep.guessKey], swatch: "box" },
-            importedClass: { section: "nodes", label: "Existing class", color: self.classKindColors[workflowStep.guessKey], swatch: "frame" },
-            table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
-            mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
-            rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
-            masterDataGuess: { section: "nodes", label: self.classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
-            importantClassesGuess: { section: "nodes", label: self.classKindLabels.importantClassesGuess, color: self.classKindColors.importantClassesGuess, swatch: "box" },
-            eventsGuess: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "frame" },
-            undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
-            upperClass: { section: "nodes", label: "Upper class", color: self.classKindColors.upperClass, swatch: "box" },
-            columnTarget: { section: "nodes", label: "Value class", color: self.getLegendItem("Class").color, swatch: "box" },
-            valueColumn: { section: "nodes", label: "Value column", color: self.mappingValueColumnColor, swatch: "box" },
-            valueGroup: { section: "nodes", label: "Group of values", color: self.mappingValueColumnColor, swatch: "ellipse" },
-            rdfType: { section: "edges", label: "rdf:type", color: classEdgeColor, swatch: "line" },
-            datatypeProperty: { section: "edges", label: "Datatype property", color: LegendOverlayWidget.defaultColors.edge.DatatypeProperty, swatch: "dashed" },
-            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
-            subClassOf: { section: "edges", label: "Superclass", color: classEdgeColor, swatch: "line" },
-            possibleSuperClass: { section: "edges", label: "Possible superclass", color: classEdgeColor, swatch: "dashed" },
-            declared: { section: "edges", label: "Declared key", color: self.linkArrowStyle.color, swatch: "line" },
-            ai: { section: "edges", label: "AI key", color: self.linkArrowStyle.color, swatch: "dashed" },
-            row: { section: "edges", label: "Same row", color: self.linkArrowStyle.color, swatch: "dotted" },
-        };
-        return stepLegendItems;
-    };
-
-    // after the canvas of vis.js, which would cover a legend added before it
-    // extraEdgeItems follow the edges of the step, as the superclasses the arrows of a focused class are proposed under
-    self.renderStepLegend = function (legendKeys, extraEdgeItems) {
-        var legendItems = { nodes: [], edges: [] };
-        var stepLegendItemEntries = Object.entries(self.getStepLegendItems());
-        stepLegendItemEntries.forEach(function ([legendKey, stepLegendItem]) {
-            if (!legendKeys.has(legendKey)) {
-                return;
-            }
-            var legendItem = { label: stepLegendItem.label, color: stepLegendItem.color, swatch: stepLegendItem.swatch };
-            if (stepLegendItem.section == "nodes") {
-                legendItem.type = legendKey;
-            } else {
-                legendItem.cat = legendKey;
-            }
-            legendItems[stepLegendItem.section].push(legendItem);
-        });
-        legendItems.edges = legendItems.edges.concat(extraEdgeItems || []);
-        // drawn again on each click of a class: a legend the user closed stays closed
-        var shownLegend = LegendOverlayWidget.instances[self.graphDivId];
-        var isLegendExpanded = shownLegend ? shownLegend.expanded : true;
-        LegendOverlayWidget.destroy(self.graphDivId);
-        LegendOverlayWidget.render(self.graphDivId, { title: "🔍 Legend", items: legendItems, initiallyExpanded: isLegendExpanded });
-    };
-
-    // the nodes look as the mapping graph draws a column and a class
-    self.getLegendItem = function (label) {
-        var legendItem = AIMappingModeler.legendItemsArray.find((legendItemOfMapping) => legendItemOfMapping.label == label);
-        return legendItem;
-    };
-
-    // a guess saved before the readings holds no reading: its class is the entry itself
-    self.getReadings = function (guessEntry) {
-        var defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: guessEntry.definition, classKey: guessEntry.label };
-        var readings = guessEntry.readings || [defaultReading];
-        return readings;
-    };
-
-    // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
-    self.getLocalClass = function (parentOption) {
-        var localClasses = self.currentGuess.localClasses || [];
-        var localClass = localClasses.find((candidateClass) => candidateClass.label == parentOption.parentId) || null;
-        return localClass;
-    };
-
-    // the classification of the reading chosen, the one the data point to most until a choice is applied
-    self.getClassification = function (guessEntry, readingIndex) {
-        var reading = self.getReadings(guessEntry)[readingIndex];
-        var classificationByClass = self.currentGuess.classificationByClass;
-        var classification = (classificationByClass && classificationByClass[reading.classKey]) || guessEntry.classification;
-        if (!classification) {
-            classification = { classKind: "unclassified", reason: "not classified" };
-        }
-        return classification;
-    };
-
     // the guess of a step, or the button running it for a step not guessed yet
     self.showStep = function (stepIndex) {
         self.currentStepIndex = stepIndex;
@@ -779,7 +657,7 @@ var Semantizer = (function () {
         );
         explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.currentAiKeys.masterDataGuess.domain)));
         $("#semantizer_explanation").empty().append(explanation);
-        self.drawGuessGraph();
+        Semantizer_Classes.drawGuessGraph();
         SemantizerChat.show();
     };
 
@@ -800,185 +678,8 @@ var Semantizer = (function () {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
         $("#semantizer_explanation").empty().append(explanation);
-        self.drawGuessGraph();
+        Semantizer_Classes.drawGuessGraph();
         SemantizerChat.show();
-    };
-
-    // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
-    // them; a guess saved without tables takes those step 3 found for its class, else the entry label
-    self.getEntryDataNames = function (guessEntry) {
-        var stepThreeTables = ((self.currentAiKeys.eventsGuess || {}).classTables || {})[self.getDecidedClassLabel(guessEntry, self.currentGuess)];
-        var dataNames = [guessEntry.tables, guessEntry.columns, stepThreeTables].find((names) => names && names.length > 0);
-        return dataNames || [guessEntry.label];
-    };
-
-    // drawn as the mapping graph draws a mapped column: the entry at the bottom, its class above it, and for a new class
-    // its possible superclasses above the class, dashed until one is applied, one tree per entry
-    self.drawGuessGraph = function () {
-        // only the mapping step has its legend, its list and its back button over the graph
-        LegendOverlayWidget.destroy(self.graphDivId);
-        $("#semantizer_mappingList, #semantizer_mappingBack").remove();
-        if (self.workflowSteps[self.currentStepIndex].guessKey == "linksGuess") {
-            return self.drawLinksGraph();
-        }
-        if (self.workflowSteps[self.currentStepIndex].guessKey == "mappingGuess") {
-            return self.drawMappingGraph();
-        }
-        var classLegendItem = self.getLegendItem("Class");
-        var columnLegendItem = self.getLegendItem("Column");
-        // an element: vis.js would read a title string as html
-        var getTooltip = function (lines) {
-            var tooltip = $("<div style='max-width: 400px; white-space: normal'>");
-            lines.forEach(function (line) {
-                tooltip.append($("<div>").text(line));
-            });
-            return tooltip[0];
-        };
-        var nodes = [];
-        var edges = [];
-        var legendKeys = new Set(["entry"]);
-        // the left edge of the next tree
-        var treeX = 0;
-        self.entryByNodeId = {};
-        self.getGuessEntries(self.currentGuess).forEach(function (guessEntry) {
-            var decision = guessEntry.decision || { readingIndex: 0, superClassId: null };
-            var classification = self.getClassification(guessEntry, decision.readingIndex);
-            var isImportedClass = classification.classKind == "existingClass";
-            var isUnclassified = classification.classKind == "unclassified";
-            var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
-            // an applied superclass leaves the other options out
-            if (decision.superClassId) {
-                parentOptions = parentOptions.filter((parentOption) => parentOption.parentId == decision.superClassId);
-            }
-            // the tree is centered in its own slots, so that its options never reach into the tree before it
-            var treeWidth = Math.max(1, parentOptions.length) * self.superClassSpacing;
-            var treeCenterX = treeX + treeWidth / 2;
-            treeX += treeWidth;
-            var entryNodeId = "entry|" + guessEntry.label;
-            self.entryByNodeId[entryNodeId] = guessEntry;
-            var entryDataNames = self.getEntryDataNames(guessEntry);
-            nodes.push({
-                id: entryNodeId,
-                label: entryDataNames[0],
-                shape: columnLegendItem.shape,
-                color: columnLegendItem.color,
-                x: treeCenterX,
-                y: 200,
-                // an entry the model could not classify is no class yet
-                shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { id: entryNodeId, label: guessEntry.label, type: "Column" },
-                title: getTooltip([guessEntry.label, guessEntry.definition, guessEntry.reason, "Data: " + entryDataNames.join(", ")]),
-            });
-            if (isUnclassified) {
-                legendKeys.add("unclassifiedEntry");
-                return;
-            }
-            legendKeys.add(isImportedClass ? "importedClass" : "newClass");
-            legendKeys.add("rdfType");
-            var classLabel = isImportedClass
-                ? self.getClassLabel(classification.classSource, classification.classLabel)
-                : self.getClassLabel(self.currentSource, classification.classLabel || guessEntry.label);
-            var classNodeId = entryNodeId + "|class";
-            self.entryByNodeId[classNodeId] = guessEntry;
-            nodes.push({
-                id: classNodeId,
-                label: classLabel,
-                shape: classLegendItem.shape,
-                color: self.classKindColors[self.workflowSteps[self.currentStepIndex].guessKey],
-                x: treeCenterX,
-                y: 0,
-                borderWidth: isImportedClass ? 3 : 1,
-                data: { id: isImportedClass ? classification.classId : classNodeId, label: classLabel, type: "Class" },
-            });
-            edges.push(AIMappingColumnsGraph.getClassEdge(entryNodeId, classNodeId, "", "rdf:type"));
-            // one superclass node per tree: two trees sharing it would cross their edges
-            parentOptions.forEach(function (parentOption, parentIndex) {
-                var parentNodeId = classNodeId + "|" + parentOption.parentId;
-                var parentLabel = self.getClassLabel(parentOption.parentSource, parentOption.parentLabel);
-                var parentX = treeCenterX + (parentIndex - (parentOptions.length - 1) / 2) * self.superClassSpacing;
-                nodes.push({
-                    id: parentNodeId,
-                    label: parentLabel,
-                    shape: classLegendItem.shape,
-                    color: self.classKindColors.upperClass,
-                    x: parentX,
-                    y: -200,
-                    data: { id: parentOption.parentId, label: parentLabel, type: "Class" },
-                });
-                var isApplied = decision.superClassId == parentOption.parentId;
-                legendKeys.add("upperClass");
-                legendKeys.add(isApplied ? "subClassOf" : "possibleSuperClass");
-                var optionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, parentNodeId, isApplied ? "" : parentOption.probability + "%", "rdfs:subClassOf");
-                optionEdge.dashes = !isApplied;
-                optionEdge.title = getTooltip([parentOption.definition, parentOption.impact]);
-                edges.push(optionEdge);
-                // a local class shows its own superclass above it
-                var localClass = self.getLocalClass(parentOption);
-                if (!localClass) {
-                    return;
-                }
-                var localSuperClassNodeId = parentNodeId + "|" + localClass.superClassId;
-                var localSuperClassLabel = self.getClassLabel(localClass.superClassSource, localClass.superClassLabel);
-                nodes.push({
-                    id: localSuperClassNodeId,
-                    label: localSuperClassLabel,
-                    shape: classLegendItem.shape,
-                    color: self.classKindColors.upperClass,
-                    x: parentX,
-                    y: -400,
-                    data: { id: localClass.superClassId, label: localSuperClassLabel, type: "Class" },
-                });
-                edges.push(AIMappingColumnsGraph.getClassEdge(parentNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
-            });
-        });
-
-        if (self.guessGraph && self.guessGraph.network) {
-            self.guessGraph.network.destroy();
-        }
-        var graphOptions = {
-            visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
-            onclickFn: self.showEntryCard,
-            onRightClickFn: self.showGraphPopupMenu,
-        };
-        var guessGraph = new VisjsGraphClass(self.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
-        self.guessGraph = guessGraph;
-        guessGraph.draw(function () {
-            if (self.guessGraph == guessGraph) {
-                self.renderStepLegend(legendKeys);
-            }
-            // the network fits its whole extent several times after its opening, too far out to read: the view is set on the
-            // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
-            var startViewTime = Date.now();
-            var setStartView = function () {
-                if (self.guessGraph != guessGraph || Date.now() - startViewTime > self.startViewDuration) {
-                    return;
-                }
-                var graphWidth = $("#" + self.graphDivId).width();
-                guessGraph.network.moveTo({ position: { x: graphWidth / 2 / self.startViewScale, y: 0 }, scale: self.startViewScale });
-                guessGraph.network.once("afterDrawing", setStartView);
-            };
-            setStartView();
-        });
-    };
-
-    // the classification decided for one entry of steps 1 to 3, read in its own guess: the links graph shows the guess of step 4
-    self.getDecidedClassification = function (guessEntry, guess) {
-        var decision = guessEntry.decision || { readingIndex: 0 };
-        var reading = guessEntry.readings ? guessEntry.readings[decision.readingIndex] : null;
-        // a guess saved before the readings: its class is the entry itself, as the server reads it
-        if (!reading) {
-            return {};
-        }
-        var classification = (guess.classificationByClass && guess.classificationByClass[reading.classKey]) || guessEntry.classification || {};
-        return classification;
-    };
-
-    // the label the links of the server name the class of an entry by: its class, or the entry itself while unclassified
-    self.getDecidedClassLabel = function (guessEntry, guess) {
-        var classification = self.getDecidedClassification(guessEntry, guess);
-        var isClassNamed = classification.classKind == "newClass" || classification.classKind == "existingClass";
-        var classLabel = isClassNamed ? classification.classLabel : guessEntry.label;
-        return classLabel;
     };
 
     // one node per class of steps 1 to 3, keyed by the class label the links of the server name, its decided superclass
@@ -986,7 +687,7 @@ var Semantizer = (function () {
     // assumption are one arrow, shown with its label when its class is clicked (highlightLinkClass): two classes get one
     // arrow per superclass one of them may still take. Its line tells its key
     self.drawLinksGraph = function () {
-        var classLegendItem = self.getLegendItem("Class");
+        var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var linkClasses = [];
         self.linkNodeIdByLabel = {};
         self.linksByEdgeId = {};
@@ -999,8 +700,8 @@ var Semantizer = (function () {
                 return;
             }
             self.getGuessEntries(stepGuess).forEach(function (guessEntry) {
-                var classification = self.getDecidedClassification(guessEntry, stepGuess);
-                var classLabel = self.getDecidedClassLabel(guessEntry, stepGuess);
+                var classification = Semantizer_Classes.getDecidedClassification(guessEntry, stepGuess);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, stepGuess);
                 // several entries may be taken as the same class: one tree
                 if (self.linkNodeIdByLabel[classLabel]) {
                     return;
@@ -1016,10 +717,10 @@ var Semantizer = (function () {
                     sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
                     self.superClassOptionsByClass[classLabel] = sortedParentOptions;
                 }
-                var nodeLabel = self.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : self.currentSource, classLabel);
+                var nodeLabel = Semantizer_Classes.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : self.currentSource, classLabel);
                 linkClasses.push({
                     label: classLabel,
-                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + self.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
+                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     isEvent: guessKey == "eventsGuess",
                     guessKey: guessKey,
                     ringRank: self.linkRingOrder.indexOf(guessKey),
@@ -1046,7 +747,7 @@ var Semantizer = (function () {
                 id: classNodeId,
                 label: linkClass.nodeLabel,
                 shape: classLegendItem.shape,
-                color: self.classKindColors[linkClass.guessKey],
+                color: Semantizer_Classes.classKindColors[linkClass.guessKey],
                 x: classPosition.x,
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,
@@ -1454,7 +1155,7 @@ var Semantizer = (function () {
         }
         self.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : self.linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
-        self.renderStepLegend(legendKeys, assumptionLegendItems);
+        Semantizer_Classes.renderStepLegend(legendKeys, assumptionLegendItems);
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
         // link clicked would read as a click outside
         self.guessGraph.network.unselectAll();
@@ -1883,11 +1584,11 @@ var Semantizer = (function () {
             if (!entryNodeId) {
                 return UI.message(findingTarget.guessEntry.label + " is no longer in the guess");
             }
-            self.showEntryCard({ id: entryNodeId });
+            Semantizer_Classes.showEntryCard({ id: entryNodeId });
             if (suggestionChip) {
                 self.entryCard.superClassId = suggestionChip.parentId;
                 self.entryCard.pointedSuperClassId = suggestionChip.parentId;
-                self.renderEntryCard();
+                Semantizer_Classes.renderEntryCard();
             }
         }
         var pointedOption = $("#semantizer_card .masterData-pointed")[0];
@@ -1952,10 +1653,10 @@ var Semantizer = (function () {
             }
             var stepIndex = self.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == guessKey);
             self.getGuessEntries(stepGuess).forEach(function (guessEntry) {
-                var classLabel = self.getDecidedClassLabel(guessEntry, stepGuess);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, stepGuess);
                 var entryTables = guessEntry.tables || classTables[classLabel] || [];
                 var tableChips = entryTables.map((table) => ({ label: table }));
-                var parentOptions = self.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
+                var parentOptions = Semantizer_Classes.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
                 var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
                 var parentChips = parentOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,
@@ -2138,7 +1839,7 @@ var Semantizer = (function () {
             var isSelected = Boolean(link.decision) && option.propertyIri == link.decision.propertyIri;
             var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", option.probability + "%");
             var probability = $("<div class='masterData-probability'>").append($("<div class='masterData-probabilityBar'>").append(probabilityFill), $("<span>").text(option.probability + "%"));
-            var optionTitle = self.getClassLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
+            var optionTitle = Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
             optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
@@ -2251,7 +1952,7 @@ var Semantizer = (function () {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingGuess.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
         $("#semantizer_explanation").empty().append(explanation);
-        self.drawGuessGraph();
+        Semantizer_Classes.drawGuessGraph();
         SemantizerChat.show();
     };
 
@@ -2273,7 +1974,7 @@ var Semantizer = (function () {
         var listTable = $("<table class='masterData-mappingList'>").append($("<tr>").append(headerCells));
         sortedMappings.forEach(function (classMapping) {
             var classRow = $("<tr>").append(
-                $("<td>").append($("<span class='masterData-class'>").text(self.getClassLabel(self.currentSource, classMapping.classLabel))),
+                $("<td>").append($("<span class='masterData-class'>").text(Semantizer_Classes.getClassLabel(self.currentSource, classMapping.classLabel))),
                 $("<td>").text(classMapping.isImplicit ? "one per row" : classMapping.columnMappings.length),
                 $("<td>").text(classMapping.table),
                 $("<td>").text(classMapping.decision ? "applied" : "not applied"),
@@ -2288,7 +1989,7 @@ var Semantizer = (function () {
 
     // the label of an option, its property or else its kind
     self.getMappingOptionName = function (option) {
-        var propertyText = { existingProperty: self.getClassLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
+        var propertyText = { existingProperty: Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
         var optionName = propertyText || self.mappingKindLabels[option.kind];
         return optionName;
     };
@@ -2311,7 +2012,7 @@ var Semantizer = (function () {
             var groupKey = self.getMappingGroupKey(mappingColumn.option, classMapping.classLabel);
             if (!tableView.groupByKey[groupKey]) {
                 var isOnOtherClass = groupKey.indexOf("on|") == 0;
-                var groupTitle = isOnOtherClass ? "On " + self.getClassLabel(self.currentSource, mappingColumn.option.onClass) : self.mappingGroupTitles[groupKey];
+                var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(self.currentSource, mappingColumn.option.onClass) : self.mappingGroupTitles[groupKey];
                 tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
                 tableView.groups.push(tableView.groupByKey[groupKey]);
             }
@@ -2412,14 +2113,14 @@ var Semantizer = (function () {
         var mappingView = cardMappingView || self.getMappingTableViews(cardState);
         var layout = self.mappingGraphLayout;
         var propertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
-        var columnLegendItem = self.getLegendItem("Column");
-        var rowIndexLegendItem = self.getLegendItem("RowIndex");
+        var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
+        var rowIndexLegendItem = Semantizer_Classes.getLegendItem("RowIndex");
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         var identifierColumnsKey = cardState.instance.identifierColumns.join(", ");
         var nodes = [];
         var edges = [];
         var keyNodes = [];
-        var legendKeys = new Set(["rdfType", self.getClassKind(classMapping.classLabel)]);
+        var legendKeys = new Set(["rdfType", Semantizer_Classes.getClassKind(classMapping.classLabel)]);
         var classNodeId = "class|" + classMapping.classLabel;
         var nextX = 0;
         var columnIndex = 0;
@@ -2527,9 +2228,9 @@ var Semantizer = (function () {
         var classX = (keyNodes[0].x + keyNodes[keyNodes.length - 1].x) / 2;
         nodes.push({
             id: classNodeId,
-            label: self.getClassLabel(self.currentSource, classMapping.classLabel),
-            shape: self.getLegendItem("Class").shape,
-            color: self.getClassKindColor(classMapping.classLabel),
+            label: Semantizer_Classes.getClassLabel(self.currentSource, classMapping.classLabel),
+            shape: Semantizer_Classes.getLegendItem("Class").shape,
+            color: Semantizer_Classes.getClassKindColor(classMapping.classLabel),
             x: classX,
             y: layout.classY,
         });
@@ -2548,11 +2249,11 @@ var Semantizer = (function () {
             backButton.on("click", function () {
                 self.currentMappingCard = null;
                 self.closeCard();
-                self.drawGuessGraph();
+                Semantizer_Classes.drawGuessGraph();
             });
             $("#semantizer_mappingBack").remove();
             $("#" + self.graphDivId).append(backButton);
-            self.renderStepLegend(legendKeys);
+            Semantizer_Classes.renderStepLegend(legendKeys);
         });
     };
 
@@ -2670,7 +2371,7 @@ var Semantizer = (function () {
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
-            $("<div class='masterData-optionTitle'>").text(self.getClassLabel(self.currentSource, classMapping.classLabel)),
+            $("<div class='masterData-optionTitle'>").text(Semantizer_Classes.getClassLabel(self.currentSource, classMapping.classLabel)),
             $("<div>").text("Table " + classMapping.table + (classMapping.otherTables.length > 0 ? ", also " + classMapping.otherTables.join(", ") : "")),
         );
         if (classMapping.error) {
@@ -2752,7 +2453,7 @@ var Semantizer = (function () {
         var prefixInput = $("<input type='text' size='10' placeholder='prefix'>").val(instance.prefixURI);
         var prefixSeparator = $("<span class='masterData-uriBase'>");
         var uriValue = $("<span class='masterData-uriValue'>")
-            .css("background", self.getLegendItem("Column").color)
+            .css("background", Semantizer_Classes.getLegendItem("Column").color)
             .text(self.getUriSampleValue(instance, identifierEvidence))
             .attr("title", "value of " + identifierText);
         var suffixInput = $("<input type='text' size='6' placeholder='suffix'>").val(instance.suffixURI || "");
@@ -2904,8 +2605,11 @@ var Semantizer = (function () {
     // a column another class maps onto this one: what it gives, and the card where it is chosen
     self.getForeignColumnRow = function (cardState, mappingColumn) {
         var columnHelp = self.getMappingColumnHelp(cardState.classMapping, mappingColumn.columnsKey, mappingColumn.columnMapping);
-        var columnChip = $("<span class='masterData-column'>").css("background", self.getLegendItem("Column").color).text(mappingColumn.columnsKey).attr("title", columnHelp.evidenceText);
-        var ownerButton = $("<button type='button' class='masterData-optionChip'>").text("on the " + self.getClassLabel(self.currentSource, mappingColumn.ownerClassLabel) + " card");
+        var columnChip = $("<span class='masterData-column'>")
+            .css("background", Semantizer_Classes.getLegendItem("Column").color)
+            .text(mappingColumn.columnsKey)
+            .attr("title", columnHelp.evidenceText);
+        var ownerButton = $("<button type='button' class='masterData-optionChip'>").text("on the " + Semantizer_Classes.getClassLabel(self.currentSource, mappingColumn.ownerClassLabel) + " card");
         ownerButton.on("click", function () {
             self.showMappingCard({ data: { type: "Class", label: mappingColumn.ownerClassLabel } });
         });
@@ -2919,7 +2623,7 @@ var Semantizer = (function () {
         var classMapping = cardState.classMapping;
         var columnHelp = self.getMappingColumnHelp(classMapping, columnsKey, columnMapping);
         var reason = columnHelp.reason;
-        var columnChip = $("<span class='masterData-column'>").css("background", self.getLegendItem("Column").color).text(columnsKey).attr("title", columnHelp.evidenceText);
+        var columnChip = $("<span class='masterData-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsKey).attr("title", columnHelp.evidenceText);
         var pickedOption = self.getPickedMappingOption(cardState, columnsKey, columnMapping);
         var isUserOption = Boolean(cardState.userOptionByColumns[columnsKey]);
         var optionChip = $("<button type='button' class='masterData-optionChip'>")
@@ -3001,7 +2705,7 @@ var Semantizer = (function () {
     // each choice an example of what rows give
     self.getMappingOtherDiv = function (cardState, columnsKey) {
         var classMapping = cardState.classMapping;
-        var classText = self.getClassLabel(self.currentSource, classMapping.classLabel);
+        var classText = Semantizer_Classes.getClassLabel(self.currentSource, classMapping.classLabel);
         var getKindExample = function (kind) {
             var kindExample = $("<div class='masterData-example'>").text(self.mappingKindExamples[kind]);
             return kindExample;
@@ -3038,7 +2742,7 @@ var Semantizer = (function () {
                 var shownIris = matchingIris.slice(0, self.propertySearchResultCount);
                 shownIris.forEach(function (propertyIri) {
                     var property = propertyByIri[propertyIri];
-                    var propertyText = self.getClassLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
+                    var propertyText = Semantizer_Classes.getClassLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
                     var propertyButton = $("<button type='button' class='masterData-optionChip'>").text(propertyText).attr("title", propertyIri);
                     propertyButton.on("click", function () {
                         setUserOption({ kind: "existingProperty", propertyIri: propertyIri, propertyLabel: property.label, propertySource: property.source, range: property.range || "xsd:string" });
@@ -3173,7 +2877,7 @@ var Semantizer = (function () {
             return;
         }
         self.currentGuess = guess;
-        self.drawGuessGraph();
+        Semantizer_Classes.drawGuessGraph();
         if ($("#semantizer_card").children().length == 0) {
             return;
         }
@@ -3205,208 +2909,8 @@ var Semantizer = (function () {
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
         var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
         var decision = changedEntry.decision || { readingIndex: card.readingIndex, superClassId: pickedSuperClassId };
-        self.entryCard = { entry: changedEntry, readings: self.getReadings(changedEntry), readingIndex: decision.readingIndex, superClassId: decision.superClassId };
-        self.renderEntryCard();
-    };
-
-    self.showEntryCard = function (node) {
-        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = node && self.entryByNodeId[node.id];
-        // a superclass, an edge or the blank canvas
-        if (!guessEntry) {
-            return;
-        }
-        var decision = guessEntry.decision || { readingIndex: 0, superClassId: null };
-        self.currentLinkCard = null;
-        self.entryCard = { entry: guessEntry, readings: self.getReadings(guessEntry), readingIndex: decision.readingIndex, superClassId: decision.superClassId };
-        self.renderEntryCard();
-    };
-
-    // the card of one entry: what one of its rows denotes, laid out from the data its evidence query read, then the
-    // superclass of its class under the reading chosen
-    self.renderEntryCard = function () {
-        var card = self.entryCard;
-        var entry = card.entry;
-        var getStepTitle = function (stepNumber, title) {
-            var stepTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(stepNumber), $("<span>").text(title));
-            return stepTitle;
-        };
-        var getOptionButton = function (isSelected, titleElements, fields, onPick) {
-            var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), self.getFieldsTable(fields));
-            optionButton.on("click", onPick);
-            return optionButton;
-        };
-        var cardDiv = $("#semantizer_card");
-        cardDiv.empty();
-        var classification = self.getClassification(entry, card.readingIndex);
-        var localClassLabel = (classification.classKind == "newClass" && classification.classLabel) || entry.label;
-        var classLabel = self.getClassLabel(self.currentSource, localClassLabel);
-        var headerPanel = $("<div class='masterData-panel'>");
-        headerPanel.append(
-            $("<span class='masterData-class'>").text(classLabel),
-            self.getFieldsTable([
-                ["Definition", entry.definition],
-                ["Tables", (entry.tables || []).join(", ")],
-                ["Columns", (entry.columns || []).join(", ")],
-                ["Also claimed", (entry.contestedTables || []).join(", ")],
-                ["Data", entry.hasNoData ? "none, no relation" : null],
-            ]),
-        );
-        cardDiv.append(headerPanel);
-
-        var stepNumber = 1;
-        // what the data say under a reading, the real rows showing it, and the question settling it
-        // one box per reading: what the data say, its example rows and the question for the business folded under it
-        var getReadingEvidence = function (reading) {
-            var readingEvidence = $("<div class='masterData-readingEvidence'>");
-            var moreDetails = $("<details>").append($("<summary>").text("More details"), self.getFieldsTable([["In the data", reading.inData]]));
-            if (reading.example) {
-                var exampleTable = $("<table class='masterData-evidenceTable'>");
-                var headerCells = reading.example.columns.map((column) => $("<th>").text(column));
-                exampleTable.append($("<tr>").append(headerCells));
-                reading.example.rows.forEach(function (exampleRow) {
-                    var valueCells = exampleRow.map((value) => $("<td>").text(value));
-                    exampleTable.append($("<tr>").append(valueCells));
-                });
-                moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
-            }
-            moreDetails.append(self.getFieldsTable([["Ask the business", reading.askBusiness]]));
-            readingEvidence.append(moreDetails);
-            return readingEvidence;
-        };
-        // a guess saved before the readings shared the class of the entry: each reading has its own class, picked first
-        var readingClassKeys = new Set(card.readings.map((reading) => reading.classKey));
-        var isReadingPickedFirst = readingClassKeys.size > 1;
-        if (card.readings.length > 1 && !isReadingPickedFirst) {
-            var rowsDiv = $("<div class='masterData-stepContent'>");
-            rowsDiv.append($("<div class='masterData-step'>").text("One row is"));
-            card.readings.forEach(function (reading) {
-                var readingBox = $("<div class='masterData-readingBox'>").append(
-                    $("<div>").append($("<b>").text(reading.label + ": "), $("<span>").text(self.getRowIsText(reading))),
-                    getReadingEvidence(reading),
-                );
-                rowsDiv.append(readingBox);
-            });
-            cardDiv.append(rowsDiv);
-        }
-        if (isReadingPickedFirst) {
-            var readingsDiv = $("<div class='masterData-stepContent'>");
-            readingsDiv.append(getStepTitle(stepNumber, "One row is"));
-            stepNumber++;
-            card.readings.forEach(function (reading, readingIndex) {
-                var titleElements = [$("<span>").text(reading.label)];
-                // the first reading is the one the data point to most
-                if (readingIndex == 0) {
-                    titleElements.push($("<span class='masterData-badge'>").text("Data point here"));
-                }
-                var pickReading = function () {
-                    card.readingIndex = readingIndex;
-                    card.superClassId = null;
-                    self.renderEntryCard();
-                };
-                var readingBox = $("<div class='masterData-readingBox'>").append(
-                    getOptionButton(readingIndex == card.readingIndex, titleElements, [["", self.getRowIsText(reading)]], pickReading),
-                    getReadingEvidence(reading),
-                );
-                readingsDiv.append(readingBox);
-            });
-            cardDiv.append(readingsDiv);
-        }
-
-        var superClassDiv = $("<div class='masterData-stepContent'>");
-        superClassDiv.append(getStepTitle(stepNumber, "Superclass"));
-        var writtenText = "nothing chosen yet";
-        var isChoiceOpen = classification.classKind == "newClass";
-        if (classification.classKind == "existingClass") {
-            var importedLabel = self.getClassLabel(classification.classSource, classification.classLabel);
-            superClassDiv.append($("<div class='masterData-note'>").text(importedLabel + " already denotes it: taken as it is, no new class and no superclass."));
-            writtenText = classLabel + " is " + importedLabel;
-        } else if (!isChoiceOpen) {
-            superClassDiv.append($("<div class='masterData-note'>").text("Not classified: " + classification.reason));
-        } else {
-            classification.parentOptions.forEach(function (parentOption) {
-                var parentLabel = self.getClassLabel(parentOption.parentSource, parentOption.parentLabel);
-                var isSelected = card.superClassId == parentOption.parentId;
-                if (isSelected) {
-                    writtenText = classLabel + " subClassOf " + parentLabel;
-                }
-                var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", parentOption.probability + "%");
-                var probability = $("<div class='masterData-probability'>").append(
-                    $("<div class='masterData-probabilityBar'>").append(probabilityFill),
-                    $("<span>").text(parentOption.probability + "%"),
-                );
-                var pickSuperClass = function () {
-                    card.superClassId = parentOption.parentId;
-                    self.renderEntryCard();
-                };
-                var localClass = self.getLocalClass(parentOption);
-                // a reading named only when the row may denote several things
-                var superClassFields = [
-                    ["If a row is", parentOption.readings && card.readings.length > 1 ? parentOption.readings.join(", ") : null],
-                    ["Under", localClass ? localClass.superClassLabel : null],
-                    ["Impact", parentOption.impact],
-                ];
-                var superClassButton = getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, pickSuperClass);
-                superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == card.pointedSuperClassId));
-            });
-        }
-        cardDiv.append(superClassDiv);
-
-        var split = classification.split;
-        if (split && !entry.decision) {
-            var splitParentLabel = self.getClassLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
-            var splitButton = $("<button type='button' class='masterData-applyButton'>").text("Split into two classes");
-            splitButton.on("click", function () {
-                self.changeGuessByHand("split_entry", { entry: entry.label });
-            });
-            cardDiv.append(
-                $("<div class='masterData-stepContent'>").append(
-                    $("<div class='masterData-step'>").text("Two meanings at once?"),
-                    self.getFieldsTable([
-                        ["Second class", split.newLabel + " subClassOf " + splitParentLabel],
-                        ["Why", split.reason],
-                    ]),
-                    splitButton,
-                ),
-            );
-        }
-
-        var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
-        applyButton.prop("disabled", isChoiceOpen && !card.superClassId);
-        applyButton.on("click", function () {
-            self.applyDecision(entry, { readingIndex: card.readingIndex, superClassId: card.superClassId });
-        });
-        // nothing written yet: every superclass goes on to the links, which settle it
-        var leaveOpenButton = $("<button type='button' class='masterData-applyButton'>").text("Leave open until the relations");
-        leaveOpenButton.prop("disabled", !isChoiceOpen || Boolean(entry.decision));
-        leaveOpenButton.on("click", function () {
-            self.applyDecision(entry, { readingIndex: card.readingIndex, superClassId: null, isLeftToLinks: true });
-        });
-        if (entry.decision && entry.decision.isLeftToLinks) {
-            writtenText = "nothing yet, the relations settle the superclass";
-        }
-        // back to the options of the AI, the upper class taken as the class included
-        var isClassReplaced = card.readings.some((reading) => reading.replacedClassification);
-        // on a class born of a split, the undo gives the split back to the class it came from
-        var undoButton = $("<button type='button' class='masterData-applyButton'>").text(entry.splitFrom ? "Undo the split" : "Undo the choice");
-        undoButton.prop("disabled", !entry.decision && !isClassReplaced && !entry.splitFrom);
-        undoButton.on("click", function () {
-            self.changeGuessByHand("undo_decision", { entry: entry.label });
-        });
-        var footer = $("<div class='masterData-footer'>");
-        footer.append(
-            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written"), $("<span>").text(writtenText)),
-            $("<div class='masterData-footerButtons'>").append(undoButton, leaveOpenButton, applyButton),
-        );
-        cardDiv.append(footer);
-        self.openCard(entry.label);
-    };
-
-    // what one row is under a reading, without the "One row is" its title already says
-    self.getRowIsText = function (reading) {
-        var rowIsText = (reading.rowIs || "").replace(self.rowIsPrefixRegex, "");
-        return rowIsText;
+        self.entryCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: decision.readingIndex, superClassId: decision.superClassId };
+        Semantizer_Classes.renderEntryCard();
     };
 
     // a change of the change_guess tool of the chat, made by the user from the graph or a card; the guess comes back as
@@ -3454,14 +2958,14 @@ var Semantizer = (function () {
         var html = "";
         if (self.popupMenuEntry) {
             html += '    <span class="popupMenuItem" onclick="Semantizer.showClassChoiceDialog()">Choose the class</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer.renameEntry()">Rename</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameEntry()">Rename</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer.showDefinitionDialog()">Definition</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer.showEntryTablesDialog()">Tables</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer.showAddReadingDialog()">Add a reading</span>';
-            if (self.getReadings(self.popupMenuEntry).length > 1) {
+            if (Semantizer_Classes.getReadings(self.popupMenuEntry).length > 1) {
                 html += '    <span class="popupMenuItem" onclick="Semantizer.showRemoveReadingDialog()">Remove a reading</span>';
             }
-            html += '    <span class="popupMenuItem" onclick="Semantizer.removeEntry()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeEntry()">Remove</span>';
         } else if (self.popupMenuLink) {
             html += '    <span class="popupMenuItem" onclick="Semantizer.showLinkPropertyDetails()">Property details</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer.showPropertyChoiceDialog()">Choose the property</span>';
@@ -3479,36 +2983,6 @@ var Semantizer = (function () {
         point.x = event.x;
         point.y = event.y;
         PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
-    };
-
-    // the reading a change acts on: the one picked on the card of the entry, else the one decided, else the first
-    self.getEntryReadingIndex = function (guessEntry) {
-        var isCardOfEntry = Boolean(self.entryCard) && self.entryCard.entry.label == guessEntry.label;
-        var decidedReadingIndex = guessEntry.decision ? guessEntry.decision.readingIndex : 0;
-        var readingIndex = isCardOfEntry ? self.entryCard.readingIndex : decidedReadingIndex;
-        return readingIndex;
-    };
-
-    self.renameEntry = function () {
-        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = self.popupMenuEntry;
-        var readingIndex = self.getEntryReadingIndex(guessEntry);
-        var classification = self.getClassification(guessEntry, readingIndex);
-        var newLabel = prompt("New name of " + guessEntry.label, classification.classLabel || guessEntry.label);
-        if (!newLabel) {
-            return;
-        }
-        var reading = self.getReadings(guessEntry)[readingIndex];
-        self.changeGuessByHand("update_class", { entry: guessEntry.label, reading: reading.label, newLabel: newLabel });
-    };
-
-    self.removeEntry = function () {
-        PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = self.popupMenuEntry;
-        if (!confirm("Remove " + guessEntry.label + " from the guess?")) {
-            return;
-        }
-        self.changeGuessByHand("remove_entry", { entry: guessEntry.label });
     };
 
     self.showLinkPropertyDetails = function () {
@@ -3637,7 +3111,7 @@ var Semantizer = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var currentTables = self.getEntryDataNames(guessEntry).filter((dataName) => Object.hasOwn(columnsByTable, dataName));
+            var currentTables = Semantizer_Classes.getEntryDataNames(guessEntry).filter((dataName) => Object.hasOwn(columnsByTable, dataName));
             var fields = [
                 { name: "tables", label: "Tables holding the rows of " + guessEntry.label + ", the main one first", kind: "tables", value: currentTables, options: Object.keys(columnsByTable).sort() },
             ];
@@ -3650,7 +3124,7 @@ var Semantizer = (function () {
     self.showDefinitionDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var guessEntry = self.popupMenuEntry;
-        var reading = self.getReadings(guessEntry)[self.getEntryReadingIndex(guessEntry)];
+        var reading = Semantizer_Classes.getReadings(guessEntry)[Semantizer_Classes.getEntryReadingIndex(guessEntry)];
         var fields = [{ name: "definition", label: "Definition of the class of " + guessEntry.label, kind: "textarea", value: reading.definition || guessEntry.definition }];
         self.showFormDialog("Definition of " + guessEntry.label, fields, function (values) {
             self.changeGuessByHand("update_class", { entry: guessEntry.label, reading: reading.label, definition: values.definition }, self.closeChoiceDialog);
@@ -3676,7 +3150,7 @@ var Semantizer = (function () {
     self.showRemoveReadingDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var guessEntry = self.popupMenuEntry;
-        var readingLabels = self.getReadings(guessEntry).map((reading) => reading.label);
+        var readingLabels = Semantizer_Classes.getReadings(guessEntry).map((reading) => reading.label);
         var fields = [{ name: "reading", label: "Reading to remove", kind: "select", options: readingLabels }];
         self.showFormDialog("Remove a reading of " + guessEntry.label, fields, function (values) {
             self.changeGuessByHand("remove_reading", { entry: guessEntry.label, reading: values.reading }, self.closeChoiceDialog);
@@ -3759,7 +3233,7 @@ var Semantizer = (function () {
     // the tree of the Classes or Properties choice of the AI Mapping Modeler, in a dialog: the AI proposal with its
     // probabilities first, then the terms of each upper ontology, filtered by the search field
     self.showChoiceDialog = function (title, proposalNodes, termsKey, rootLabel, treeOptions) {
-        var classColor = self.getLegendItem("Class").color;
+        var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var getRootText = function (label) {
             var rootSpan = $("<span>").css({ "font-weight": "bold", color: classColor }).text(label);
             return rootSpan[0].outerHTML;
@@ -3778,7 +3252,7 @@ var Semantizer = (function () {
     };
 
     self.openChoiceTree = function (title, jstreeData, upperOntologies, termsKey, treeOptions) {
-        var classColor = self.getLegendItem("Class").color;
+        var classColor = Semantizer_Classes.getLegendItem("Class").color;
         upperOntologies.forEach(function (upperOntology) {
             jstreeData.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, classColor), data: {} });
             var ontologyModel = Config.ontologiesVocabularyModels[upperOntology];
@@ -3830,18 +3304,18 @@ var Semantizer = (function () {
     self.showClassChoiceDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var guessEntry = self.popupMenuEntry;
-        var readingIndex = self.getEntryReadingIndex(guessEntry);
-        var reading = self.getReadings(guessEntry)[readingIndex];
-        var classification = self.getClassification(guessEntry, readingIndex);
-        var classColor = self.getLegendItem("Class").color;
+        var readingIndex = Semantizer_Classes.getEntryReadingIndex(guessEntry);
+        var reading = Semantizer_Classes.getReadings(guessEntry)[readingIndex];
+        var classification = Semantizer_Classes.getClassification(guessEntry, readingIndex);
+        var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var proposalNodes = [];
         if (classification.classKind == "existingClass") {
-            var existingClassText = "is " + self.getClassLabel(classification.classSource, classification.classLabel);
+            var existingClassText = "is " + Semantizer_Classes.getClassLabel(classification.classSource, classification.classLabel);
             proposalNodes.push({ id: "aiProposal|existingClass", parent: "aiProposal", text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, classColor), data: { isExistingClass: true } });
         }
         var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
         parentOptions.forEach(function (parentOption, parentIndex) {
-            var parentText = "subclass of " + self.getClassLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
+            var parentText = "subclass of " + Semantizer_Classes.getClassLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
             proposalNodes.push({
                 id: "aiProposal|" + parentIndex,
                 parent: "aiProposal",
@@ -3910,7 +3384,7 @@ var Semantizer = (function () {
         var proposalNodes = self.getVisibleLinkOptions(link).map(function (option, optionIndex) {
             var optionText =
                 self.getAssumptionText(option) +
-                self.getClassLabel(option.propertySource, option.propertyLabel) +
+                Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel) +
                 (option.inverse ? " (inverse)" : "") +
                 AIColumnClassSuggestion.getProbabilityText(option);
             var proposalNode = {
@@ -3967,7 +3441,7 @@ var Semantizer = (function () {
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
     // classStep names the step of the entry when it is not the step shown
     self.applyDecision = function (guessEntry, decision, classStep, callback) {
-        var reading = self.getReadings(guessEntry)[decision.readingIndex];
+        var reading = Semantizer_Classes.getReadings(guessEntry)[decision.readingIndex];
         var decideInput = {
             step: classStep,
             entry: guessEntry.label,
@@ -3989,11 +3463,11 @@ var Semantizer = (function () {
             if (isDecisionApplied || !classGuess) {
                 return;
             }
-            var classEntry = self.getGuessEntries(classGuess).find((guessEntry) => self.getDecidedClassLabel(guessEntry, classGuess) == assumption.class);
+            var classEntry = self.getGuessEntries(classGuess).find((guessEntry) => Semantizer_Classes.getDecidedClassLabel(guessEntry, classGuess) == assumption.class);
             if (!classEntry) {
                 return;
             }
-            var parentOptions = self.getDecidedClassification(classEntry, classGuess).parentOptions || [];
+            var parentOptions = Semantizer_Classes.getDecidedClassification(classEntry, classGuess).parentOptions || [];
             var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
             if (assumption.superClass && !assumedParent) {
                 return;

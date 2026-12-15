@@ -88,21 +88,21 @@ var MappingModelerPlusChat = (function () {
         ChatBotInterface.clearUnderGraph();
     };
 
-    // tableEvent: { purpose, sql, columns, rows }, values of the database, never read as html
-    self.getQueryResultEntry = function (tableEvent) {
-        var tableEntry = $("<div class='chatBotInterface-turn-assistant'>");
-        tableEntry.append($("<p>").text(tableEvent.purpose));
+    // resultTableEvent: { purpose, sql, columns, rows }, values of the database, never read as html
+    self.showResultTable = function (resultTableEvent) {
+        var resultTableTurn = $("<div class='chatBotInterface-turn-assistant'>");
+        resultTableTurn.append($("<p>").text(resultTableEvent.purpose));
         var resultTable = $("<table class='masterData-evidenceTable'>");
-        var headerCells = tableEvent.columns.map((column) => $("<th>").text(column));
+        var headerCells = resultTableEvent.columns.map((column) => $("<th>").text(column));
         resultTable.append($("<tr>").append(headerCells));
-        tableEvent.rows.forEach(function (resultRow) {
+        resultTableEvent.rows.forEach(function (resultRow) {
             var valueCells = resultRow.map((value) => $("<td>").text(value));
             resultTable.append($("<tr>").append(valueCells));
         });
-        tableEntry.append($("<div class='masterData-evidence'>").append(resultTable));
-        var sqlDetails = $("<details>").append($("<summary>").text("SQL"), $("<pre>").append($("<code>").text(tableEvent.sql)));
-        tableEntry.append(sqlDetails);
-        return tableEntry;
+        resultTableTurn.append($("<div class='masterData-evidence'>").append(resultTable));
+        var sqlDetails = $("<details>").append($("<summary>").text("SQL"), $("<pre>").append($("<code>").text(resultTableEvent.sql)));
+        resultTableTurn.append(sqlDetails);
+        ChatBotInterface.appendEntry(resultTableTurn);
     };
 
     self.onProgressEvent = function (progressEvent, requestState) {
@@ -130,8 +130,8 @@ var MappingModelerPlusChat = (function () {
         } else if (progressEvent.type == "guessChange") {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(progressEvent.summary));
             MappingModelerPlus.replaceGuess(progressEvent.guessKey, progressEvent.guess, progressEvent.nextGuesses);
-        } else if (progressEvent.type == "table") {
-            ChatBotInterface.appendEntry(self.getQueryResultEntry(progressEvent));
+        } else if (progressEvent.type == "resultTable") {
+            self.showResultTable(progressEvent);
         } else if (progressEvent.type == "answer") {
             requestState.hasAnswered = true;
             // the tool calls of the answer go back to the model with the next question

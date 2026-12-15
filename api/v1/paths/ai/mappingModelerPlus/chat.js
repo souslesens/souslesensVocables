@@ -242,7 +242,7 @@ export default function () {
             const runSql = async function (toolInput) {
                 const queryResult = await runEvidenceQuery(connection, clientDriver, String(toolInput.sql || ""));
                 if (!queryResult.error) {
-                    sendProgress({ type: "table", purpose: toolInput.purpose, sql: toolInput.sql, columns: queryResult.columns, rows: queryResult.rows });
+                    sendProgress({ type: "resultTable", purpose: toolInput.purpose, sql: toolInput.sql, columns: queryResult.columns, rows: queryResult.rows });
                     answerQueries.push({ purpose: toolInput.purpose, sql: toolInput.sql, columns: queryResult.columns, rows: queryResult.rows.slice(0, loggedRowCount) });
                 }
                 return queryResult;
@@ -309,7 +309,7 @@ export default function () {
         description:
             "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and important classes guesses of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
-            "textDelta, toolCall, toolResult, table { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, guess, nextGuesses } for each change of the guess the user asked for, " +
+            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, guess, nextGuesses } for each change of the guess the user asked for, " +
             "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +
             "the next question sends them back, and the model reads the last " +
             keptToolResultCount +

@@ -150,7 +150,6 @@ var MappingModelerPlusChat = (function () {
         inputElement.val("");
         ChatBotInterface.growInput();
         ChatBotInterface.closeHistoryMenu();
-        // not crypto.randomUUID: it exists in a secure context only, and a server may be reached over http
         if (!self.conversationId) {
             var randomDigits = Math.random().toString(36);
             self.conversationId = Date.now().toString(36) + "-" + randomDigits.substring(2);

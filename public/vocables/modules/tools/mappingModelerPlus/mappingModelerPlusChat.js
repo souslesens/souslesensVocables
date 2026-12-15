@@ -4,6 +4,7 @@ import ChatBotInterface from "../../shared/chatBotInterface.js";
 // the conversation about the master data guess and the data of the database, under the graph
 var MappingModelerPlusChat = (function () {
     var self = {};
+    self.chatRoute = "/ai/mappingModelerPlus/chat";
     // the conversation as the chat route takes it
     self.messages = [];
     self.isWaitingForAnswer = false;
@@ -106,6 +107,10 @@ var MappingModelerPlusChat = (function () {
     };
 
     self.handleStreamEvent = function (streamEvent, requestState) {
+        // a request stopped by another database or a new conversation
+        if (self.currentRequest !== requestState) {
+            return;
+        }
         if (streamEvent.type == "textDelta") {
             return ChatBotInterface.writeLiveTurn(requestState, streamEvent.text);
         }
@@ -165,49 +170,44 @@ var MappingModelerPlusChat = (function () {
         var requestBody = MappingModelerPlus.getChatContext();
         requestBody.messages = self.messages;
         requestState.context = requestBody;
-        var onStreamEvent = function (streamEvent) {
-            // a request stopped by another database or a new conversation
-            if (self.currentRequest !== requestState) {
-                return;
-            }
-            self.handleStreamEvent(streamEvent, requestState);
-        };
-        var onStreamEnd = function (errorText, errorBody) {
-            if (self.currentRequest !== requestState) {
-                return;
-            }
-            // a restart of the server forgets the ontologies of the source: prepared again, the question goes again, once
-            if (errorBody && errorBody.isSourceNotPrepared && !requestState.isSourcePreparedAgain) {
-                requestState.isSourcePreparedAgain = true;
-                ChatBotInterface.setWorking(true, "Preparing the ontologies of the source");
-                return MappingModelerPlus.prepareSource(requestBody.databaseId, function (prepareError) {
-                    if (self.currentRequest !== requestState) {
-                        return;
-                    }
-                    if (prepareError) {
-                        return onStreamEnd("the ontologies of the source are not prepared: " + prepareError);
-                    }
-                    self.postStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onStreamEvent, onStreamEnd);
-                });
-            }
-            self.currentRequest = null;
-            self.isWaitingForAnswer = false;
-            ChatBotInterface.setSendButtonStop(false);
-            ChatBotInterface.setWorking(false);
-            var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");
-            if (!stopError) {
-                return self.saveConversation(requestState.context);
-            }
-            if (requestState.liveTurn) {
-                requestState.liveTurn.remove();
-            }
-            ChatBotInterface.appendEntry($("<div class='chatBotInterface-turn-error'>").text(stopError));
-            // the unanswered message goes back to the input, to be sent again
-            self.messages.pop();
-            inputElement.val(messageText);
-            ChatBotInterface.growInput();
-        };
-        self.postStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onStreamEvent, onStreamEnd);
+        self.postStream(requestState);
+    };
+
+    self.handleStreamEnd = function (errorText, errorBody, requestState) {
+        // a request stopped by another database or a new conversation
+        if (self.currentRequest !== requestState) {
+            return;
+        }
+        // a restart of the server forgets the ontologies of the source: prepared again, the question goes again, once
+        if (errorBody && errorBody.isSourceNotPrepared && !requestState.isSourcePreparedAgain) {
+            requestState.isSourcePreparedAgain = true;
+            ChatBotInterface.setWorking(true, "Preparing the ontologies of the source");
+            return MappingModelerPlus.prepareSource(requestState.context.databaseId, function (prepareError) {
+                if (self.currentRequest !== requestState) {
+                    return;
+                }
+                if (prepareError) {
+                    return self.handleStreamEnd("the ontologies of the source are not prepared: " + prepareError, null, requestState);
+                }
+                self.postStream(requestState);
+            });
+        }
+        self.currentRequest = null;
+        self.isWaitingForAnswer = false;
+        ChatBotInterface.setSendButtonStop(false);
+        ChatBotInterface.setWorking(false);
+        var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");
+        if (!stopError) {
+            return self.saveConversation(requestState.context);
+        }
+        if (requestState.liveTurn) {
+            requestState.liveTurn.remove();
+        }
+        ChatBotInterface.appendEntry($("<div class='chatBotInterface-turn-error'>").text(stopError));
+        // the unanswered message goes back to the input, to be sent again
+        var unansweredMessage = self.messages.pop();
+        $("#chatBotInterface-input").val(unansweredMessage.content);
+        ChatBotInterface.growInput();
     };
 
     // the tables of the answers are not kept, their text is
@@ -273,12 +273,12 @@ var MappingModelerPlusChat = (function () {
     };
 
     // the route answers one JSON event per line; an error met before it started answers plain JSON
-    self.postStream = function (route, requestBody, abortSignal, onStreamEvent, onStreamEnd) {
-        fetch(Config.apiUrl + route, {
+    self.postStream = function (requestState) {
+        fetch(Config.apiUrl + self.chatRoute, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(requestBody),
-            signal: abortSignal,
+            body: JSON.stringify(requestState.context),
+            signal: requestState.abortController.signal,
         })
             .then(function (response) {
                 if (!response.ok) {
@@ -292,20 +292,20 @@ var MappingModelerPlusChat = (function () {
                         } catch (_parseError) {
                             errorMessage = errorText;
                         }
-                        onStreamEnd("could not start: " + errorMessage, errorBody);
+                        self.handleStreamEnd("could not start: " + errorMessage, errorBody, requestState);
                     });
                 }
-                return self.readStreamEvents(response.body.getReader(), new TextDecoder(), "", onStreamEvent, onStreamEnd);
+                return self.readStreamEvents(response.body.getReader(), new TextDecoder(), "", requestState);
             })
             .catch(function (error) {
-                onStreamEnd(error.message);
+                self.handleStreamEnd(error.message, null, requestState);
             });
     };
 
-    self.readStreamEvents = function (reader, decoder, pendingText, onStreamEvent, onStreamEnd) {
+    self.readStreamEvents = function (reader, decoder, pendingText, requestState) {
         return reader.read().then(function (chunk) {
             if (chunk.done) {
-                return onStreamEnd(null);
+                return self.handleStreamEnd(null, null, requestState);
             }
             var receivedText = pendingText + decoder.decode(chunk.value, { stream: true });
             var lines = receivedText.split("\n");
@@ -313,10 +313,10 @@ var MappingModelerPlusChat = (function () {
             var unfinishedLine = lines.pop();
             lines.forEach(function (line) {
                 if (line) {
-                    onStreamEvent(JSON.parse(line));
+                    self.handleStreamEvent(JSON.parse(line), requestState);
                 }
             });
-            return self.readStreamEvents(reader, decoder, unfinishedLine, onStreamEvent, onStreamEnd);
+            return self.readStreamEvents(reader, decoder, unfinishedLine, requestState);
         });
     };
 

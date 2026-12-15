@@ -105,41 +105,39 @@ var MappingModelerPlusChat = (function () {
         ChatBotInterface.appendEntry(resultTableTurn);
     };
 
-    self.onProgressEvent = function (progressEvent, requestState) {
-        if (progressEvent.type == "textDelta") {
-            return ChatBotInterface.writeLiveTurn(requestState, progressEvent.text);
+    self.handleStreamEvent = function (streamEvent, requestState) {
+        if (streamEvent.type == "textDelta") {
+            return ChatBotInterface.writeLiveTurn(requestState, streamEvent.text);
         }
         // the text written before a query stays as it was streamed, the next turn writes below the table
-        if (progressEvent.type == "toolCall" || progressEvent.type == "answer") {
+        if (streamEvent.type == "toolCall" || streamEvent.type == "answer") {
             var streamedTurn = requestState.liveTurn;
             requestState.liveTurn = null;
-            if (progressEvent.type == "answer" && streamedTurn) {
+            if (streamEvent.type == "answer" && streamedTurn) {
                 streamedTurn.remove();
             }
         }
-        if (progressEvent.type == "toolCall") {
-            ChatBotInterface.setWorking(true, self.toolCallsMessages[progressEvent.name] || progressEvent.name);
-        } else if (progressEvent.type == "toolResult") {
-            if (progressEvent.isError) {
-                var failedToolLine = $("<div class='chatBotInterface-tool-event'>").append(
-                    $("<span class='chatBotInterface-tool-outcome-error'>").text(progressEvent.name + " " + progressEvent.outcome),
-                );
+        if (streamEvent.type == "toolCall") {
+            ChatBotInterface.setWorking(true, self.toolCallsMessages[streamEvent.name] || streamEvent.name);
+        } else if (streamEvent.type == "toolResult") {
+            if (streamEvent.isError) {
+                var failedToolLine = $("<div class='chatBotInterface-tool-event'>").append($("<span class='chatBotInterface-tool-outcome-error'>").text(streamEvent.name + " " + streamEvent.outcome));
                 ChatBotInterface.appendEntry(failedToolLine);
             }
             ChatBotInterface.setWorking(true, "Thinking");
-        } else if (progressEvent.type == "guessChange") {
-            ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(progressEvent.summary));
-            MappingModelerPlus.replaceGuess(progressEvent.guessKey, progressEvent.guess, progressEvent.nextGuesses);
-        } else if (progressEvent.type == "resultTable") {
-            self.showResultTable(progressEvent);
-        } else if (progressEvent.type == "answer") {
+        } else if (streamEvent.type == "guessChange") {
+            ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(streamEvent.summary));
+            MappingModelerPlus.replaceGuess(streamEvent.guessKey, streamEvent.guess, streamEvent.nextGuesses);
+        } else if (streamEvent.type == "resultTable") {
+            self.showResultTable(streamEvent);
+        } else if (streamEvent.type == "answer") {
             requestState.hasAnswered = true;
             // the tool calls of the answer go back to the model with the next question
-            progressEvent.toolTurns.forEach((toolTurn) => self.messages.push(toolTurn));
-            self.messages.push({ role: "assistant", content: progressEvent.text });
-            ChatBotInterface.appendEntry(ChatBotInterface.assistantTurnHtml(progressEvent.text));
-        } else if (progressEvent.type == "error") {
-            requestState.streamError = progressEvent.error;
+            streamEvent.toolTurns.forEach((toolTurn) => self.messages.push(toolTurn));
+            self.messages.push({ role: "assistant", content: streamEvent.text });
+            ChatBotInterface.appendEntry(ChatBotInterface.assistantTurnHtml(streamEvent.text));
+        } else if (streamEvent.type == "error") {
+            requestState.streamError = streamEvent.error;
         }
     };
 
@@ -168,12 +166,12 @@ var MappingModelerPlusChat = (function () {
         var requestBody = MappingModelerPlus.getChatContext();
         requestBody.messages = self.messages;
         requestState.context = requestBody;
-        var onProgressEvent = function (progressEvent) {
+        var onStreamEvent = function (streamEvent) {
             // a request stopped by another database or a new conversation
             if (self.currentRequest !== requestState) {
                 return;
             }
-            self.onProgressEvent(progressEvent, requestState);
+            self.handleStreamEvent(streamEvent, requestState);
         };
         var onStreamEnd = function (errorText, errorBody) {
             if (self.currentRequest !== requestState) {
@@ -190,7 +188,7 @@ var MappingModelerPlusChat = (function () {
                     if (prepareError) {
                         return onStreamEnd("the ontologies of the source are not prepared: " + prepareError);
                     }
-                    self.postProgressStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
+                    self.postStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onStreamEvent, onStreamEnd);
                 });
             }
             self.currentRequest = null;
@@ -210,7 +208,7 @@ var MappingModelerPlusChat = (function () {
             inputElement.val(messageText);
             ChatBotInterface.growInput();
         };
-        self.postProgressStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onProgressEvent, onStreamEnd);
+        self.postStream("/ai/mappingModelerPlus/chat", requestBody, requestState.abortController.signal, onStreamEvent, onStreamEnd);
     };
 
     // the tables of the answers are not kept, their text is
@@ -276,7 +274,7 @@ var MappingModelerPlusChat = (function () {
     };
 
     // the route answers one JSON event per line; an error met before it started answers plain JSON
-    self.postProgressStream = function (route, requestBody, abortSignal, onProgressEvent, onStreamEnd) {
+    self.postStream = function (route, requestBody, abortSignal, onStreamEvent, onStreamEnd) {
         fetch(Config.apiUrl + route, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -298,14 +296,14 @@ var MappingModelerPlusChat = (function () {
                         onStreamEnd("could not start: " + errorMessage, errorBody);
                     });
                 }
-                return self.readProgressEvents(response.body.getReader(), new TextDecoder(), "", onProgressEvent, onStreamEnd);
+                return self.readStreamEvents(response.body.getReader(), new TextDecoder(), "", onStreamEvent, onStreamEnd);
             })
             .catch(function (error) {
                 onStreamEnd(error.message);
             });
     };
 
-    self.readProgressEvents = function (reader, decoder, pendingText, onProgressEvent, onStreamEnd) {
+    self.readStreamEvents = function (reader, decoder, pendingText, onStreamEvent, onStreamEnd) {
         return reader.read().then(function (chunk) {
             if (chunk.done) {
                 return onStreamEnd(null);
@@ -316,10 +314,10 @@ var MappingModelerPlusChat = (function () {
             var unfinishedLine = lines.pop();
             lines.forEach(function (line) {
                 if (line) {
-                    onProgressEvent(JSON.parse(line));
+                    onStreamEvent(JSON.parse(line));
                 }
             });
-            return self.readProgressEvents(reader, decoder, unfinishedLine, onProgressEvent, onStreamEnd);
+            return self.readStreamEvents(reader, decoder, unfinishedLine, onStreamEvent, onStreamEnd);
         });
     };
 

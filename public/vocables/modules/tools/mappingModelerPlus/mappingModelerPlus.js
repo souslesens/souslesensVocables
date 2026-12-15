@@ -111,7 +111,7 @@ var MappingModelerPlus = (function () {
     ];
     // step 6: the class whose mapping is open on the card, with the instance and the options picked on it, not applied yet
     self.currentMappingCard = null;
-    // how the card names each kind of mapping of prompts/mapping_guess.md
+    // how the card names each kind of mapping of prompts/mapping_guess.md, and the kinds older guesses still hold
     self.mappingKindLabels = {
         existingProperty: "existing property",
         newProperty: "new property",
@@ -157,17 +157,14 @@ var MappingModelerPlus = (function () {
         "xsd:boolean": "booleans",
         "xsd:anyURI": "urls",
     };
-    // what Other offers beside the properties, the kinds of mapping_guess.md that need no property; individualPerValue
-    // left out, it gives what implicitClass gives, one node per distinct value
-    self.mappingOtherKinds = ["implicitClass", "subclassPerValue", "splitValue", "identifierClass"];
-    self.mappingOtherKindLabels = { implicitClass: "one node per value", subclassPerValue: "one subclass per value", splitValue: "one node per code", identifierClass: "an identifier node" };
+    // what Other offers beside the properties, the kinds of mapping_guess.md that need no property
+    self.mappingOtherKinds = ["implicitClass", "subclassPerValue"];
+    self.mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
     // what rows give for each choice of Other
     self.mappingKindExamples = {
         existingProperty: 'order 4000123 has description "Replace pump seal"',
         implicitClass: 'planner "SMITH" on 40 orders: one node SMITH, the 40 orders point to it',
         subclassPerValue: 'type "PM02" on 500 orders: a class PM02 under the class, the 500 orders are PM02',
-        splitValue: '"PM01, PM02" in one cell: two nodes PM01 and PM02, the order points to both',
-        identifierClass: 'order 4000123 points to a node "tag 4000123", which has data of its own',
         unmapped: "nothing written",
     };
     self.exampleValueMaxLength = 30;
@@ -926,7 +923,7 @@ var MappingModelerPlus = (function () {
             valueGroup: { section: "nodes", label: "Group of values", color: self.mappingValueColumnColor, swatch: "ellipse" },
             rdfType: { section: "edges", label: "rdf:type", color: classEdgeColor, swatch: "line" },
             datatypeProperty: { section: "edges", label: "Datatype property", color: LegendOverlayWidget.defaultColors.edge.DatatypeProperty, swatch: "dashed" },
-            implicitClasses: { section: "edges", label: "Implicit classes, decided later", color: classEdgeColor, swatch: "dotted" },
+            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
             subClassOf: { section: "edges", label: "Superclass", color: classEdgeColor, swatch: "line" },
             possibleSuperClass: { section: "edges", label: "Possible superclass", color: classEdgeColor, swatch: "dashed" },
             declared: { section: "edges", label: "Declared key", color: self.linkArrowStyle.color, swatch: "line" },
@@ -2733,7 +2730,7 @@ var MappingModelerPlus = (function () {
     };
 
     // the class open in levels, as the card groups it: the class, the Id of each table typed by it, every value column on
-    // one line joined to its Id by its property, the groups of each table below; implicit classes are one node, decided later
+    // one line joined to its Id by its property, the groups of each table below; implicit classes are one node
     self.drawMappingClassGraph = function (cardMappingView) {
         var cardState = self.currentMappingCard;
         var classMapping = cardState.classMapping;
@@ -3406,7 +3403,7 @@ var MappingModelerPlus = (function () {
             ),
             $("<div class='masterData-otherChoice'>").append(
                 $("<b>").text("Make each value a node of its own"),
-                $("<div class='masterData-hint'>").text("linked to the " + classText + ", its class decided later"),
+                $("<div class='masterData-hint'>").text("linked to the " + classText + ", work in progress"),
                 kindButtons,
             ),
             $("<div class='masterData-otherChoice'>").append(leaveOutButton, getKindExample("unmapped")),

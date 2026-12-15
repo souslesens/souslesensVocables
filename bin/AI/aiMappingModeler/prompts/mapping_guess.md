@@ -19,16 +19,15 @@ Each option is one kind of this list:
 • existingProperty: a property of the list given, written on the class or on a resource of the row. Reuse one whenever its meaning fits: a description, a label, a creation date of the vocabularies of base.
 • newProperty: a new datatype property, when no property of the list fits. Name it after the concept of its value in lower camel case, with no prefix such as has: "serialNumber", not "SERIALNO" nor "hasSerialNumber".
 • subclassPerValue: the column holds codes, each naming a kind of the class, and many rows share each code: one subclass of the class per value.
-• individualPerValue: the column holds codes of a list, a priority, a status, a type, too few rows per code for a kind of their own or a list of its own: one individual per value, each row linked to its own.
-• implicitClass: the column names another object, a person, a team, a supplier, coming back over many rows: a class of its own, one instance per value.
-• identifierClass: an identifier living on its own, assigned, replaced or recorded with data of its own. A serial number identifies an item and stays a property of it.
-• splitValue: one value holds several codes, separated by spaces or commas: one individual per code, the row linked to each.
+• implicitClass: the column names another object, a person, a team, a supplier, or a code of a list, a status, a priority, coming back over many rows: a class of its own, one instance per value.
 • unmapped: the column says nothing of the business, or repeats another one; give the reason.
 • other: none of the kinds above fits; say what in the detail.
 Rules
 • A value describes the closest object: a part number, a model or catalog number, a rated or designed value describe the type of the item, not the item; a tag names a position, not the item placed there. Write it on that resource of the row when the row reaches it, on the class otherwise.
 • Read the values before trusting the SQL type: codes and digit strings with leading zeros are xsd:string; text holding dates gets xsd:date or xsd:dateTime with its dateFormat, "FR" for dd/mm/yyyy, "ISO-time" for ISO 8601; a column with no value is unmapped.
 • A value keeps its unit: when the column name or the values give it, say it in the detail.
+• An identifier is a property of the class, or the identifier of an implicitClass: never an object of its own.
+• One value holding several codes, separated by spaces or commas, is unmapped, with the reason "several codes in one value, to split before".
 • A column holding the foreign key of a resource of the row is the link to it, made by the step of the links: give it in unmapped, with the reason "link to" and the class.
 • A copy of the identifier, a technical counter, a date or a value the same on every row, the date of the extraction, a setting of the source software are unmapped.
 • Probabilities of the options of one column add up to 100. The first option is the one you would take.

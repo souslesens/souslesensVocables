@@ -19,7 +19,7 @@ const frequentValueCount = 6;
 const sampleRowCount = 5;
 const parallelModelCallCount = 3;
 // the kinds of mapping a column may take, as prompts/mapping_guess.md lists them
-const mappingKinds = ["existingProperty", "newProperty", "subclassPerValue", "individualPerValue", "implicitClass", "identifierClass", "splitValue", "unmapped", "other"];
+const mappingKinds = ["existingProperty", "newProperty", "subclassPerValue", "implicitClass", "unmapped", "other"];
 const uriTypes = ["fromLabel", "blankNode", "randomIdentifier"];
 const dateRanges = ["xsd:date", "xsd:dateTime"];
 const sqlDateTypeRegex = /date|timestamp/;

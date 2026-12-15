@@ -51,11 +51,6 @@ var Semantizer_RelationCard = (function () {
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
-        var getClassChip = function (classLabel) {
-            var isAssumedClass = arrowAssumption && arrowAssumption.class == classLabel;
-            var classText = classLabel + (isAssumedClass ? " as " + arrowAssumption.superClass : "");
-            return $("<span class='masterData-class'>").text(classText);
-        };
         var foreignKey = link.foreignKey;
         var keyPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
         if (foreignKey) {
@@ -105,7 +100,15 @@ var Semantizer_RelationCard = (function () {
             });
             keysDiv.append(keyButton);
         });
-        headerPanel.append($("<div class='masterData-optionTitle'>").append(getClassChip(link.fromClass), $("<span style='margin:0 8px'>").text("→"), getClassChip(link.toClass)), keysDiv, keyPanel);
+        headerPanel.append(
+            $("<div class='masterData-optionTitle'>").append(
+                self.getLinkClassChip(link.fromClass, arrowAssumption),
+                $("<span style='margin:0 8px'>").text("→"),
+                self.getLinkClassChip(link.toClass, arrowAssumption),
+            ),
+            keysDiv,
+            keyPanel,
+        );
         cardDiv.append(headerPanel);
         var optionsDiv = $("<div class='masterData-stepContent'>");
         optionsDiv.append($("<div class='masterData-step'>").text("Property"));
@@ -158,6 +161,12 @@ var Semantizer_RelationCard = (function () {
         footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenText)), undoButton);
         cardDiv.append(footer);
         Semantizer.openCard(link.fromClass + " -> " + link.toClass);
+    };
+
+    self.getLinkClassChip = function (classLabel, arrowAssumption) {
+        var isAssumedClass = arrowAssumption && arrowAssumption.class == classLabel;
+        var classText = classLabel + (isAssumedClass ? " as " + arrowAssumption.superClass : "");
+        return $("<span class='masterData-class'>").text(classText);
     };
 
     // the decision of a link goes in the keys of the database in the mapping, read again right before the write so

@@ -139,9 +139,6 @@ var Semantizer_Classes = (function () {
     // drawn as the mapping graph draws a mapped column: the entry at the bottom, its class above it, and for a new class
     // its possible superclasses above the class, dashed until one is applied, one tree per entry
     self.drawGuessGraph = function () {
-        var startViewScale = 0.8;
-        // in ms, the time the graph takes to end the fits of its opening
-        var startViewDuration = 4000;
         // only the mapping step has its legend, its list and its back button over the graph
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
@@ -153,14 +150,6 @@ var Semantizer_Classes = (function () {
         }
         var classLegendItem = self.getLegendItem("Class");
         var columnLegendItem = self.getLegendItem("Column");
-        // an element: vis.js would read a title string as html
-        var getTooltip = function (lines) {
-            var tooltip = $("<div style='max-width: 400px; white-space: normal'>");
-            lines.forEach(function (line) {
-                tooltip.append($("<div>").text(line));
-            });
-            return tooltip[0];
-        };
         var nodes = [];
         var edges = [];
         var legendKeys = new Set(["entry"]);
@@ -194,7 +183,7 @@ var Semantizer_Classes = (function () {
                 // an entry the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
                 data: { id: entryNodeId, label: guessEntry.label, type: "Column" },
-                title: getTooltip([guessEntry.label, guessEntry.definition, guessEntry.reason, "Data: " + entryDataNames.join(", ")]),
+                title: self.getTooltip([guessEntry.label, guessEntry.definition, guessEntry.reason, "Data: " + entryDataNames.join(", ")]),
             });
             if (isUnclassified) {
                 legendKeys.add("unclassifiedEntry");
@@ -237,7 +226,7 @@ var Semantizer_Classes = (function () {
                 legendKeys.add(isApplied ? "subClassOf" : "possibleSuperClass");
                 var optionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, parentNodeId, isApplied ? "" : parentOption.probability + "%", "rdfs:subClassOf");
                 optionEdge.dashes = !isApplied;
-                optionEdge.title = getTooltip([parentOption.definition, parentOption.impact]);
+                optionEdge.title = self.getTooltip([parentOption.definition, parentOption.impact]);
                 edges.push(optionEdge);
                 // a local class shows its own superclass above it
                 var localClass = self.getLocalClass(parentOption);
@@ -273,18 +262,32 @@ var Semantizer_Classes = (function () {
             if (Semantizer.guessGraph == guessGraph) {
                 self.renderStepLegend(legendKeys);
             }
-            // the network fits its whole extent several times after its opening, too far out to read: the view is set on the
-            // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
-            var startViewTime = Date.now();
-            var setStartView = function () {
-                if (Semantizer.guessGraph != guessGraph || Date.now() - startViewTime > startViewDuration) {
-                    return;
-                }
-                var graphWidth = $("#" + Semantizer.graphDivId).width();
-                guessGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
-                guessGraph.network.once("afterDrawing", setStartView);
-            };
-            setStartView();
+            self.setStartView(guessGraph, Date.now());
+        });
+    };
+
+    // an element: vis.js would read a title string as html
+    self.getTooltip = function (lines) {
+        var tooltip = $("<div style='max-width: 400px; white-space: normal'>");
+        lines.forEach(function (line) {
+            tooltip.append($("<div>").text(line));
+        });
+        return tooltip[0];
+    };
+
+    // the network fits its whole extent several times after its opening, too far out to read: the view is set on the
+    // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
+    self.setStartView = function (guessGraph, startViewTime) {
+        var startViewScale = 0.8;
+        // in ms, the time the graph takes to end the fits of its opening
+        var startViewDuration = 4000;
+        if (Semantizer.guessGraph != guessGraph || Date.now() - startViewTime > startViewDuration) {
+            return;
+        }
+        var graphWidth = $("#" + Semantizer.graphDivId).width();
+        guessGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
+        guessGraph.network.once("afterDrawing", function () {
+            self.setStartView(guessGraph, startViewTime);
         });
     };
 
@@ -326,16 +329,6 @@ var Semantizer_Classes = (function () {
     self.renderEntryCard = function () {
         var card = Semantizer.entryCard;
         var entry = card.entry;
-        var getStepTitle = function (stepNumber, title) {
-            var stepTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(stepNumber), $("<span>").text(title));
-            return stepTitle;
-        };
-        var getOptionButton = function (isSelected, titleElements, fields, onPick) {
-            var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), Semantizer_Relations.getFieldsTable(fields));
-            optionButton.on("click", onPick);
-            return optionButton;
-        };
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var classification = self.getClassification(entry, card.readingIndex);
@@ -355,25 +348,6 @@ var Semantizer_Classes = (function () {
         cardDiv.append(headerPanel);
 
         var stepNumber = 1;
-        // what the data say under a reading, the real rows showing it, and the question settling it
-        // one box per reading: what the data say, its example rows and the question for the business folded under it
-        var getReadingEvidence = function (reading) {
-            var readingEvidence = $("<div class='masterData-readingEvidence'>");
-            var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer_Relations.getFieldsTable([["In the data", reading.inData]]));
-            if (reading.example) {
-                var exampleTable = $("<table class='masterData-evidenceTable'>");
-                var headerCells = reading.example.columns.map((column) => $("<th>").text(column));
-                exampleTable.append($("<tr>").append(headerCells));
-                reading.example.rows.forEach(function (exampleRow) {
-                    var valueCells = exampleRow.map((value) => $("<td>").text(value));
-                    exampleTable.append($("<tr>").append(valueCells));
-                });
-                moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
-            }
-            moreDetails.append(Semantizer_Relations.getFieldsTable([["Ask the business", reading.askBusiness]]));
-            readingEvidence.append(moreDetails);
-            return readingEvidence;
-        };
         // a guess saved before the readings shared the class of the entry: each reading has its own class, picked first
         var readingClassKeys = new Set(card.readings.map((reading) => reading.classKey));
         var isReadingPickedFirst = readingClassKeys.size > 1;
@@ -383,7 +357,7 @@ var Semantizer_Classes = (function () {
             card.readings.forEach(function (reading) {
                 var readingBox = $("<div class='masterData-readingBox'>").append(
                     $("<div>").append($("<b>").text(reading.label + ": "), $("<span>").text(self.getRowIsText(reading))),
-                    getReadingEvidence(reading),
+                    self.getReadingEvidence(reading),
                 );
                 rowsDiv.append(readingBox);
             });
@@ -391,7 +365,7 @@ var Semantizer_Classes = (function () {
         }
         if (isReadingPickedFirst) {
             var readingsDiv = $("<div class='masterData-stepContent'>");
-            readingsDiv.append(getStepTitle(stepNumber, "One row is"));
+            readingsDiv.append(self.getStepTitle(stepNumber, "One row is"));
             stepNumber++;
             card.readings.forEach(function (reading, readingIndex) {
                 var titleElements = [$("<span>").text(reading.label)];
@@ -399,14 +373,11 @@ var Semantizer_Classes = (function () {
                 if (readingIndex == 0) {
                     titleElements.push($("<span class='masterData-badge'>").text("Data point here"));
                 }
-                var pickReading = function () {
-                    card.readingIndex = readingIndex;
-                    card.superClassId = null;
-                    self.renderEntryCard();
-                };
                 var readingBox = $("<div class='masterData-readingBox'>").append(
-                    getOptionButton(readingIndex == card.readingIndex, titleElements, [["", self.getRowIsText(reading)]], pickReading),
-                    getReadingEvidence(reading),
+                    self.getOptionButton(readingIndex == card.readingIndex, titleElements, [["", self.getRowIsText(reading)]], function () {
+                        self.pickEntryCardReading(card, readingIndex);
+                    }),
+                    self.getReadingEvidence(reading),
                 );
                 readingsDiv.append(readingBox);
             });
@@ -414,7 +385,7 @@ var Semantizer_Classes = (function () {
         }
 
         var superClassDiv = $("<div class='masterData-stepContent'>");
-        superClassDiv.append(getStepTitle(stepNumber, "Superclass"));
+        superClassDiv.append(self.getStepTitle(stepNumber, "Superclass"));
         var writtenText = "nothing chosen yet";
         var isChoiceOpen = classification.classKind == "newClass";
         if (classification.classKind == "existingClass") {
@@ -435,10 +406,6 @@ var Semantizer_Classes = (function () {
                     $("<div class='masterData-probabilityBar'>").append(probabilityFill),
                     $("<span>").text(parentOption.probability + "%"),
                 );
-                var pickSuperClass = function () {
-                    card.superClassId = parentOption.parentId;
-                    self.renderEntryCard();
-                };
                 var localClass = self.getLocalClass(parentOption);
                 // a reading named only when the row may denote several things
                 var superClassFields = [
@@ -446,7 +413,9 @@ var Semantizer_Classes = (function () {
                     ["Under", localClass ? localClass.superClassLabel : null],
                     ["Impact", parentOption.impact],
                 ];
-                var superClassButton = getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, pickSuperClass);
+                var superClassButton = self.getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, function () {
+                    self.pickEntryCardSuperClass(card, parentOption.parentId);
+                });
                 superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == card.pointedSuperClassId));
             });
         }
@@ -500,6 +469,48 @@ var Semantizer_Classes = (function () {
         );
         cardDiv.append(footer);
         Semantizer.openCard(entry.label);
+    };
+
+    self.getStepTitle = function (stepNumber, title) {
+        var stepTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(stepNumber), $("<span>").text(title));
+        return stepTitle;
+    };
+
+    self.getOptionButton = function (isSelected, titleElements, fields, onPick) {
+        var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
+        optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), Semantizer_Relations.getFieldsTable(fields));
+        optionButton.on("click", onPick);
+        return optionButton;
+    };
+
+    // one box per reading: what the data say, its example rows and the question for the business folded under it
+    self.getReadingEvidence = function (reading) {
+        var readingEvidence = $("<div class='masterData-readingEvidence'>");
+        var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer_Relations.getFieldsTable([["In the data", reading.inData]]));
+        if (reading.example) {
+            var exampleTable = $("<table class='masterData-evidenceTable'>");
+            var headerCells = reading.example.columns.map((column) => $("<th>").text(column));
+            exampleTable.append($("<tr>").append(headerCells));
+            reading.example.rows.forEach(function (exampleRow) {
+                var valueCells = exampleRow.map((value) => $("<td>").text(value));
+                exampleTable.append($("<tr>").append(valueCells));
+            });
+            moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
+        }
+        moreDetails.append(Semantizer_Relations.getFieldsTable([["Ask the business", reading.askBusiness]]));
+        readingEvidence.append(moreDetails);
+        return readingEvidence;
+    };
+
+    self.pickEntryCardReading = function (card, readingIndex) {
+        card.readingIndex = readingIndex;
+        card.superClassId = null;
+        self.renderEntryCard();
+    };
+
+    self.pickEntryCardSuperClass = function (card, superClassId) {
+        card.superClassId = superClassId;
+        self.renderEntryCard();
     };
 
     // what one row is under a reading, without the "One row is" its title already says

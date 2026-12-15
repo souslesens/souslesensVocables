@@ -145,71 +145,22 @@ var Semantizer_Relations = (function () {
         nodes.forEach((node) => (self.linkRingPositionByNodeId[node.id] = { x: node.x, y: node.y }));
 
         // the links between the same two classes under the same superclass assumption make one arrow, labelled with its best
-        // option and the number of its links
-        var linkArrowById = {};
-        // the arrows joining the same two classes, either way: each bends its own way
-        var arrowIdsByClassPair = {};
-        var addToArrow = function ({ link, option, assumption, isDecided, isVague }) {
-            // an arrow points the way its property reads, against the key for an inverse option
-            var isInverse = Boolean(option) && option.inverse;
-            var fromNodeId = self.linkNodeIdByLabel[isInverse ? link.toClass : link.fromClass];
-            var toNodeId = self.linkNodeIdByLabel[isInverse ? link.fromClass : link.toClass];
-            var arrowId =
-                fromNodeId +
-                ">" +
-                toNodeId +
-                (assumption ? "|" + assumption.class + "|" + assumption.superClass : "") +
-                (option ? "|" + option.propertyIri + "|" + option.inverse : "") +
-                (isVague ? "|vague" : "");
-            if (!linkArrowById[arrowId]) {
-                var classPair = [fromNodeId, toNodeId];
-                classPair.sort();
-                var classPairKey = classPair.join(">");
-                if (!arrowIdsByClassPair[classPairKey]) {
-                    arrowIdsByClassPair[classPairKey] = [];
-                }
-                arrowIdsByClassPair[classPairKey].push(arrowId);
-                linkArrowById[arrowId] = {
-                    id: arrowId,
-                    from: fromNodeId,
-                    to: toNodeId,
-                    assumption: assumption,
-                    pairArrowIds: arrowIdsByClassPair[classPairKey],
-                    isVague: isVague,
-                    keyKinds: [],
-                    decidedOption: null,
-                    bestOption: null,
-                    isEveryLinkDecided: true,
-                };
-                self.linksByEdgeId[arrowId] = [];
-            }
-            var linkArrow = linkArrowById[arrowId];
-            if (self.linksByEdgeId[arrowId].indexOf(link) < 0) {
-                self.linksByEdgeId[arrowId].push(link);
-                linkArrow.keyKinds.push(self.getLinkKeyKind(link));
-            }
-            if (!isDecided) {
-                linkArrow.isEveryLinkDecided = false;
-            }
-            if (option && isDecided) {
-                linkArrow.decidedOption = option;
-            }
-            if (option && !isDecided && (!linkArrow.bestOption || option.probability > linkArrow.bestOption.probability)) {
-                linkArrow.bestOption = option;
-            }
-        };
+        // option and the number of its links; the arrows joining the same two classes, either way, each bend their own way
+        var arrowIndex = { linkArrowById: {}, arrowIdsByClassPair: {} };
         links.forEach(function (link) {
             var decidedOption = link.decision ? (link.propertyOptions || []).find((option) => option.propertyIri == link.decision.propertyIri) : null;
             if (decidedOption) {
-                return addToArrow({ link: link, option: decidedOption, assumption: self.getOpenAssumption(decidedOption), isDecided: true, isVague: false });
+                return self.addLinkToArrow(arrowIndex, { link: link, option: decidedOption, assumption: self.getOpenAssumption(decidedOption), isDecided: true, isVague: false });
             }
             if (self.isLinkVague(link)) {
-                return addToArrow({ link: link, option: null, assumption: null, isDecided: false, isVague: true });
+                return self.addLinkToArrow(arrowIndex, { link: link, option: null, assumption: null, isDecided: false, isVague: true });
             }
             var shownPossibilities = self.getShownLinkPossibilities(link);
-            shownPossibilities.forEach((possibility) => addToArrow({ link: link, option: possibility.option, assumption: possibility.assumption, isDecided: false, isVague: false }));
+            shownPossibilities.forEach((possibility) =>
+                self.addLinkToArrow(arrowIndex, { link: link, option: possibility.option, assumption: possibility.assumption, isDecided: false, isVague: false }),
+            );
         });
-        self.linkArrows = Object.values(linkArrowById);
+        self.linkArrows = Object.values(arrowIndex.linkArrowById);
         // several keys joining the same two classes may carry different relations: their arrows name their tables
         var linkCountByClassPair = {};
         links.forEach(function (link) {
@@ -289,6 +240,56 @@ var Semantizer_Relations = (function () {
         // that the whole graph never shows in between
         var classNodeId = self.linkClassNodeIdByNodeId[self.highlightedLinkClassNodeId] || null;
         self.highlightLinkClass(classNodeId, true);
+    };
+
+    self.addLinkToArrow = function (arrowIndex, { link, option, assumption, isDecided, isVague }) {
+        // an arrow points the way its property reads, against the key for an inverse option
+        var isInverse = Boolean(option) && option.inverse;
+        var fromNodeId = self.linkNodeIdByLabel[isInverse ? link.toClass : link.fromClass];
+        var toNodeId = self.linkNodeIdByLabel[isInverse ? link.fromClass : link.toClass];
+        var arrowId =
+            fromNodeId +
+            ">" +
+            toNodeId +
+            (assumption ? "|" + assumption.class + "|" + assumption.superClass : "") +
+            (option ? "|" + option.propertyIri + "|" + option.inverse : "") +
+            (isVague ? "|vague" : "");
+        if (!arrowIndex.linkArrowById[arrowId]) {
+            var classPair = [fromNodeId, toNodeId];
+            classPair.sort();
+            var classPairKey = classPair.join(">");
+            if (!arrowIndex.arrowIdsByClassPair[classPairKey]) {
+                arrowIndex.arrowIdsByClassPair[classPairKey] = [];
+            }
+            arrowIndex.arrowIdsByClassPair[classPairKey].push(arrowId);
+            arrowIndex.linkArrowById[arrowId] = {
+                id: arrowId,
+                from: fromNodeId,
+                to: toNodeId,
+                assumption: assumption,
+                pairArrowIds: arrowIndex.arrowIdsByClassPair[classPairKey],
+                isVague: isVague,
+                keyKinds: [],
+                decidedOption: null,
+                bestOption: null,
+                isEveryLinkDecided: true,
+            };
+            self.linksByEdgeId[arrowId] = [];
+        }
+        var linkArrow = arrowIndex.linkArrowById[arrowId];
+        if (self.linksByEdgeId[arrowId].indexOf(link) < 0) {
+            self.linksByEdgeId[arrowId].push(link);
+            linkArrow.keyKinds.push(self.getLinkKeyKind(link));
+        }
+        if (!isDecided) {
+            linkArrow.isEveryLinkDecided = false;
+        }
+        if (option && isDecided) {
+            linkArrow.decidedOption = option;
+        }
+        if (option && !isDecided && (!linkArrow.bestOption || option.probability > linkArrow.bestOption.probability)) {
+            linkArrow.bestOption = option;
+        }
     };
 
     // the width of the longest line of a node label, in the default font of vis, as KGquery_graph measures it; bold, as
@@ -439,8 +440,6 @@ var Semantizer_Relations = (function () {
         var linkFocusAnimation = { duration: 400 };
         // a clicked class gathers the classes its links reach on a circle around it, at least this far, back to their ring after
         var linkFocusRadius = 400;
-        // in radians, canvas y downward: the whole circle from the top
-        var linkFocusSector = { start: -Math.PI / 2, span: 2 * Math.PI };
         // the arrows of a focused class proposed under a superclass an undecided class may still take, one color each
         var superClassAssumptionColors = ["#d62828", "#0077b6", "#f77f00", "#6d597a", "#8d6e63", "#ff006e", "#00a6a6", "#bc6c25"];
         self.highlightedLinkClassNodeId = classNodeId;
@@ -450,15 +449,9 @@ var Semantizer_Relations = (function () {
         var assumptionLegendItems = [];
         var colorByAssumptionKey = {};
         var shownArrows = [];
-        var isArrowOfClass = function (linkArrow) {
-            var fromClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.from];
-            var toClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.to];
-            var isOfClass = Boolean(classNodeId) && (fromClassNodeId == classNodeId || toClassNodeId == classNodeId);
-            return isOfClass;
-        };
         // every superclass an undecided class of a shown arrow may take, drawn or not, so that its swatch matches its arrows
         self.linkArrows.forEach(function (linkArrow) {
-            if (!isArrowOfClass(linkArrow)) {
+            if (!self.isLinkArrowOfClass(linkArrow, classNodeId)) {
                 return;
             }
             self.linksByEdgeId[linkArrow.id].forEach(function (link) {
@@ -482,7 +475,7 @@ var Semantizer_Relations = (function () {
         var arrowUpdates = self.linkArrows.map(function (linkArrow) {
             var fromClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.from];
             var toClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.to];
-            var isOfClass = isArrowOfClass(linkArrow);
+            var isOfClass = self.isLinkArrowOfClass(linkArrow, classNodeId);
             if (!classNodeId || isOfClass) {
                 legendKeys.add(linkArrow.keyKind);
             }
@@ -509,40 +502,18 @@ var Semantizer_Relations = (function () {
         var reachedClassNodeIds = shownClassNodeIds
             ? shownClassNodeIds.filter((shownClassNodeId, shownIndex) => shownClassNodeId != classNodeId && shownClassNodeIds.indexOf(shownClassNodeId) == shownIndex)
             : [];
-        var getRingAngle = function (reachedClassNodeId) {
-            var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
-            var ringAngle = Math.atan2(ringPosition.y - classCenter.y, ringPosition.x - classCenter.x);
-            return ringAngle;
-        };
-        reachedClassNodeIds.sort((classNodeIdA, classNodeIdB) => getRingAngle(classNodeIdA) - getRingAngle(classNodeIdB));
+        reachedClassNodeIds.sort((classNodeIdA, classNodeIdB) => self.getLinkRingAngle(classNodeIdA, classCenter) - self.getLinkRingAngle(classNodeIdB, classCenter));
         var treeNodeIds = Object.keys(self.linkClassNodeIdByNodeId);
         var shownNodeIds = shownClassNodeIds ? treeNodeIds.filter((treeNodeId) => shownClassNodeIds.indexOf(self.linkClassNodeIdByNodeId[treeNodeId]) > -1) : treeNodeIds;
-        var placeOnFocusCircle = function (focusRadius) {
-            var treeShiftByClassNodeId = {};
-            reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
-                var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
-                var angle = linkFocusSector.start + (linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
-                treeShiftByClassNodeId[reachedClassNodeId] = {
-                    x: classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
-                    y: classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
-                };
-            });
-            var nodeUpdates = treeNodeIds.map(function (treeNodeId) {
-                var ringPosition = self.linkRingPositionByNodeId[treeNodeId];
-                var treeShift = treeShiftByClassNodeId[self.linkClassNodeIdByNodeId[treeNodeId]] || { x: 0, y: 0 };
-                var nodeUpdate = { id: treeNodeId, hidden: shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
-                return nodeUpdate;
-            });
-            Semantizer.guessGraph.data.nodes.update(nodeUpdates);
-        };
+        var focusCircle = { classCenter: classCenter, reachedClassNodeIds: reachedClassNodeIds, treeNodeIds: treeNodeIds, shownNodeIds: shownNodeIds };
         self.colorByAssumptionKey = colorByAssumptionKey;
         Semantizer.guessGraph.data.edges.update(arrowUpdates);
         // a circle long enough for the trees side by side, one superClassSpacing each, then larger until no labels overlap
         var focusRadius = Math.max(linkFocusRadius, (reachedClassNodeIds.length * Semantizer.superClassSpacing) / Math.PI);
-        placeOnFocusCircle(focusRadius);
+        self.placeOnFocusCircle(focusCircle, focusRadius);
         for (var spreadAttempt = 0; classNodeId && spreadAttempt < self.linkLabelSpread.maxAttempts && self.hasOverlappingLabels(shownArrows); spreadAttempt++) {
             focusRadius *= self.linkLabelSpread.growthFactor;
-            placeOnFocusCircle(focusRadius);
+            self.placeOnFocusCircle(focusCircle, focusRadius);
         }
         Semantizer.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
@@ -550,6 +521,41 @@ var Semantizer_Relations = (function () {
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
         // link clicked would read as a click outside
         Semantizer.guessGraph.network.unselectAll();
+    };
+
+    self.isLinkArrowOfClass = function (linkArrow, classNodeId) {
+        var fromClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.from];
+        var toClassNodeId = self.linkClassNodeIdByNodeId[linkArrow.to];
+        var isOfClass = Boolean(classNodeId) && (fromClassNodeId == classNodeId || toClassNodeId == classNodeId);
+        return isOfClass;
+    };
+
+    self.getLinkRingAngle = function (reachedClassNodeId, classCenter) {
+        var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
+        var ringAngle = Math.atan2(ringPosition.y - classCenter.y, ringPosition.x - classCenter.x);
+        return ringAngle;
+    };
+
+    // focusCircle: { classCenter, reachedClassNodeIds, treeNodeIds, shownNodeIds } of highlightLinkClass
+    self.placeOnFocusCircle = function (focusCircle, focusRadius) {
+        // in radians, canvas y downward: the whole circle from the top
+        var linkFocusSector = { start: -Math.PI / 2, span: 2 * Math.PI };
+        var treeShiftByClassNodeId = {};
+        focusCircle.reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
+            var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
+            var angle = linkFocusSector.start + (linkFocusSector.span * (reachedIndex + 0.5)) / focusCircle.reachedClassNodeIds.length;
+            treeShiftByClassNodeId[reachedClassNodeId] = {
+                x: focusCircle.classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
+                y: focusCircle.classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
+            };
+        });
+        var nodeUpdates = focusCircle.treeNodeIds.map(function (treeNodeId) {
+            var ringPosition = self.linkRingPositionByNodeId[treeNodeId];
+            var treeShift = treeShiftByClassNodeId[self.linkClassNodeIdByNodeId[treeNodeId]] || { x: 0, y: 0 };
+            var nodeUpdate = { id: treeNodeId, hidden: focusCircle.shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
+            return nodeUpdate;
+        });
+        Semantizer.guessGraph.data.nodes.update(nodeUpdates);
     };
 
     // the superclasses of the combination an option holds under, one per end undecided when it was proposed; a guess
@@ -684,7 +690,6 @@ var Semantizer_Relations = (function () {
     self.hasOverlappingLabels = function (linkArrows) {
         // the labels of vis.js edges, by default
         var linkLabelFont = "14px arial";
-        var linkLabelHeight = 20;
         var network = Semantizer.guessGraph.network;
         var measureContext = document.createElement("canvas").getContext("2d");
         measureContext.font = linkLabelFont;
@@ -709,20 +714,21 @@ var Semantizer_Relations = (function () {
             var shownLabel = { points: labelPoints, lineCount: labelLines.length };
             return shownLabel;
         });
-        // two labels keep apart by half the height of each
-        var areLabelsTooClose = function (shownLabel, otherShownLabel) {
-            var minimumDistance = (linkLabelHeight * (shownLabel.lineCount + otherShownLabel.lineCount)) / 2;
-            var areTooClose = shownLabel.points.some((labelPoint) =>
-                otherShownLabel.points.some((otherPoint) => Math.hypot(labelPoint.x - otherPoint.x, labelPoint.y - otherPoint.y) < minimumDistance),
-            );
-            return areTooClose;
-        };
         var hasOverlappingLabels = shownLabels.some(function (shownLabel, labelIndex) {
             var laterShownLabels = shownLabels.slice(labelIndex + 1);
-            var isOverlapping = laterShownLabels.some((laterShownLabel) => areLabelsTooClose(shownLabel, laterShownLabel));
+            var isOverlapping = laterShownLabels.some((laterShownLabel) => self.areLabelsTooClose(shownLabel, laterShownLabel));
             return isOverlapping;
         });
         return hasOverlappingLabels;
+    };
+
+    // two labels keep apart by half the height of each
+    self.areLabelsTooClose = function (shownLabel, otherShownLabel) {
+        // the labels of vis.js edges, by default
+        var linkLabelHeight = 20;
+        var minimumDistance = (linkLabelHeight * (shownLabel.lineCount + otherShownLabel.lineCount)) / 2;
+        var areTooClose = shownLabel.points.some((labelPoint) => otherShownLabel.points.some((otherPoint) => Math.hypot(labelPoint.x - otherPoint.x, labelPoint.y - otherPoint.y) < minimumDistance));
+        return areTooClose;
     };
 
     self.isSuperClassOpen = function (classLabel) {
@@ -743,21 +749,9 @@ var Semantizer_Relations = (function () {
         if (!link.fittingPropertiesByClassPair) {
             return true;
         }
-        var getEndIris = function (classLabel) {
-            var parentOptions = self.superClassOptionsByClass[classLabel];
-            if (!parentOptions) {
-                return null;
-            }
-            var classAssumption = self.getOptionAssumptions(option).find((assumption) => assumption.class == classLabel);
-            var assumedSuperClass = classAssumption ? classAssumption.superClass : null;
-            var endSuperClass = self.decidedSuperClassByClass[classLabel] || assumedSuperClass;
-            var endParentOptions = endSuperClass ? parentOptions.filter((parentOption) => parentOption.parentLabel == endSuperClass) : parentOptions;
-            var endIris = endParentOptions.map((parentOption) => parentOption.parentId);
-            return endIris;
-        };
         // an inverse option holds from the TO class to the FROM class
-        var domainIris = getEndIris(option.inverse ? link.toClass : link.fromClass);
-        var rangeIris = getEndIris(option.inverse ? link.fromClass : link.toClass);
+        var domainIris = self.getOptionEndIris(option, option.inverse ? link.toClass : link.fromClass);
+        var rangeIris = self.getOptionEndIris(option, option.inverse ? link.fromClass : link.toClass);
         var classPairEntries = Object.entries(link.fittingPropertiesByClassPair);
         var readPairEntries = classPairEntries.filter(function ([classPairKey]) {
             var [domainIri, rangeIri] = classPairKey.split(" ");
@@ -769,6 +763,20 @@ var Semantizer_Relations = (function () {
         }
         var isOptionFitting = readPairEntries.some(([, fittingProperties]) => fittingProperties.includes(option.propertyIri));
         return isOptionFitting;
+    };
+
+    // the superclasses an end of an option may take, null for an end without superclass options
+    self.getOptionEndIris = function (option, classLabel) {
+        var parentOptions = self.superClassOptionsByClass[classLabel];
+        if (!parentOptions) {
+            return null;
+        }
+        var classAssumption = self.getOptionAssumptions(option).find((assumption) => assumption.class == classLabel);
+        var assumedSuperClass = classAssumption ? classAssumption.superClass : null;
+        var endSuperClass = self.decidedSuperClassByClass[classLabel] || assumedSuperClass;
+        var endParentOptions = endSuperClass ? parentOptions.filter((parentOption) => parentOption.parentLabel == endSuperClass) : parentOptions;
+        var endIris = endParentOptions.map((parentOption) => parentOption.parentId);
+        return endIris;
     };
 
     // the options a link draws, fitting its decided superclasses; while an end is undecided, those assuming one of its
@@ -786,12 +794,10 @@ var Semantizer_Relations = (function () {
             var optionKey = option.propertyIri + "|" + option.inverse + "|" + (openAssumption ? openAssumption.class + "|" + openAssumption.superClass : "");
             var bestOption = bestOptionByKey[optionKey];
             // a tie between the options of the two ends goes to the first class by name, not to the order of the answer
-            var getAssumedClass = function (candidateOption) {
-                var candidateAssumptions = self.getOptionAssumptions(candidateOption);
-                var assumedClass = candidateAssumptions.length > 0 ? candidateAssumptions[0].class : "";
-                return assumedClass;
-            };
-            var isBetter = !bestOption || option.probability > bestOption.probability || (option.probability == bestOption.probability && getAssumedClass(option) < getAssumedClass(bestOption));
+            var isBetter =
+                !bestOption ||
+                option.probability > bestOption.probability ||
+                (option.probability == bestOption.probability && self.getOptionAssumedClass(option) < self.getOptionAssumedClass(bestOption));
             if (isBetter) {
                 bestOptionByKey[optionKey] = option;
             }
@@ -801,6 +807,12 @@ var Semantizer_Relations = (function () {
             (optionA, optionB) => optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.inverse) - Number(optionB.inverse),
         );
         return drawnOptions;
+    };
+
+    self.getOptionAssumedClass = function (option) {
+        var optionAssumptions = self.getOptionAssumptions(option);
+        var assumedClass = optionAssumptions.length > 0 ? optionAssumptions[0].class : "";
+        return assumedClass;
     };
 
     // the link as its property reads: from the TO class for an inverse option

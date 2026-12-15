@@ -85,37 +85,9 @@ var Semantizer_Mapping = (function () {
     // columns another class maps onto it, read only there; the columns left out listed apart, the ones of kind other only
     // counted, the links of step 4 being among them
     self.getMappingTableViews = function (cardState) {
-        // the columns of a class grouped by the kind of value they give, in this order, the columns of another class and the
-        // implicit classes last
-        var mappingGroupTitles = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
-        var mappingGroupOrder = ["text", "dates", "numbers", "booleans", "urls"];
         var classMapping = cardState.classMapping;
-        var tableViewByTable = {};
-        var tableViews = [];
-        var getTableView = function (table) {
-            if (!tableViewByTable[table]) {
-                tableViewByTable[table] = { table: table, keyColumns: [], groupByKey: {}, groups: [] };
-                tableViews.push(tableViewByTable[table]);
-            }
-            return tableViewByTable[table];
-        };
-        var addMappingColumn = function (tableView, mappingColumn) {
-            var groupKey = self.getMappingGroupKey(mappingColumn.option, classMapping.classLabel);
-            if (!tableView.groupByKey[groupKey]) {
-                var isOnOtherClass = groupKey.indexOf("on|") == 0;
-                var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
-                tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
-                tableView.groups.push(tableView.groupByKey[groupKey]);
-            }
-            var group = tableView.groupByKey[groupKey];
-            // several classes of one table may map the same column the same way
-            var optionName = self.getMappingOptionName(mappingColumn.option);
-            var isShownAlready = group.mappingColumns.some((shownColumn) => shownColumn.columnsKey == mappingColumn.columnsKey && self.getMappingOptionName(shownColumn.option) == optionName);
-            if (!isShownAlready) {
-                group.mappingColumns.push(mappingColumn);
-            }
-        };
-        var ownTableView = getTableView(classMapping.table);
+        var tableViewIndex = { tableViews: [], tableViewByTable: {} };
+        var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
         ownTableView.keyColumns = cardState.instance.identifierColumns;
         var otherKindCount = 0;
         var leftOutColumnsKeys = [];
@@ -134,31 +106,62 @@ var Semantizer_Mapping = (function () {
                 otherKindCount += 1;
                 return;
             }
-            addMappingColumn(ownTableView, { columnsKey: columnsKey, columnMapping: columnMapping, option: option, ownerClassLabel: null });
+            self.addMappingTableColumn(ownTableView, { columnsKey: columnsKey, columnMapping: columnMapping, option: option, ownerClassLabel: null }, classMapping.classLabel);
         });
         classMapping.unmappedColumns.forEach(function (unmappedColumn) {
             if (!cardState.userOptionByColumns[unmappedColumn.column]) {
                 leftOutColumnsKeys.push(unmappedColumn.column);
             }
         });
-        self.addForeignMappingColumns(classMapping.classLabel, getTableView, addMappingColumn);
-        var getGroupRank = function (group) {
-            var groupRank = mappingGroupOrder.indexOf(group.groupKey);
-            if (groupRank > -1) {
-                return groupRank;
-            }
-            var lastRank = group.groupKey == "implicit" ? mappingGroupOrder.length + 1 : mappingGroupOrder.length;
-            return lastRank;
-        };
-        var shownTableViews = tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
-        shownTableViews.forEach((tableView) => tableView.groups.sort((firstGroup, secondGroup) => getGroupRank(firstGroup) - getGroupRank(secondGroup)));
+        self.addForeignMappingColumns(classMapping.classLabel, tableViewIndex);
+        var shownTableViews = tableViewIndex.tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
+        shownTableViews.forEach((tableView) => tableView.groups.sort((firstGroup, secondGroup) => self.getMappingGroupRank(firstGroup) - self.getMappingGroupRank(secondGroup)));
         var mappingView = { tableViews: shownTableViews, otherKindCount: otherKindCount, leftOutColumnsKeys: leftOutColumnsKeys };
         return mappingView;
     };
 
+    // tableViewIndex: { tableViews, tableViewByTable } of getMappingTableViews, a table view added at its first column
+    self.getOrAddMappingTableView = function (tableViewIndex, table) {
+        if (!tableViewIndex.tableViewByTable[table]) {
+            tableViewIndex.tableViewByTable[table] = { table: table, keyColumns: [], groupByKey: {}, groups: [] };
+            tableViewIndex.tableViews.push(tableViewIndex.tableViewByTable[table]);
+        }
+        return tableViewIndex.tableViewByTable[table];
+    };
+
+    self.addMappingTableColumn = function (tableView, mappingColumn, classLabel) {
+        // the columns of a class grouped by the kind of value they give
+        var mappingGroupTitles = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
+        var groupKey = self.getMappingGroupKey(mappingColumn.option, classLabel);
+        if (!tableView.groupByKey[groupKey]) {
+            var isOnOtherClass = groupKey.indexOf("on|") == 0;
+            var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
+            tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
+            tableView.groups.push(tableView.groupByKey[groupKey]);
+        }
+        var group = tableView.groupByKey[groupKey];
+        // several classes of one table may map the same column the same way
+        var optionName = self.getMappingOptionName(mappingColumn.option);
+        var isShownAlready = group.mappingColumns.some((shownColumn) => shownColumn.columnsKey == mappingColumn.columnsKey && self.getMappingOptionName(shownColumn.option) == optionName);
+        if (!isShownAlready) {
+            group.mappingColumns.push(mappingColumn);
+        }
+    };
+
+    // the groups of a table in this order, the columns of another class and the implicit classes last
+    self.getMappingGroupRank = function (group) {
+        var mappingGroupOrder = ["text", "dates", "numbers", "booleans", "urls"];
+        var groupRank = mappingGroupOrder.indexOf(group.groupKey);
+        if (groupRank > -1) {
+            return groupRank;
+        }
+        var lastRank = group.groupKey == "implicit" ? mappingGroupOrder.length + 1 : mappingGroupOrder.length;
+        return lastRank;
+    };
+
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
     // pointing to this class is how the rows of its table reach it, every such column kept, sorted
-    self.addForeignMappingColumns = function (classLabel, getTableView, addMappingColumn) {
+    self.addForeignMappingColumns = function (classLabel, tableViewIndex) {
         Semantizer.currentGuess.classMappings.forEach(function (otherMapping) {
             if (otherMapping.classLabel == classLabel) {
                 return;
@@ -168,9 +171,13 @@ var Semantizer_Mapping = (function () {
                 if (!option || option.onClass != classLabel || option.kind == "unmapped") {
                     return;
                 }
-                var otherTableView = getTableView(otherMapping.table);
+                var otherTableView = self.getOrAddMappingTableView(tableViewIndex, otherMapping.table);
                 if (option.kind != "other") {
-                    addMappingColumn(otherTableView, { columnsKey: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, ownerClassLabel: otherMapping.classLabel });
+                    self.addMappingTableColumn(
+                        otherTableView,
+                        { columnsKey: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, ownerClassLabel: otherMapping.classLabel },
+                        classLabel,
+                    );
                     return;
                 }
                 columnMapping.columns.forEach(function (column) {

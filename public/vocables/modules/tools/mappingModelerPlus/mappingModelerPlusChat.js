@@ -25,7 +25,11 @@ var MappingModelerPlusChat = (function () {
     };
     // set at the first question, the conversation is saved under it after each answer
     self.conversationId = null;
-    // the conversations store of the revision agents keeps these ones under their database id
+    // the conversations store of the revision agents keeps these ones under their database id, one kind per chat
+    // (conversationKinds in bin/AI/ontologyFromDb/revision/revisionConversations.js):
+    //   "ontology"    sls-virtual-db-creator, revision of a generated ontology
+    //   "mapping"     sls-virtual-db-creator, revision of its mappings
+    //   "masterData"  this chat, every step of MappingModeler+ despite its name
     self.conversationKind = "masterData";
 
     self.mount = function () {

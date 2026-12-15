@@ -7,7 +7,15 @@ var MappingModelerPlusChat = (function () {
     // the conversation as the chat route takes it
     self.messages = [];
     self.isWaitingForAnswer = false;
-    // the state of the request on its way, its events are read while it is the current one
+    // the question on its way, null when none waits for an answer; its events are read while it is the current one:
+    // {
+    //   abortController,        the Stop button and a reset cut the request with it
+    //   context,                the body sent, saved with the conversation once answered
+    //   liveTurn, liveText,     the turn the model is writing and its text so far, null before the first text
+    //   hasAnswered,            the answer event came
+    //   streamError,            the error event of the server, null without one
+    //   isSourcePreparedAgain,  the question was already sent again after the source was prepared again, once at most
+    // }
     self.currentRequest = null;
     self.workingLabels = {
         run_sql: "Reading the database",

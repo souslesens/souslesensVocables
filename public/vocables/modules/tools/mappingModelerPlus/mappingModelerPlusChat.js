@@ -89,7 +89,7 @@ var MappingModelerPlusChat = (function () {
     };
 
     // tableEvent: { purpose, sql, columns, rows }, values of the database, never read as html
-    self.getTableEntry = function (tableEvent) {
+    self.getQueryResultEntry = function (tableEvent) {
         var tableEntry = $("<div class='chatBotInterface-turn-assistant'>");
         tableEntry.append($("<p>").text(tableEvent.purpose));
         var resultTable = $("<table class='masterData-evidenceTable'>");
@@ -131,7 +131,7 @@ var MappingModelerPlusChat = (function () {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(progressEvent.summary));
             MappingModelerPlus.replaceGuess(progressEvent.guessKey, progressEvent.guess, progressEvent.nextGuesses);
         } else if (progressEvent.type == "table") {
-            ChatBotInterface.appendEntry(self.getTableEntry(progressEvent));
+            ChatBotInterface.appendEntry(self.getQueryResultEntry(progressEvent));
         } else if (progressEvent.type == "answer") {
             requestState.hasAnswered = true;
             // the tool calls of the answer go back to the model with the next question

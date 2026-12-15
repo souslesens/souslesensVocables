@@ -18,6 +18,7 @@ import Semantizer from "./semantizer.js";
 import Semantizer_DataInput from "./semantizer_DataInput.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
+import Semantizer_Mapping from "./semantizer_Mapping.js";
 
 /**
  * AIMappingBuild module.
@@ -842,7 +843,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 if (!self.mappedPropertyKinds.includes(option.kind)) {
-                    buildReport.notBuilt.push(columnsText + ": " + Semantizer.mappingKindLabels[option.kind] + ", to map by hand");
+                    buildReport.notBuilt.push(columnsText + ": " + Semantizer_Mapping.mappingKindLabels[option.kind] + ", to map by hand");
                     return;
                 }
                 var propertyIri = option.kind == "existingProperty" ? option.propertyIri : resourceIriByLabel[option.newPropertyName];

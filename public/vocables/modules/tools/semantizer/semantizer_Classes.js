@@ -71,9 +71,9 @@ var Semantizer_Classes = (function () {
             implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
             subClassOf: { section: "edges", label: "Superclass", color: classEdgeColor, swatch: "line" },
             possibleSuperClass: { section: "edges", label: "Possible superclass", color: classEdgeColor, swatch: "dashed" },
-            declared: { section: "edges", label: "Declared key", color: Semantizer.linkArrowStyle.color, swatch: "line" },
-            ai: { section: "edges", label: "AI key", color: Semantizer.linkArrowStyle.color, swatch: "dashed" },
-            row: { section: "edges", label: "Same row", color: Semantizer.linkArrowStyle.color, swatch: "dotted" },
+            declared: { section: "edges", label: "Declared key", color: Semantizer_Relations.linkArrowStyle.color, swatch: "line" },
+            ai: { section: "edges", label: "AI key", color: Semantizer_Relations.linkArrowStyle.color, swatch: "dashed" },
+            row: { section: "edges", label: "Same row", color: Semantizer_Relations.linkArrowStyle.color, swatch: "dotted" },
         };
         return stepLegendItems;
     };
@@ -149,7 +149,7 @@ var Semantizer_Classes = (function () {
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].guessKey == "linksGuess") {
-            return Semantizer.drawLinksGraph();
+            return Semantizer_Relations.drawLinksGraph();
         }
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].guessKey == "mappingGuess") {
             return Semantizer.drawMappingGraph();
@@ -335,7 +335,7 @@ var Semantizer_Classes = (function () {
         };
         var getOptionButton = function (isSelected, titleElements, fields, onPick) {
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), Semantizer.getFieldsTable(fields));
+            optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), Semantizer_Relations.getFieldsTable(fields));
             optionButton.on("click", onPick);
             return optionButton;
         };
@@ -347,7 +347,7 @@ var Semantizer_Classes = (function () {
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
             $("<span class='masterData-class'>").text(classLabel),
-            Semantizer.getFieldsTable([
+            Semantizer_Relations.getFieldsTable([
                 ["Definition", entry.definition],
                 ["Tables", (entry.tables || []).join(", ")],
                 ["Columns", (entry.columns || []).join(", ")],
@@ -362,7 +362,7 @@ var Semantizer_Classes = (function () {
         // one box per reading: what the data say, its example rows and the question for the business folded under it
         var getReadingEvidence = function (reading) {
             var readingEvidence = $("<div class='masterData-readingEvidence'>");
-            var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer.getFieldsTable([["In the data", reading.inData]]));
+            var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer_Relations.getFieldsTable([["In the data", reading.inData]]));
             if (reading.example) {
                 var exampleTable = $("<table class='masterData-evidenceTable'>");
                 var headerCells = reading.example.columns.map((column) => $("<th>").text(column));
@@ -373,7 +373,7 @@ var Semantizer_Classes = (function () {
                 });
                 moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
             }
-            moreDetails.append(Semantizer.getFieldsTable([["Ask the business", reading.askBusiness]]));
+            moreDetails.append(Semantizer_Relations.getFieldsTable([["Ask the business", reading.askBusiness]]));
             readingEvidence.append(moreDetails);
             return readingEvidence;
         };
@@ -465,7 +465,7 @@ var Semantizer_Classes = (function () {
             cardDiv.append(
                 $("<div class='masterData-stepContent'>").append(
                     $("<div class='masterData-step'>").text("Two meanings at once?"),
-                    Semantizer.getFieldsTable([
+                    Semantizer_Relations.getFieldsTable([
                         ["Second class", split.newLabel + " subClassOf " + splitParentLabel],
                         ["Why", split.reason],
                     ]),

@@ -318,8 +318,8 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentGuess = null;
         Semantizer.entryCard = null;
         Semantizer.currentLinkCard = null;
-        Semantizer.linksByEdgeId = {};
-        Semantizer.linkNodeIdByLabel = {};
+        Semantizer_Relations.linksByEdgeId = {};
+        Semantizer_Relations.linkNodeIdByLabel = {};
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);

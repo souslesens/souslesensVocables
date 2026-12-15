@@ -10,12 +10,6 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Classes = (function () {
     var self = {};
 
-    self.startViewScale = 0.8;
-    // in ms, the time the graph takes to end the fits of its opening
-    self.startViewDuration = 4000;
-    // the start a reading of the model repeats, which the card already writes
-    self.rowIsPrefixRegex = /^one row is\s+/i;
-
     // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
     // found in none of the upper ontologies keeps its bare label
     self.getClassLabel = function (source, label) {
@@ -26,7 +20,6 @@ var Semantizer_Classes = (function () {
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
     self.classKindColors = { masterDataGuess: "#2a9d8f", importantClassesGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
-    self.classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
 
     // the color of a class of steps 1 to 3 by its label, blue for any other class
     self.getClassKindColor = function (classLabel) {
@@ -46,6 +39,7 @@ var Semantizer_Classes = (function () {
 
     // every node and edge the graphs of the steps may draw, by legend key, in the order of the legend
     self.getStepLegendItems = function () {
+        var classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
@@ -57,8 +51,8 @@ var Semantizer_Classes = (function () {
             table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
-            masterDataGuess: { section: "nodes", label: self.classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
-            importantClassesGuess: { section: "nodes", label: self.classKindLabels.importantClassesGuess, color: self.classKindColors.importantClassesGuess, swatch: "box" },
+            masterDataGuess: { section: "nodes", label: classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
+            importantClassesGuess: { section: "nodes", label: classKindLabels.importantClassesGuess, color: self.classKindColors.importantClassesGuess, swatch: "box" },
             eventsGuess: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "box" },
             orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
@@ -145,6 +139,9 @@ var Semantizer_Classes = (function () {
     // drawn as the mapping graph draws a mapped column: the entry at the bottom, its class above it, and for a new class
     // its possible superclasses above the class, dashed until one is applied, one tree per entry
     self.drawGuessGraph = function () {
+        var startViewScale = 0.8;
+        // in ms, the time the graph takes to end the fits of its opening
+        var startViewDuration = 4000;
         // only the mapping step has its legend, its list and its back button over the graph
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
@@ -280,11 +277,11 @@ var Semantizer_Classes = (function () {
             // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
             var startViewTime = Date.now();
             var setStartView = function () {
-                if (Semantizer.guessGraph != guessGraph || Date.now() - startViewTime > self.startViewDuration) {
+                if (Semantizer.guessGraph != guessGraph || Date.now() - startViewTime > startViewDuration) {
                     return;
                 }
                 var graphWidth = $("#" + Semantizer.graphDivId).width();
-                guessGraph.network.moveTo({ position: { x: graphWidth / 2 / self.startViewScale, y: 0 }, scale: self.startViewScale });
+                guessGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
                 guessGraph.network.once("afterDrawing", setStartView);
             };
             setStartView();
@@ -507,7 +504,9 @@ var Semantizer_Classes = (function () {
 
     // what one row is under a reading, without the "One row is" its title already says
     self.getRowIsText = function (reading) {
-        var rowIsText = (reading.rowIs || "").replace(self.rowIsPrefixRegex, "");
+        // the start a reading of the model repeats, which the card already writes
+        var rowIsPrefixRegex = /^one row is\s+/i;
+        var rowIsText = (reading.rowIs || "").replace(rowIsPrefixRegex, "");
         return rowIsText;
     };
 

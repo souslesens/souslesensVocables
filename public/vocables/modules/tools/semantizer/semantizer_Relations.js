@@ -21,39 +21,14 @@ var Semantizer_Relations = (function () {
     self.colorByAssumptionKey = {};
     // the legend keys of each node of the links graph, for a legend of what is shown
     self.linkLegendKeysByNodeId = {};
-    // the links graph, in canvas pixels: the distance between two rings of classes around the center, the classes a
-    // ring holds per ring of distance, and the line of a link by its key
-    self.linkRingSpacing = 500;
-    self.linkRingCapacityStep = 6;
-    self.linkKeyDashes = { declared: false, ai: [8, 6], row: [2, 5] };
-    // an arrow joining links on several kinds of key is drawn with the first kind of this order among them
-    self.linkKeyKindOrder = ["declared", "ai", "row"];
     self.linkArrowStyle = { color: "#409304", fadedColor: "#b9d6a4", vagueColor: "#9e9e9e", decidedWidth: 3, proposedWidth: 1.5, oppositeRoundness: 0.2, labelBackground: "rgba(255,255,255,0.9)" };
-    self.linkFocusAnimation = { duration: 400 };
-    // a clicked class gathers the classes its links reach on a circle around it, at least this far, back to their ring after
-    self.linkFocusRadius = 400;
-    // in radians, canvas y downward: the whole circle from the top
-    self.linkFocusSector = { start: -Math.PI / 2, span: 2 * Math.PI };
     self.linkRingPositionByNodeId = {};
-    // in screen pixels, how far from the line or the label of a shown link a click still takes it
-    self.linkClickTolerance = 12;
-    // the popup of an arrow, this many screen pixels off the mouse, and the milliseconds left to reach it
-    self.linkArrowPopupOffset = 8;
-    self.linkArrowPopupHideDelay = 400;
-    // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
-    // outside
-    self.linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
     // the superclass decided for each class drawn on the links graph, by class label: the options assuming another one drop out
     self.decidedSuperClassByClass = {};
     self.superClassOptionsByClass = {};
     self.superClassMenuClass = null;
-    // the arrows of a focused class proposed under a superclass an undecided class may still take, one color each
-    self.superClassAssumptionColors = ["#d62828", "#0077b6", "#f77f00", "#6d597a", "#8d6e63", "#ff006e", "#00a6a6", "#bc6c25"];
-    // the labels of vis.js edges, by default; a focused class moves the classes it reaches away until no labels overlap,
-    // the circle growing by a factor a few times at most
-    self.linkLabelFont = "14px arial";
-    self.linkLabelHeight = 20;
-    self.maxShownLinkPossibilities = 3;
+    // a focused class moves the classes it reaches away until no labels overlap, the circle growing by a factor a few
+    // times at most
     self.linkLabelSpread = { growthFactor: 1.3, maxAttempts: 6, pointStep: 8, tangentHalfSpan: 0.05 };
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph
     self.superClassButtonSize = 20;
@@ -86,6 +61,12 @@ var Semantizer_Relations = (function () {
     // assumption are one arrow, shown with its label when its class is clicked (highlightLinkClass): two classes get one
     // arrow per superclass one of them may still take. Its line tells its key
     self.drawLinksGraph = function () {
+        var linkKeyDashes = { declared: false, ai: [8, 6], row: [2, 5] };
+        // an arrow joining links on several kinds of key is drawn with the first kind of this order among them
+        var linkKeyKindOrder = ["declared", "ai", "row"];
+        // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
+        // outside
+        var linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var linkClasses = [];
         self.linkNodeIdByLabel = {};
@@ -122,7 +103,7 @@ var Semantizer_Relations = (function () {
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     isEvent: guessKey == "eventsGuess",
                     guessKey: guessKey,
-                    ringRank: self.linkRingOrder.indexOf(guessKey),
+                    ringRank: linkRingOrder.indexOf(guessKey),
                     // an entry left open until the links is undecided
                     isDecided: Boolean(guessEntry.decision) && !guessEntry.decision.isLeftToLinks,
                     definition: guessEntry.definition,
@@ -255,14 +236,14 @@ var Semantizer_Relations = (function () {
             var isAgainstKey = linkArrow.from != self.linkNodeIdByLabel[arrowLinks[0].fromClass];
             var tablesText = isSharedClassPair ? "\n" + self.getLinkTablesText(arrowLinks[0], isAgainstKey) : "";
             linkArrow.label = propertyText + superClassText + (arrowLinks.length > 1 ? ", " + arrowLinks.length + " relations" : "") + tablesText;
-            var keyKind = self.linkKeyKindOrder.find((orderedKeyKind) => linkArrow.keyKinds.indexOf(orderedKeyKind) > -1);
+            var keyKind = linkKeyKindOrder.find((orderedKeyKind) => linkArrow.keyKinds.indexOf(orderedKeyKind) > -1);
             linkArrow.keyKind = keyKind;
             edges.push({
                 id: linkArrow.id,
                 from: linkArrow.from,
                 to: linkArrow.to,
                 label: "",
-                dashes: self.linkKeyDashes[keyKind],
+                dashes: linkKeyDashes[keyKind],
                 width: linkArrow.isEveryLinkDecided ? self.linkArrowStyle.decidedWidth : self.linkArrowStyle.proposedWidth,
                 color: self.linkArrowStyle.fadedColor,
                 arrows: { to: { enabled: true, type: "arrow" } },
@@ -392,6 +373,10 @@ var Semantizer_Relations = (function () {
     // ring for each kind of linkRingOrder; each class at the mean angle of its neighbours placed on the rings before, the
     // ring spread evenly in that order
     self.placeLinkClasses = function (linkClasses, links) {
+        // in canvas pixels, the distance between two rings of classes around the center, and the classes a ring holds per
+        // ring of distance
+        var linkRingSpacing = 500;
+        var linkRingCapacityStep = 6;
         var neighboursByClass = {};
         linkClasses.forEach((linkClass) => (neighboursByClass[linkClass.label] = []));
         links.forEach(function (link) {
@@ -415,7 +400,7 @@ var Semantizer_Relations = (function () {
         var classRings = [];
         classesInRingOrder.forEach(function (classLabel) {
             var lastRing = classRings[classRings.length - 1];
-            var ringCapacity = Math.max(1, (classRings.length - 1) * self.linkRingCapacityStep);
+            var ringCapacity = Math.max(1, (classRings.length - 1) * linkRingCapacityStep);
             var isNewRing = !lastRing || lastRing.length >= ringCapacity || ringRankByClass[lastRing[0]] != ringRankByClass[classLabel];
             if (isNewRing) {
                 classRings.push([classLabel]);
@@ -426,7 +411,7 @@ var Semantizer_Relations = (function () {
         var angleByClass = {};
         var positionByClass = {};
         classRings.forEach(function (ringClasses, ringIndex) {
-            var ringRadius = ringIndex * self.linkRingSpacing;
+            var ringRadius = ringIndex * linkRingSpacing;
             var preferredAngleByClass = {};
             ringClasses.forEach(function (classLabel, classIndex) {
                 var placedNeighbours = neighboursByClass[classLabel].filter((neighbour) => angleByClass[neighbour] != null);
@@ -451,6 +436,13 @@ var Semantizer_Relations = (function () {
     // one class alone with its arrows, labelled, and the trees of the classes they reach, zoomed on; no class shows every
     // arrow faded and unlabelled; a graph drawn again is zoomed on at once
     self.highlightLinkClass = function (classNodeId, isWithoutAnimation) {
+        var linkFocusAnimation = { duration: 400 };
+        // a clicked class gathers the classes its links reach on a circle around it, at least this far, back to their ring after
+        var linkFocusRadius = 400;
+        // in radians, canvas y downward: the whole circle from the top
+        var linkFocusSector = { start: -Math.PI / 2, span: 2 * Math.PI };
+        // the arrows of a focused class proposed under a superclass an undecided class may still take, one color each
+        var superClassAssumptionColors = ["#d62828", "#0077b6", "#f77f00", "#6d597a", "#8d6e63", "#ff006e", "#00a6a6", "#bc6c25"];
         self.highlightedLinkClassNodeId = classNodeId;
         var shownClassNodeIds = classNodeId ? [classNodeId] : null;
         var legendKeys = new Set();
@@ -480,8 +472,8 @@ var Semantizer_Relations = (function () {
                     if (colorByAssumptionKey[assumptionKey]) {
                         return;
                     }
-                    var colorRank = assumptionLegendItems.length % self.superClassAssumptionColors.length;
-                    colorByAssumptionKey[assumptionKey] = self.superClassAssumptionColors[colorRank];
+                    var colorRank = assumptionLegendItems.length % superClassAssumptionColors.length;
+                    colorByAssumptionKey[assumptionKey] = superClassAssumptionColors[colorRank];
                     var legendText = self.getSuperClassProbabilityText(assumption) + " (" + assumption.class + ")";
                     assumptionLegendItems.push({ label: legendText, color: colorByAssumptionKey[assumptionKey], swatch: "line", cat: assumptionKey });
                 });
@@ -529,7 +521,7 @@ var Semantizer_Relations = (function () {
             var treeShiftByClassNodeId = {};
             reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedIndex) {
                 var ringPosition = self.linkRingPositionByNodeId[reachedClassNodeId];
-                var angle = self.linkFocusSector.start + (self.linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
+                var angle = linkFocusSector.start + (linkFocusSector.span * (reachedIndex + 0.5)) / reachedClassNodeIds.length;
                 treeShiftByClassNodeId[reachedClassNodeId] = {
                     x: classCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
                     y: classCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
@@ -546,13 +538,13 @@ var Semantizer_Relations = (function () {
         self.colorByAssumptionKey = colorByAssumptionKey;
         Semantizer.guessGraph.data.edges.update(arrowUpdates);
         // a circle long enough for the trees side by side, one superClassSpacing each, then larger until no labels overlap
-        var focusRadius = Math.max(self.linkFocusRadius, (reachedClassNodeIds.length * Semantizer.superClassSpacing) / Math.PI);
+        var focusRadius = Math.max(linkFocusRadius, (reachedClassNodeIds.length * Semantizer.superClassSpacing) / Math.PI);
         placeOnFocusCircle(focusRadius);
         for (var spreadAttempt = 0; classNodeId && spreadAttempt < self.linkLabelSpread.maxAttempts && self.hasOverlappingLabels(shownArrows); spreadAttempt++) {
             focusRadius *= self.linkLabelSpread.growthFactor;
             placeOnFocusCircle(focusRadius);
         }
-        Semantizer.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : self.linkFocusAnimation });
+        Semantizer.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
         Semantizer_Classes.renderStepLegend(legendKeys, assumptionLegendItems);
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
@@ -599,6 +591,8 @@ var Semantizer_Relations = (function () {
     // shown on hover: every link of an arrow with the options its arrow draws, under the superclass of the arrow, each a
     // choice; texts of the model, never read as html
     self.showLinkArrowPopup = function (arrowId, mouseEvent) {
+        // in screen pixels off the mouse
+        var linkArrowPopupOffset = 8;
         var linkArrow = self.linkArrows.find((shownArrow) => shownArrow.id == arrowId);
         var arrowLinks = self.linksByEdgeId[arrowId];
         var assumption = linkArrow.assumption;
@@ -643,15 +637,17 @@ var Semantizer_Relations = (function () {
         });
         self.linkArrowPopupArrowId = arrowId;
         // a little off the mouse, so that it reaches the popup by leaving the arrow
-        popup.css({ left: mouseEvent.clientX + self.linkArrowPopupOffset, top: mouseEvent.clientY + self.linkArrowPopupOffset, display: "block" });
+        popup.css({ left: mouseEvent.clientX + linkArrowPopupOffset, top: mouseEvent.clientY + linkArrowPopupOffset, display: "block" });
     };
 
     // a hide already pending is not delayed again, so that the mouse moving off the arrows still hides it
     self.scheduleLinkArrowPopupHide = function () {
+        // the milliseconds left to the mouse to reach the popup
+        var linkArrowPopupHideDelay = 400;
         if (!self.linkArrowPopupArrowId || self.linkArrowPopupHideTimer) {
             return;
         }
-        self.linkArrowPopupHideTimer = setTimeout(self.hideLinkArrowPopup, self.linkArrowPopupHideDelay);
+        self.linkArrowPopupHideTimer = setTimeout(self.hideLinkArrowPopup, linkArrowPopupHideDelay);
     };
 
     self.keepLinkArrowPopup = function () {
@@ -686,9 +682,12 @@ var Semantizer_Relations = (function () {
     // a few pixels apart on its length: two labels overlap when points of both are closer than a label height, in canvas
     // pixels
     self.hasOverlappingLabels = function (linkArrows) {
+        // the labels of vis.js edges, by default
+        var linkLabelFont = "14px arial";
+        var linkLabelHeight = 20;
         var network = Semantizer.guessGraph.network;
         var measureContext = document.createElement("canvas").getContext("2d");
-        measureContext.font = self.linkLabelFont;
+        measureContext.font = linkLabelFont;
         var shownLabels = linkArrows.map(function (linkArrow) {
             var edgeType = network.body.edges[linkArrow.id].edgeType;
             // the direction of the line at its middle, from two points on each side of it
@@ -712,7 +711,7 @@ var Semantizer_Relations = (function () {
         });
         // two labels keep apart by half the height of each
         var areLabelsTooClose = function (shownLabel, otherShownLabel) {
-            var minimumDistance = (self.linkLabelHeight * (shownLabel.lineCount + otherShownLabel.lineCount)) / 2;
+            var minimumDistance = (linkLabelHeight * (shownLabel.lineCount + otherShownLabel.lineCount)) / 2;
             var areTooClose = shownLabel.points.some((labelPoint) =>
                 otherShownLabel.points.some((otherPoint) => Math.hypot(labelPoint.x - otherPoint.x, labelPoint.y - otherPoint.y) < minimumDistance),
             );
@@ -844,6 +843,7 @@ var Semantizer_Relations = (function () {
     // the arrows a link draws, at most maxShownLinkPossibilities: one per superclass its undecided end may take, its other
     // options listed on hover; with both ends decided, the best options in turn
     self.getShownLinkPossibilities = function (link) {
+        var maxShownLinkPossibilities = 3;
         var superClassHypotheses = self.getSuperClassHypotheses(link);
         var shownPossibilities = superClassHypotheses.map((superClassHypothesis) => ({ option: superClassHypothesis.options[0] || null, assumption: superClassHypothesis.assumption }));
         var longestOptionCount = Math.max(...superClassHypotheses.map((superClassHypothesis) => superClassHypothesis.options.length));
@@ -851,7 +851,7 @@ var Semantizer_Relations = (function () {
             var rankedHypotheses = superClassHypotheses.filter((superClassHypothesis) => !superClassHypothesis.assumption && superClassHypothesis.options[optionRank]);
             rankedHypotheses.forEach((superClassHypothesis) => shownPossibilities.push({ option: superClassHypothesis.options[optionRank], assumption: superClassHypothesis.assumption }));
         }
-        var cappedPossibilities = shownPossibilities.slice(0, self.maxShownLinkPossibilities);
+        var cappedPossibilities = shownPossibilities.slice(0, maxShownLinkPossibilities);
         return cappedPossibilities;
     };
 
@@ -930,12 +930,14 @@ var Semantizer_Relations = (function () {
 
     // the labelled arrow of the class shown closest to a click, on its label or near its line; none outside a focus
     self.getShownLinkArrowAt = function (clickPoint) {
+        // in screen pixels, how far from the line or the label of a shown link a click still takes it
+        var linkClickTolerance = 12;
         if (!self.highlightedLinkClassNodeId || !clickPoint) {
             return null;
         }
         var network = Semantizer.guessGraph.network;
         var canvasPoint = network.DOMtoCanvas(clickPoint);
-        var canvasTolerance = self.linkClickTolerance / network.getScale();
+        var canvasTolerance = linkClickTolerance / network.getScale();
         var closestArrowId = null;
         var closestDistance = canvasTolerance;
         self.linkArrows.forEach(function (linkArrow) {

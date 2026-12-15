@@ -9,25 +9,6 @@ var Semantizer_MappingCard = (function () {
 
     // step 6: the class whose mapping is open on the card, with the instance and the options picked on it, not applied yet
     self.currentMappingCard = null;
-    self.mappingUriTypeLabels = { fromLabel: "from the Id", blankNode: "blank node", randomIdentifier: "random" };
-    // what Other offers beside the properties, the kinds of mapping_guess.md that need no property
-    self.mappingOtherKinds = ["implicitClass", "subclassPerValue"];
-    self.mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
-    // what rows give for each choice of Other
-    self.mappingKindExamples = {
-        existingProperty: 'order 4000123 has description "Replace pump seal"',
-        implicitClass: 'planner "SMITH" on 40 orders: one node SMITH, the 40 orders point to it',
-        subclassPerValue: 'type "PM02" on 500 orders: a class PM02 under the class, the 500 orders are PM02',
-        unmapped: "nothing written",
-    };
-    self.exampleValueMaxLength = 30;
-    self.mappingRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
-    // the date formats util.getDateFromSLSformat reads
-    self.mappingDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
-    // the separators after which util.hasURISeparator adds no "-" to the prefix
-    self.uriSeparators = ["/", "-", "_", "#", ":"];
-    self.propertySearchResultCount = 8;
-    self.shownSampleValueCount = 3;
 
     self.showMappingCard = function (node) {
         if (!node || !node.data || node.data.type != "Class") {
@@ -70,6 +51,7 @@ var Semantizer_MappingCard = (function () {
 
     // what the data shows of a column, as the server measured it
     self.getColumnEvidenceText = function (evidence) {
+        var shownSampleValueCount = 3;
         if (!evidence) {
             return "";
         }
@@ -77,7 +59,7 @@ var Semantizer_MappingCard = (function () {
             return evidence.type + ", no rows read: the source is a SQL schema file";
         }
         var frequentTexts = evidence.frequentValues.map((frequentValue) => frequentValue.value + " (" + frequentValue.rowCount + ")");
-        var shownSampleValues = evidence.sampleValues.slice(0, self.shownSampleValueCount);
+        var shownSampleValues = evidence.sampleValues.slice(0, shownSampleValueCount);
         var evidenceText =
             evidence.type +
             ", " +
@@ -121,8 +103,10 @@ var Semantizer_MappingCard = (function () {
 
     // the prefix of a URI with a "-" when it ends with no separator
     self.getUriPrefixText = function (prefixUri) {
+        // the separators after which util.hasURISeparator adds no "-" to the prefix
+        var uriSeparators = ["/", "-", "_", "#", ":"];
         var prefix = prefixUri || "";
-        var hasNoSeparator = prefix && self.uriSeparators.indexOf(prefix.slice(-1)) < 0;
+        var hasNoSeparator = prefix && uriSeparators.indexOf(prefix.slice(-1)) < 0;
         var prefixText = hasNoSeparator ? prefix + "-" : prefix;
         return prefixText;
     };
@@ -182,6 +166,7 @@ var Semantizer_MappingCard = (function () {
     // the identifier, the URI and the label of the instance, each changeable before Apply; the URI reads as the row gives
     // it: the graph, the prefix typed, the value of the Id, the suffix
     self.getMappingInstanceDiv = function (cardState) {
+        var mappingUriTypeLabels = { fromLabel: "from the Id", blankNode: "blank node", randomIdentifier: "random" };
         var classMapping = cardState.classMapping;
         var instance = cardState.instance;
         var instanceDiv = $("<div class='masterData-stepContent'>").append(
@@ -242,8 +227,8 @@ var Semantizer_MappingCard = (function () {
                 $(this).toggleClass("masterData-optionChipOpened", $(this).data("uriType") == instance.uriType);
             });
         };
-        Object.keys(self.mappingUriTypeLabels).forEach(function (uriType) {
-            var uriTypeButton = $("<button type='button' class='masterData-optionChip'>").text(self.mappingUriTypeLabels[uriType]).data("uriType", uriType);
+        Object.keys(mappingUriTypeLabels).forEach(function (uriType) {
+            var uriTypeButton = $("<button type='button' class='masterData-optionChip'>").text(mappingUriTypeLabels[uriType]).data("uriType", uriType);
             uriTypeButton.on("click", function () {
                 instance.uriType = uriType;
                 showUri();
@@ -327,9 +312,10 @@ var Semantizer_MappingCard = (function () {
     // what the data shows of a column, one value of each of its columns, and why the AI chose its options, a column left
     // out included
     self.getMappingColumnHelp = function (classMapping, columnsKey, columnMapping) {
+        var exampleValueMaxLength = 30;
         var getSampleText = function (evidence) {
             var hasSample = evidence && evidence.sampleValues.length > 0;
-            var sampleText = hasSample ? '"' + String(evidence.sampleValues[0]).slice(0, self.exampleValueMaxLength) + '"' : "";
+            var sampleText = hasSample ? '"' + String(evidence.sampleValues[0]).slice(0, exampleValueMaxLength) + '"' : "";
             return sampleText;
         };
         if (columnMapping) {
@@ -478,10 +464,21 @@ var Semantizer_MappingCard = (function () {
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
     self.getMappingOtherDiv = function (cardState, columnsKey) {
+        // what Other offers beside the properties, the kinds of mapping_guess.md that need no property
+        var mappingOtherKinds = ["implicitClass", "subclassPerValue"];
+        var mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
+        // what rows give for each choice of Other
+        var mappingKindExamples = {
+            existingProperty: 'order 4000123 has description "Replace pump seal"',
+            implicitClass: 'planner "SMITH" on 40 orders: one node SMITH, the 40 orders point to it',
+            subclassPerValue: 'type "PM02" on 500 orders: a class PM02 under the class, the 500 orders are PM02',
+            unmapped: "nothing written",
+        };
+        var propertySearchResultCount = 8;
         var classMapping = cardState.classMapping;
         var classText = Semantizer_Classes.getClassLabel(Semantizer.currentSource, classMapping.classLabel);
         var getKindExample = function (kind) {
-            var kindExample = $("<div class='masterData-example'>").text(self.mappingKindExamples[kind]);
+            var kindExample = $("<div class='masterData-example'>").text(mappingKindExamples[kind]);
             return kindExample;
         };
         var otherDiv = $("<div class='masterData-panel'>").append($("<div class='masterData-optionTitle'>").text("Something else: what should " + columnsKey + " become?"));
@@ -513,7 +510,7 @@ var Semantizer_MappingCard = (function () {
                 }
                 propertyResults.empty();
                 var matchingIris = Object.keys(propertyByIri).filter((propertyIri) => (propertyByIri[propertyIri].label + " " + propertyIri).toLowerCase().indexOf(searchedText) > -1);
-                var shownIris = matchingIris.slice(0, self.propertySearchResultCount);
+                var shownIris = matchingIris.slice(0, propertySearchResultCount);
                 shownIris.forEach(function (propertyIri) {
                     var property = propertyByIri[propertyIri];
                     var propertyText = Semantizer_Classes.getClassLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
@@ -534,8 +531,8 @@ var Semantizer_MappingCard = (function () {
             }
             setUserOption({ kind: "newProperty", newPropertyName: newPropertyName, range: "xsd:string" });
         });
-        var kindButtons = self.mappingOtherKinds.map(function (kind) {
-            var kindButton = $("<button type='button' class='masterData-otherKind'>").append($("<span>").text(self.mappingOtherKindLabels[kind]), getKindExample(kind));
+        var kindButtons = mappingOtherKinds.map(function (kind) {
+            var kindButton = $("<button type='button' class='masterData-otherKind'>").append($("<span>").text(mappingOtherKindLabels[kind]), getKindExample(kind));
             kindButton.on("click", function () {
                 setUserOption({ kind: kind });
             });
@@ -570,6 +567,9 @@ var Semantizer_MappingCard = (function () {
 
     // the class, range and date format of the option the user made, changeable before Apply
     self.getUserOptionFields = function (cardState, userOption) {
+        var mappingRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
+        // the date formats util.getDateFromSLSformat reads
+        var mappingDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
         var classMapping = cardState.classMapping;
         var rowClassLabels = [classMapping.classLabel].concat(classMapping.rowResources.map((rowResource) => rowResource.classLabel));
         var onClassSelect = $("<select>");
@@ -582,9 +582,9 @@ var Semantizer_MappingCard = (function () {
         var isProperty = userOption.kind == "existingProperty" || userOption.kind == "newProperty";
         if (isProperty) {
             var rangeSelect = $("<select>");
-            self.mappingRanges.forEach((range) => rangeSelect.append($("<option>").val(range).text(range)));
+            mappingRanges.forEach((range) => rangeSelect.append($("<option>").val(range).text(range)));
             // a range of the ontology outside the list stays as it is
-            if (self.mappingRanges.indexOf(userOption.range) < 0) {
+            if (mappingRanges.indexOf(userOption.range) < 0) {
                 rangeSelect.append($("<option>").val(userOption.range).text(userOption.range));
             }
             rangeSelect.val(userOption.range).on("change", function () {
@@ -595,7 +595,7 @@ var Semantizer_MappingCard = (function () {
         }
         if (isProperty && userOption.range && userOption.range.indexOf("xsd:date") == 0) {
             var dateFormatSelect = $("<select>").append($("<option>").val("").text("as stored"));
-            self.mappingDateFormats.forEach((dateFormat) => dateFormatSelect.append($("<option>").val(dateFormat).text(dateFormat)));
+            mappingDateFormats.forEach((dateFormat) => dateFormatSelect.append($("<option>").val(dateFormat).text(dateFormat)));
             dateFormatSelect.val(userOption.dateFormat || "").on("change", function () {
                 userOption.dateFormat = dateFormatSelect.val() || null;
                 self.renderMappingCard();

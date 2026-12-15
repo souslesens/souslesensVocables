@@ -24,21 +24,14 @@ var Semantizer = (function () {
     var self = {};
 
     self.graphDivId = "semantizer_graphDiv";
-    // between two readings of the keys while the AI detects them and guesses the master data
-    self.tableKeysPollDelay = 5000;
     self.tableKeysPollTimer = null;
     // the operation under way, told beside the message line: its last step, its start, the timer of its elapsed time
     self.progressStepText = "";
     self.progressStartTime = null;
     self.progressTimer = null;
-    // "AI keys 5/6: ..." or "Events: 2/4 ...": the step reached out of the steps of the operation
-    self.stepNumbersRegex = /(\d+)\/(\d+)/;
     // the trees of the graph, one per entry, in canvas pixels: one superclass slot per option, wider than the longest
     // superclass label
     self.superClassSpacing = 280;
-    // the dialog of the card, in pixels and as a share of the window height
-    self.cardDialogWidth = 560;
-    self.cardDialogMaxHeightRatio = 0.85;
 
     self.currentSource = null;
     // { databaseId: { name, ... } }, the databases of the mapping of the source
@@ -218,6 +211,9 @@ var Semantizer = (function () {
     // the card lives in a dialog of its own, created again at each opening of the tool; closing it empties it, which the
     // redraws after a change read as no card open
     self.initCardDialog = function () {
+        // the dialog of the card, in pixels and as a share of the window height
+        var cardDialogWidth = 560;
+        var cardDialogMaxHeightRatio = 0.85;
         var formerCardDiv = $("#semantizer_card");
         if (formerCardDiv.hasClass("ui-dialog-content")) {
             formerCardDiv.dialog("destroy");
@@ -225,8 +221,8 @@ var Semantizer = (function () {
         formerCardDiv.remove();
         $("<div id='semantizer_card'>").dialog({
             autoOpen: false,
-            width: self.cardDialogWidth,
-            maxHeight: $(window).height() * self.cardDialogMaxHeightRatio,
+            width: cardDialogWidth,
+            maxHeight: $(window).height() * cardDialogMaxHeightRatio,
             close: () => $("#semantizer_card").empty(),
         });
     };
@@ -353,6 +349,8 @@ var Semantizer = (function () {
     };
 
     self.readTableKeys = function (databaseId) {
+        // between two readings of the keys while the AI detects them and guesses the master data
+        var tableKeysPollDelay = 5000;
         $.ajax({
             type: "GET",
             url: self.getTableKeysUrl(databaseId),
@@ -378,7 +376,7 @@ var Semantizer = (function () {
                 // running, or not started yet while the preparation is on its way
                 self.tableKeysPollTimer = setTimeout(function () {
                     self.readTableKeys(databaseId);
-                }, self.tableKeysPollDelay);
+                }, tableKeysPollDelay);
             },
             error: function (error) {
                 self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -397,12 +395,14 @@ var Semantizer = (function () {
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
     // done when the step tells its number, running otherwise, with the elapsed time
     self.showProgressStep = function (stepText) {
+        // "AI keys 5/6: ..." or "Events: 2/4 ...": the step reached out of the steps of the operation
+        var stepNumbersRegex = /(\d+)\/(\d+)/;
         if (!self.progressStartTime) {
             self.progressStartTime = Date.now();
             self.progressTimer = setInterval(self.showProgressMessage, 1000);
         }
         self.progressStepText = stepText;
-        var stepNumbers = stepText.match(self.stepNumbersRegex);
+        var stepNumbers = stepText.match(stepNumbersRegex);
         var percent = stepNumbers ? Math.round(((stepNumbers[1] - 1) / stepNumbers[2]) * 100) : null;
         UI.showProgressBar(percent);
         self.showProgressMessage();

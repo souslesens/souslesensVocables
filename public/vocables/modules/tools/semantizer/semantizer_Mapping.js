@@ -23,38 +23,7 @@ var Semantizer_Mapping = (function () {
         unmapped: "left unmapped",
         other: "other",
     };
-    // the class graph in levels: the class, the Id of each table, every value column on one line, the groups below
-    // the column line in three staggered rows, so a long label never meets its neighbour of the same row
-    self.mappingGraphLayout = {
-        classY: -330,
-        keyY: -180,
-        columnY: 0,
-        columnRowCount: 3,
-        columnRowOffset: 45,
-        groupY: 220,
-        columnSpacing: 75,
-        groupGap: 70,
-        tableGap: 120,
-        labelCharWidth: 7,
-        columnMargin: 20,
-    };
     self.mappingValueColumnColor = "#dddddd";
-    self.mappingGroupEdgeColor = "#b9b9b9";
-    // the columns of a class grouped by the kind of value they give, in this order, the columns of another class and the
-    // implicit classes last
-    self.mappingGroupTitles = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
-    self.mappingGroupOrder = ["text", "dates", "numbers", "booleans", "urls"];
-    self.mappingGroupKeysByRange = {
-        "xsd:date": "dates",
-        "xsd:dateTime": "dates",
-        "xsd:integer": "numbers",
-        "xsd:int": "numbers",
-        "xsd:decimal": "numbers",
-        "xsd:float": "numbers",
-        "xsd:double": "numbers",
-        "xsd:boolean": "booleans",
-        "xsd:anyURI": "urls",
-    };
 
     self.showMappingExplanation = function (explanation) {
         var mappingGuess = Semantizer.currentGuess;
@@ -116,6 +85,10 @@ var Semantizer_Mapping = (function () {
     // columns another class maps onto it, read only there; the columns left out listed apart, the ones of kind other only
     // counted, the links of step 4 being among them
     self.getMappingTableViews = function (cardState) {
+        // the columns of a class grouped by the kind of value they give, in this order, the columns of another class and the
+        // implicit classes last
+        var mappingGroupTitles = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
+        var mappingGroupOrder = ["text", "dates", "numbers", "booleans", "urls"];
         var classMapping = cardState.classMapping;
         var tableViewByTable = {};
         var tableViews = [];
@@ -130,7 +103,7 @@ var Semantizer_Mapping = (function () {
             var groupKey = self.getMappingGroupKey(mappingColumn.option, classMapping.classLabel);
             if (!tableView.groupByKey[groupKey]) {
                 var isOnOtherClass = groupKey.indexOf("on|") == 0;
-                var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.option.onClass) : self.mappingGroupTitles[groupKey];
+                var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
                 tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
                 tableView.groups.push(tableView.groupByKey[groupKey]);
             }
@@ -170,11 +143,11 @@ var Semantizer_Mapping = (function () {
         });
         self.addForeignMappingColumns(classMapping.classLabel, getTableView, addMappingColumn);
         var getGroupRank = function (group) {
-            var groupRank = self.mappingGroupOrder.indexOf(group.groupKey);
+            var groupRank = mappingGroupOrder.indexOf(group.groupKey);
             if (groupRank > -1) {
                 return groupRank;
             }
-            var lastRank = group.groupKey == "implicit" ? self.mappingGroupOrder.length + 1 : self.mappingGroupOrder.length;
+            var lastRank = group.groupKey == "implicit" ? mappingGroupOrder.length + 1 : mappingGroupOrder.length;
             return lastRank;
         };
         var shownTableViews = tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
@@ -212,6 +185,17 @@ var Semantizer_Mapping = (function () {
 
     // the group of a column by the value it gives: its range for a property, implicit classes for a column becoming a thing
     self.getMappingGroupKey = function (option, classLabel) {
+        var mappingGroupKeysByRange = {
+            "xsd:date": "dates",
+            "xsd:dateTime": "dates",
+            "xsd:integer": "numbers",
+            "xsd:int": "numbers",
+            "xsd:decimal": "numbers",
+            "xsd:float": "numbers",
+            "xsd:double": "numbers",
+            "xsd:boolean": "booleans",
+            "xsd:anyURI": "urls",
+        };
         var isProperty = option.kind == "existingProperty" || option.kind == "newProperty";
         if (!isProperty) {
             return "implicit";
@@ -219,17 +203,33 @@ var Semantizer_Mapping = (function () {
         if (option.onClass && option.onClass != classLabel) {
             return "on|" + option.onClass;
         }
-        var groupKey = self.mappingGroupKeysByRange[option.range] || "text";
+        var groupKey = mappingGroupKeysByRange[option.range] || "text";
         return groupKey;
     };
 
     // the class open in levels, as the card groups it: the class, the Id of each table typed by it, every value column on
     // one line joined to its Id by its property, the groups of each table below; implicit classes are one node
     self.drawMappingClassGraph = function (cardMappingView) {
+        // the class graph in levels: the class, the Id of each table, every value column on one line, the groups below
+        // the column line in three staggered rows, so a long label never meets its neighbour of the same row
+        var mappingGraphLayout = {
+            classY: -330,
+            keyY: -180,
+            columnY: 0,
+            columnRowCount: 3,
+            columnRowOffset: 45,
+            groupY: 220,
+            columnSpacing: 75,
+            groupGap: 70,
+            tableGap: 120,
+            labelCharWidth: 7,
+            columnMargin: 20,
+        };
+        var mappingGroupEdgeColor = "#b9b9b9";
         var cardState = Semantizer_MappingCard.currentMappingCard;
         var classMapping = cardState.classMapping;
         var mappingView = cardMappingView || self.getMappingTableViews(cardState);
-        var layout = self.mappingGraphLayout;
+        var layout = mappingGraphLayout;
         var propertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var rowIndexLegendItem = Semantizer_Classes.getLegendItem("RowIndex");
@@ -299,7 +299,7 @@ var Semantizer_Mapping = (function () {
                     });
                     propertyEdge.to = columnNodeId;
                     edges.push(propertyEdge);
-                    edges.push({ from: columnNodeId, to: groupNodeId, color: self.mappingGroupEdgeColor });
+                    edges.push({ from: columnNodeId, to: groupNodeId, color: mappingGroupEdgeColor });
                     groupColumnXs.push(columnX);
                     tableEndX = columnX;
                     columnIndex += 1;

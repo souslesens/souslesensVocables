@@ -8,9 +8,6 @@ import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js"
 var Semantizer_RelationCard = (function () {
     var self = {};
 
-    // the cardinalities the AI guessed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
-    self.cardinalitySymbols = { one: "1", several: "0..*" };
-
     // a class shows its links, a click outside them all; a link opens the card of its property, the first of the
     // links its arrow draws; a class is decided in its own step
     self.showLinksCard = function (nodeOrEdge, clickPoint) {
@@ -47,6 +44,8 @@ var Semantizer_RelationCard = (function () {
     // the card of one link: the link as a sentence, its cardinality both ways, what carries it in the database, and the
     // property options of the upper ontologies, under each superclass of a class still undecided
     self.renderLinkCard = function () {
+        // the cardinalities the AI guessed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
+        var cardinalitySymbols = { one: "1", several: "0..*" };
         var link = Semantizer.currentLinkCard.link;
         var arrowAssumption = Semantizer.currentLinkCard.assumption;
         var cardDiv = $("#semantizer_card");
@@ -62,8 +61,8 @@ var Semantizer_RelationCard = (function () {
         if (foreignKey) {
             var keyOriginText = foreignKey.foundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
             var tableChipStyle = "flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:3px 8px;border-radius:4px;background:#eef1f4;color:#333;font-size:0.85em;font-weight:600";
-            var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : self.cardinalitySymbols[link.inverseCardinality] || "";
-            var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : self.cardinalitySymbols[link.cardinality] || "";
+            var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : cardinalitySymbols[link.inverseCardinality] || "";
+            var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : cardinalitySymbols[link.cardinality] || "";
             var multiplicityStyle = "position:absolute;top:26px;color:#444;font-size:0.85em;font-weight:700;line-height:1";
             // an unbroken line with its arrowhead, the join columns above its middle and setting its width, a multiplicity under each end
             var joinLine = $("<div style='flex:1 0 auto;min-width:60px;position:relative;margin:0 6px;padding:0 22px 18px;text-align:center'>").append(

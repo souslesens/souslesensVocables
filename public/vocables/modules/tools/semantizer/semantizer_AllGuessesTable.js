@@ -8,13 +8,12 @@ import AIMappingBuild from "./aiMappingBuild.js";
 var Semantizer_AllGuessesTable = (function () {
     var self = {};
 
-    self.findingsDialogWidthRatio = 0.9;
-    // the place of the finding target in a row of getAiFindingRows
-    self.findingTargetIndex = 7;
-
     // every class and relation the AI proposed in steps 1 to 4 in one datatable, sorted by step; its search and CSV
     // export are those of Export.showDataTable
     self.showAiFindings = function () {
+        var findingsDialogWidthRatio = 0.9;
+        // the place of the finding target in a row of getAiFindingRows
+        var findingTargetIndex = 7;
         var findingRows = self.getAiFindingRows();
         if (findingRows.length == 0) {
             return UI.message("the AI has found nothing yet");
@@ -40,13 +39,13 @@ var Semantizer_AllGuessesTable = (function () {
             .order([[stepColumnIndex, "asc"]])
             .columns.adjust()
             .draw();
-        $("#mainDialogDiv").dialog("option", { title: "Everything the AI found", width: $(window).width() * self.findingsDialogWidthRatio });
+        $("#mainDialogDiv").dialog("option", { title: "Everything the AI found", width: $(window).width() * findingsDialogWidthRatio });
         Export.dataTable.columns.adjust();
         UI.clampAndCenterDialog("mainDialogDiv");
         $("#dataTableDivExport tbody").on("click", "td", function (event) {
             var findingCell = $(this);
             var rowCells = Export.dataTable.row(findingCell.closest("tr")).data();
-            var findingTarget = rowCells[self.findingTargetIndex];
+            var findingTarget = rowCells[findingTargetIndex];
             var chipElement = $(event.target).closest(".aiFindings-chip");
             var cellChips = rowCells[Export.dataTable.cell(this).index().column];
             var clickedChip = chipElement.length > 0 ? cellChips[chipElement.attr("data-chip-index")] : null;

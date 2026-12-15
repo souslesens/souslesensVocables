@@ -278,7 +278,7 @@ var Semantizer_Relations = (function () {
         }
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
-            onclickFn: Semantizer.showLinksCard,
+            onclickFn: Semantizer_RelationCard.showLinksCard,
             onRightClickFn: Semantizer.showGraphPopupMenu,
         };
         var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
@@ -669,7 +669,7 @@ var Semantizer_Relations = (function () {
     self.chooseLinkOption = function (link, option) {
         var openAssumption = self.getOpenAssumption(option);
         if (!openAssumption) {
-            return Semantizer.applyLinkDecision(link, { propertyIri: option.propertyIri });
+            return Semantizer_RelationCard.applyLinkDecision(link, { propertyIri: option.propertyIri });
         }
         var linkCard = Semantizer.currentLinkCard;
         self.applySuperClassDecision(openAssumption, function (error) {
@@ -678,7 +678,7 @@ var Semantizer_Relations = (function () {
             }
             // the step drawn again after the superclass closed the card
             Semantizer.currentLinkCard = linkCard;
-            Semantizer.applyLinkDecision(link, { propertyIri: option.propertyIri });
+            Semantizer_RelationCard.applyLinkDecision(link, { propertyIri: option.propertyIri });
         });
     };
 

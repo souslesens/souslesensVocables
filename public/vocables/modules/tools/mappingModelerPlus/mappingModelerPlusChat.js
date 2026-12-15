@@ -17,7 +17,7 @@ var MappingModelerPlusChat = (function () {
     //   isSourcePreparedAgain,  the question was already sent again after the source was prepared again, once at most
     // }
     self.currentRequest = null;
-    self.workingLabels = {
+    self.toolCallsMessages = {
         run_sql: "Reading the database",
         search_upper_ontologies: "Searching the upper ontologies",
         get_upper_ontology_terms: "Reading upper ontology terms",
@@ -114,7 +114,7 @@ var MappingModelerPlusChat = (function () {
             }
         }
         if (progressEvent.type == "toolCall") {
-            ChatBotInterface.setWorking(true, self.workingLabels[progressEvent.name] || progressEvent.name);
+            ChatBotInterface.setWorking(true, self.toolCallsMessages[progressEvent.name] || progressEvent.name);
         } else if (progressEvent.type == "toolResult") {
             if (progressEvent.isError) {
                 var failedToolLine = $("<div class='chatBotInterface-tool-event'>").append(

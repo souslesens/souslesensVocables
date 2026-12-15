@@ -1,10 +1,10 @@
-// The chat UI shared by MappingModelerPlus, the sls-virtual-db-creator plugin and the sls-chatbot plugin
+// The chat UI shared by Semantizer, the sls-virtual-db-creator plugin and the sls-chatbot plugin
 // (public/vocables/modules/shared/chatBotInterface.js): each chat opens styled, sends through its own route,
 // stops, resets, lists its history, folds, and only one chat panel is on screen after a tool switch.
 // Runs against a local server: SLS_URL (default http://localhost:3100), the MCP server of the chat bot at
 // SLS_MCP_URL (default http://localhost:3111/mcp), the chat bot reaching for <host>:3011/mcp otherwise.
 
-/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion, MappingModelerPlusChat */
+/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion, SemantizerChat */
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 
@@ -20,7 +20,7 @@ const staticFileRegex = /\.(js|html|css)(\?|$)/;
 const defaultMcpUrlRegex = /^http:\/\/localhost:3011\/mcp/;
 const elapsedSecondsRegex = /^(\d+) s$/;
 // the files of the three chats; index.html also asks for files of other tools, reported apart
-const chatFileRegex = /chatBotInterface|renderMarkdown|mappingModelerPlus|\/plugins\/sls-(chatbot|virtual-db-creator)\//i;
+const chatFileRegex = /chatBotInterface|renderMarkdown|semantizer|\/plugins\/sls-(chatbot|virtual-db-creator)\//i;
 
 test.use({ baseURL: baseUrl, permissions: ["clipboard-read", "clipboard-write"] });
 test.describe.configure({ timeout: 600000 });
@@ -206,8 +206,8 @@ async function checkFold(page) {
     await expect(page.locator("#chatBotInterface-transcript")).toBeVisible();
 }
 
-async function openMappingModelerPlus(page) {
-    await page.goto("/vocables/?tool=MappingModelerPlus&source=" + mappedSource);
+async function openSemantizer(page) {
+    await page.goto("/vocables/?tool=Semantizer&source=" + mappedSource);
     await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
 }
 
@@ -226,9 +226,9 @@ async function openChatbot(page) {
     await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
 }
 
-test("MappingModelerPlus chat", async ({ page }) => {
+test("Semantizer chat", async ({ page }) => {
     const pageProblems = watchPage(page);
-    await openMappingModelerPlus(page);
+    await openSemantizer(page);
     await page.waitForTimeout(1000);
     expectNoLoadProblem(pageProblems);
     await checkStyled(page);
@@ -236,7 +236,7 @@ test("MappingModelerPlus chat", async ({ page }) => {
     await screenshot(page, "mmp-1-opened");
 
     const turnCounts = await countTurns(page);
-    await askQuestion(page, "In one short sentence, what is this database about?", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    await askQuestion(page, "In one short sentence, what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
     console.log("MMP elapsed:", await readElapsedSeconds(page));
     await screenshot(page, "mmp-2-working");
     const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
@@ -261,23 +261,23 @@ test("MappingModelerPlus chat", async ({ page }) => {
 });
 
 // the tool calls of an answer go back to the model: a follow-up question about a query is answered without running it again
-test("MappingModelerPlus chat keeps the tool results for the next question", async ({ page }) => {
+test("Semantizer chat keeps the tool results for the next question", async ({ page }) => {
     const pageProblems = watchPage(page);
     const chatRequestBodies = [];
     page.on("request", (request) => {
-        if (request.url().includes("/api/v1/ai/mappingModelerPlus/chat")) {
+        if (request.url().includes("/api/v1/ai/semantizer/chat")) {
             chatRequestBodies.push(request.postDataJSON());
         }
     });
-    await openMappingModelerPlus(page);
+    await openSemantizer(page);
 
     let turnCounts = await countTurns(page);
-    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/ai/semantizer/chat", pageProblems, true);
     let outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     expect(outcome.errorText).toBeNull();
     const keptToolResultCount = await page.evaluate(() => {
         var toolResultBlocks = [];
-        MappingModelerPlusChat.messages.forEach(function (message) {
+        SemantizerChat.messages.forEach(function (message) {
             if (Array.isArray(message.content)) {
                 message.content.forEach(function (block) {
                     if (block.type == "tool_result") {
@@ -293,7 +293,7 @@ test("MappingModelerPlus chat keeps the tool results for the next question", asy
     await screenshot(page, "mmp-memory-1-first-answer");
 
     turnCounts = await countTurns(page);
-    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/ai/semantizer/chat", pageProblems, true);
     outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     await screenshot(page, "mmp-memory-2-follow-up");
     expect(outcome.errorText).toBeNull();
@@ -378,7 +378,7 @@ test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
 test("tool switch keeps one chat panel, each sending through its own route", async ({ page }) => {
     const pageProblems = watchPage(page);
     await routeMcpToTestServer(page);
-    await openMappingModelerPlus(page);
+    await openSemantizer(page);
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
 
     await page.evaluate(() => MainController.onToolSelect("sls-virtual-db-creator"));
@@ -387,7 +387,7 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
     await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(1);
     const vdbRequests = await askQuestion(page, "One word: what is this?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
-    expect(vdbRequests.some((requestUrl) => requestUrl.includes("/mappingModelerPlus/chat"))).toBe(false);
+    expect(vdbRequests.some((requestUrl) => requestUrl.includes("/semantizer/chat"))).toBe(false);
     await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled({ timeout: answerTimeoutMs });
     await screenshot(page, "switch-1-vdb");
 
@@ -396,16 +396,16 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
     await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(0);
     const chatbotRequests = await askQuestion(page, "Answer with the single word yes.", "/api/v1/ai/complete", pageProblems, true);
-    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/ontologyFromDb/revise") || requestUrl.includes("/mappingModelerPlus/chat"))).toBe(false);
+    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/ontologyFromDb/revise") || requestUrl.includes("/semantizer/chat"))).toBe(false);
     await page.locator("#chatBotInterface-sendButton").click();
     await screenshot(page, "switch-2-chatbot");
 
     // the chat bot needs no source: the next tool asks for one
-    await page.evaluate(() => MainController.onToolSelect("MappingModelerPlus"));
+    await page.evaluate(() => MainController.onToolSelect("Semantizer"));
     await page.getByRole("treeitem", { name: mappedSource, exact: true }).first().click();
     await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-    const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/ai/mappingModelerPlus/chat", pageProblems, true);
+    const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
     expect(mmpRequests.some((requestUrl) => requestUrl.includes("/ai/complete") || requestUrl.includes("/ontologyFromDb/revise"))).toBe(false);
     await page.locator("#chatBotInterface-sendButton").click();
     await screenshot(page, "switch-3-mmp");

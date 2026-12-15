@@ -2,9 +2,9 @@ import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion
 import ChatBotInterface from "../../shared/chatBotInterface.js";
 
 // the conversation about the master data guess and the data of the database, under the graph
-var MappingModelerPlusChat = (function () {
+var SemantizerChat = (function () {
     var self = {};
-    self.chatRoute = "/ai/mappingModelerPlus/chat";
+    self.chatRoute = "/ai/semantizer/chat";
     // the conversation as the chat route takes it
     self.messages = [];
     self.isWaitingForAnswer = false;
@@ -30,7 +30,7 @@ var MappingModelerPlusChat = (function () {
     // (conversationKinds in bin/AI/ontologyFromDb/revision/revisionConversations.js):
     //   "ontology"    sls-virtual-db-creator, revision of a generated ontology
     //   "mapping"     sls-virtual-db-creator, revision of its mappings
-    //   "masterData"  this chat, every step of MappingModeler+ despite its name
+    //   "masterData"  this chat, every step of Semantizer despite its name
     self.conversationKind = "masterData";
 
     self.mount = function () {
@@ -132,7 +132,7 @@ var MappingModelerPlusChat = (function () {
             ChatBotInterface.setWorking(true, "Thinking");
         } else if (streamEvent.type == "guessChange") {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(streamEvent.summary));
-            MappingModelerPlus.replaceGuess(streamEvent.guessKey, streamEvent.guess, streamEvent.nextGuesses);
+            Semantizer.replaceGuess(streamEvent.guessKey, streamEvent.guess, streamEvent.nextGuesses);
         } else if (streamEvent.type == "resultTable") {
             self.showResultTable(streamEvent);
         } else if (streamEvent.type == "answer") {
@@ -167,7 +167,7 @@ var MappingModelerPlusChat = (function () {
         ChatBotInterface.setWorking(true, "Thinking");
         var requestState = { hasAnswered: false, streamError: null, liveTurn: null, liveText: "", isSourcePreparedAgain: false, abortController: new AbortController() };
         self.currentRequest = requestState;
-        var requestBody = MappingModelerPlus.getChatContext();
+        var requestBody = Semantizer.getChatContext();
         requestBody.messages = self.messages;
         requestState.context = requestBody;
         self.postStream(requestState);
@@ -182,7 +182,7 @@ var MappingModelerPlusChat = (function () {
         if (errorBody && errorBody.isSourceNotPrepared && !requestState.isSourcePreparedAgain) {
             requestState.isSourcePreparedAgain = true;
             ChatBotInterface.setWorking(true, "Preparing the ontologies of the source");
-            return MappingModelerPlus.prepareSource(requestState.context.databaseId, function (prepareError) {
+            return Semantizer.prepareSource(requestState.context.databaseId, function (prepareError) {
                 if (self.currentRequest !== requestState) {
                     return;
                 }
@@ -227,7 +227,7 @@ var MappingModelerPlusChat = (function () {
 
     // the conversations about the database open, last updated first
     self.openHistoryMenu = function () {
-        var chatContext = MappingModelerPlus.getChatContext();
+        var chatContext = Semantizer.getChatContext();
         var query = { source: chatContext.source, kind: self.conversationKind, versionName: chatContext.databaseId };
         $.ajax({
             type: "GET",
@@ -323,5 +323,5 @@ var MappingModelerPlusChat = (function () {
     return self;
 })();
 
-export default MappingModelerPlusChat;
-window.MappingModelerPlusChat = MappingModelerPlusChat;
+export default SemantizerChat;
+window.SemantizerChat = SemantizerChat;

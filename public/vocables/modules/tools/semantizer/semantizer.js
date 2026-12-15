@@ -7,20 +7,20 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import AIDataSourceManager from "../aiMappingModeler/aiDataSourcesManager.js";
 import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
-import MappingModelerPlusChat from "./mappingModelerPlusChat.js";
+import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import AIMappingBuild from "./aiMappingBuild.js";
 
 /**
- * MappingModelerPlus module.
+ * Semantizer module.
  * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI guessed in it, master data then important classes, with their
  * classes and possible superclasses in the upper ontologies; the left panel explains the graph and holds the decisions.
- * @module MappingModelerPlus
+ * @module Semantizer
  */
-var MappingModelerPlus = (function () {
+var Semantizer = (function () {
     var self = {};
 
-    self.graphDivId = "mappingModelerPlus_graphDiv";
+    self.graphDivId = "semantizer_graphDiv";
     // between two readings of the keys while the AI detects them and guesses the master data
     self.tableKeysPollDelay = 5000;
     self.tableKeysPollTimer = null;
@@ -179,8 +179,8 @@ var MappingModelerPlus = (function () {
     self.uploadFormData = { displayForm: "", currentSource: "", selectedDatabase: "", selectedFiles: [] };
     self.createApp = null;
     self.unmountUploadApp = null;
-    // sets createApp, see mainapp/src/mappingModelerPlus-upload-app.tsx
-    import("/assets/mappingModelerPlus_upload_app.js");
+    // sets createApp, see mainapp/src/semantizer-upload-app.tsx
+    import("/assets/semantizer_upload_app.js");
     self.currentStepIndex = 0;
     // step 4: the link open on the card, and the links each edge of the links graph draws
     self.currentLinkCard = null;
@@ -255,16 +255,16 @@ var MappingModelerPlus = (function () {
             // the graph takes the width the tool buttons of the other tools take
             $("#rightControlPanelDiv").empty().hide();
             $("#graphDiv").html(
-                "<div style='display: flex; flex-direction: column; height: 100%'><div id='mappingModelerPlus_tabs' class='mappingModelerPlus-tabs'></div>" +
+                "<div style='display: flex; flex-direction: column; height: 100%'><div id='semantizer_tabs' class='semantizer-tabs'></div>" +
                     "<div id='" +
                     self.graphDivId +
                     "' style='flex: 1; min-height: 0; width: 100%'></div></div>",
             );
             self.drawWorkflowTabs();
-            MappingModelerPlusChat.mount();
-            $("#lateralPanelDiv").load("./modules/tools/mappingModelerPlus/html/mappingModelerPlusLeftPanel.html", function () {
+            SemantizerChat.mount();
+            $("#lateralPanelDiv").load("./modules/tools/semantizer/html/semantizerLeftPanel.html", function () {
                 self.initCardDialog();
-                $("#mappingModelerPlus_deleteAllButton").on("click", self.deleteAllAiKeys);
+                $("#semantizer_deleteAllButton").on("click", self.deleteAllAiKeys);
                 self.readMappingDatabases(function (error) {
                     if (error) {
                         return self.showExplanation("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -316,11 +316,11 @@ var MappingModelerPlus = (function () {
 
     // a step reached is chosen by its tab, the next one is not reachable yet
     self.drawWorkflowTabs = function () {
-        var tabsDiv = $("#mappingModelerPlus_tabs");
+        var tabsDiv = $("#semantizer_tabs");
         tabsDiv.empty();
         self.workflowSteps.forEach(function (workflowStep, stepIndex) {
-            var stepTab = $("<button type='button' class='mappingModelerPlus-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
-            stepTab.toggleClass("mappingModelerPlus-selectedTab", stepIndex == self.currentStepIndex);
+            var stepTab = $("<button type='button' class='semantizer-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
+            stepTab.toggleClass("semantizer-selectedTab", stepIndex == self.currentStepIndex);
             if (!self.isStepReached(stepIndex)) {
                 var lastGuessedStep = self.getLastGuessedStepBefore(stepIndex);
                 var notReachedText = lastGuessedStep ? "Guess the " + lastGuessedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
@@ -331,7 +331,7 @@ var MappingModelerPlus = (function () {
             });
             tabsDiv.append(stepTab);
         });
-        var nextStepTab = $("<button type='button' class='mappingModelerPlus-tab' disabled>").text(self.workflowSteps.length + 1);
+        var nextStepTab = $("<button type='button' class='semantizer-tab' disabled>").text(self.workflowSteps.length + 1);
         nextStepTab.attr("title", "Next step, not reached yet");
         tabsDiv.append(nextStepTab);
     };
@@ -340,28 +340,28 @@ var MappingModelerPlus = (function () {
         clearTimeout(self.tableKeysPollTimer);
         self.endProgress("");
         self.currentDatabaseId = null;
-        MappingModelerPlusChat.unmount();
-        $("#mappingModelerPlus_card").dialog("destroy").remove();
+        SemantizerChat.unmount();
+        $("#semantizer_card").dialog("destroy").remove();
     };
 
     // the card lives in a dialog of its own, created again at each opening of the tool; closing it empties it, which the
     // redraws after a change read as no card open
     self.initCardDialog = function () {
-        var formerCardDiv = $("#mappingModelerPlus_card");
+        var formerCardDiv = $("#semantizer_card");
         if (formerCardDiv.hasClass("ui-dialog-content")) {
             formerCardDiv.dialog("destroy");
         }
         formerCardDiv.remove();
-        $("<div id='mappingModelerPlus_card'>").dialog({
+        $("<div id='semantizer_card'>").dialog({
             autoOpen: false,
             width: self.cardDialogWidth,
             maxHeight: $(window).height() * self.cardDialogMaxHeightRatio,
-            close: () => $("#mappingModelerPlus_card").empty(),
+            close: () => $("#semantizer_card").empty(),
         });
     };
 
     self.openCard = function (title) {
-        var cardDiv = $("#mappingModelerPlus_card");
+        var cardDiv = $("#semantizer_card");
         cardDiv.dialog("option", "title", title);
         if (!cardDiv.dialog("isOpen")) {
             cardDiv.dialog("open");
@@ -370,7 +370,7 @@ var MappingModelerPlus = (function () {
     };
 
     self.closeCard = function () {
-        var cardDiv = $("#mappingModelerPlus_card");
+        var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         if (cardDiv.dialog("isOpen")) {
             cardDiv.dialog("close");
@@ -385,7 +385,7 @@ var MappingModelerPlus = (function () {
             openCard: null,
         };
         var card = self.entryCard;
-        if (card && $("#mappingModelerPlus_card").children().length > 0) {
+        if (card && $("#semantizer_card").children().length > 0) {
             var classification = self.getClassification(card.entry, card.readingIndex);
             var parentOptions = classification.parentOptions || [];
             var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.superClassId);
@@ -396,7 +396,7 @@ var MappingModelerPlus = (function () {
                 decisionSaved: card.entry.decision || null,
             };
         }
-        if (self.currentLinkCard && $("#mappingModelerPlus_card").children().length > 0) {
+        if (self.currentLinkCard && $("#semantizer_card").children().length > 0) {
             var decisionPropertyIri = self.currentLinkCard.link.decision ? self.currentLinkCard.link.decision.propertyIri : null;
             var decidedOption = self.currentLinkCard.link.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
@@ -404,7 +404,7 @@ var MappingModelerPlus = (function () {
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
-        if (self.currentMappingCard && $("#mappingModelerPlus_card").children().length > 0) {
+        if (self.currentMappingCard && $("#semantizer_card").children().length > 0) {
             screen.openCard = {
                 classMapping: self.currentMappingCard.classMapping.classLabel,
                 instancePicked: self.currentMappingCard.instance,
@@ -464,7 +464,7 @@ var MappingModelerPlus = (function () {
     self.showUploadDialog = function (displayForm, title) {
         self.uploadFormData.displayForm = displayForm;
         self.uploadFormData.currentSource = self.currentSource;
-        $("#smallDialogDiv").html("<div id='mount-mappingModelerPlus-upload-app-here'></div>");
+        $("#smallDialogDiv").html("<div id='mount-semantizer-upload-app-here'></div>");
         $("#smallDialogDiv").dialog({
             open: function () {
                 self.unmountUploadApp = self.createApp();
@@ -507,7 +507,7 @@ var MappingModelerPlus = (function () {
             reader.onload = function () {
                 $.ajax({
                     type: "POST",
-                    url: Config.apiUrl + "/ai/mappingModelerPlus/schemaFile",
+                    url: Config.apiUrl + "/ai/semantizer/schemaFile",
                     data: JSON.stringify({ source: self.currentSource, fileName: file.name, text: reader.result }),
                     contentType: "application/json",
                     dataType: "json",
@@ -633,9 +633,9 @@ var MappingModelerPlus = (function () {
                 return items;
             },
         };
-        JstreeWidget.loadJsTree("mappingModelerPlus_dataSourcesJstreeDiv", jstreeData, options, function () {
+        JstreeWidget.loadJsTree("semantizer_dataSourcesJstreeDiv", jstreeData, options, function () {
             // the tree is built again once a database opens, which clears its selection
-            $("#mappingModelerPlus_dataSourcesJstreeDiv").jstree(true).select_node(self.currentDatabaseId, true);
+            $("#semantizer_dataSourcesJstreeDiv").jstree(true).select_node(self.currentDatabaseId, true);
         });
     };
 
@@ -687,7 +687,7 @@ var MappingModelerPlus = (function () {
                 self.schemaDialogDataSource = dataSource;
                 self.setAiMappingModelerDataSources();
                 var schemaDialogDivId = isFocusTableOnly ? "smallDialogDiv" : "mainDialogDiv";
-                var schemaGraphDivId = isFocusTableOnly ? "mappingModelerPlus_tableSchemaGraphDiv" : "mappingModelerPlus_schemaGraphDiv";
+                var schemaGraphDivId = isFocusTableOnly ? "semantizer_tableSchemaGraphDiv" : "semantizer_schemaGraphDiv";
                 var schemaGraphSize = isFocusTableOnly ? "width: 60vw; height: 60vh" : "width: 90vw; height: 80vh";
                 $("#" + schemaDialogDivId).html("<div id='" + schemaGraphDivId + "' style='" + schemaGraphSize + "'></div>");
                 var schemaTitle = isFocusTableOnly ? "Table " + focusTable + " and its keys" : "Schema of " + (self.databaseSources[databaseId].name || databaseId);
@@ -716,12 +716,12 @@ var MappingModelerPlus = (function () {
         self.linkNodeIdByLabel = {};
         self.currentStepIndex = 0;
         self.drawWorkflowTabs();
-        $("#mappingModelerPlus_databaseName").text(self.databaseSources[databaseId].name || databaseId);
+        $("#semantizer_databaseName").text(self.databaseSources[databaseId].name || databaseId);
         self.endProgress("");
         self.closeCard();
         self.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
         self.clearGuessGraph();
-        MappingModelerPlusChat.hide();
+        SemantizerChat.hide();
         self.prepareSource(databaseId);
         self.readTableKeys(databaseId);
         self.loadDatabaseColumns(function (error) {
@@ -868,7 +868,7 @@ var MappingModelerPlus = (function () {
 
     // texts of the model or of the server, never read as html
     self.showExplanation = function (explanationText) {
-        $("#mappingModelerPlus_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
+        $("#semantizer_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
     };
 
     // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
@@ -1011,7 +1011,7 @@ var MappingModelerPlus = (function () {
         self.clearGuessGraph();
         var runPanel = $("<div class='masterData-panel'>");
         runPanel.append($("<div>").text(workflowStep.runText), self.getStepRunButton("Guess the " + workflowStep.entryNoun, stepIndex));
-        $("#mappingModelerPlus_explanation").empty().append(runPanel);
+        $("#semantizer_explanation").empty().append(runPanel);
     };
 
     self.clearGuessGraph = function () {
@@ -1043,7 +1043,7 @@ var MappingModelerPlus = (function () {
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/mappingModelerPlus/" + workflowStep.guessRoute,
+            url: Config.apiUrl + "/ai/semantizer/" + workflowStep.guessRoute,
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -1103,9 +1103,9 @@ var MappingModelerPlus = (function () {
             ),
         );
         explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.currentAiKeys.masterDataGuess.domain)));
-        $("#mappingModelerPlus_explanation").empty().append(explanation);
+        $("#semantizer_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        MappingModelerPlusChat.show();
+        SemantizerChat.show();
     };
 
     // the explanation panel of the links step: the classes of steps 1 to 3 with their superclasses, the links between them
@@ -1124,9 +1124,9 @@ var MappingModelerPlus = (function () {
         if (classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
-        $("#mappingModelerPlus_explanation").empty().append(explanation);
+        $("#semantizer_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        MappingModelerPlusChat.show();
+        SemantizerChat.show();
     };
 
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
@@ -1142,7 +1142,7 @@ var MappingModelerPlus = (function () {
     self.drawGuessGraph = function () {
         // only the mapping step has its legend, its list and its back button over the graph
         LegendOverlayWidget.destroy(self.graphDivId);
-        $("#mappingModelerPlus_mappingList, #mappingModelerPlus_mappingBack").remove();
+        $("#semantizer_mappingList, #semantizer_mappingBack").remove();
         if (self.workflowSteps[self.currentStepIndex].guessKey == "linksGuess") {
             return self.drawLinksGraph();
         }
@@ -1551,7 +1551,7 @@ var MappingModelerPlus = (function () {
     self.addSuperClassButtons = function () {
         var network = self.guessGraph.network;
         Object.keys(self.superClassOptionsByClass).forEach(function (classLabel) {
-            var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button mappingModelerPlus-superClassButton'>");
+            var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button semantizer-superClassButton'>");
             superClassButton.data("classLabel", classLabel);
             // no padding: the button keeps the size of the room left for it in the box, at every zoom; no background: the
             // white of the button style shows as a frame on the colored box
@@ -1570,7 +1570,7 @@ var MappingModelerPlus = (function () {
         var network = self.guessGraph.network;
         var buttonSize = Math.round(self.superClassButtonSize * network.getScale());
         $(network.canvas.frame)
-            .find(".mappingModelerPlus-superClassButton")
+            .find(".semantizer-superClassButton")
             .each(function () {
                 var superClassButton = $(this);
                 var classNodeId = self.linkNodeIdByLabel[superClassButton.data("classLabel")];
@@ -1593,10 +1593,10 @@ var MappingModelerPlus = (function () {
         self.superClassOptionsByClass[classLabel].forEach(function (parentOption, parentIndex) {
             var checkText = parentOption.parentLabel == decidedSuperClass ? "&#10003; " : "";
             var optionText = CommonBotFunctions.escapeHtml(parentOption.parentLabel) + " " + parentOption.probability + "%";
-            menuHtml += '<span class="popupMenuItem" onclick="MappingModelerPlus.chooseSuperClass(' + parentIndex + ')">' + checkText + optionText + "</span>";
+            menuHtml += '<span class="popupMenuItem" onclick="Semantizer.chooseSuperClass(' + parentIndex + ')">' + checkText + optionText + "</span>";
         });
         var undecidedCheckText = decidedSuperClass ? "" : "&#10003; ";
-        menuHtml += '<span class="popupMenuItem" onclick="MappingModelerPlus.chooseSuperClass(null)">' + undecidedCheckText + "Not decided</span>";
+        menuHtml += '<span class="popupMenuItem" onclick="Semantizer.chooseSuperClass(null)">' + undecidedCheckText + "Not decided</span>";
         $("#popupMenuWidgetDiv").html(menuHtml);
         PopupMenuWidget.showPopup({ x: event.clientX, y: event.clientY }, "popupMenuWidgetDiv");
     };
@@ -1827,9 +1827,9 @@ var MappingModelerPlus = (function () {
         var linkArrow = self.linkArrows.find((shownArrow) => shownArrow.id == arrowId);
         var arrowLinks = self.linksByEdgeId[arrowId];
         var assumption = linkArrow.assumption;
-        var popup = $("#mappingModelerPlus_arrowPopup");
+        var popup = $("#semantizer_arrowPopup");
         if (popup.length == 0) {
-            popup = $("<div id='mappingModelerPlus_arrowPopup' class='masterData-arrowPopup'>").appendTo("body");
+            popup = $("<div id='semantizer_arrowPopup' class='masterData-arrowPopup'>").appendTo("body");
             popup.on("mouseenter", self.keepLinkArrowPopup);
             popup.on("mouseleave", self.scheduleLinkArrowPopupHide);
         }
@@ -1887,7 +1887,7 @@ var MappingModelerPlus = (function () {
     self.hideLinkArrowPopup = function () {
         self.keepLinkArrowPopup();
         self.linkArrowPopupArrowId = null;
-        $("#mappingModelerPlus_arrowPopup").css("display", "none");
+        $("#semantizer_arrowPopup").css("display", "none");
     };
 
     // an option assuming a superclass still undecided decides it first, then the property
@@ -2215,7 +2215,7 @@ var MappingModelerPlus = (function () {
                 self.renderEntryCard();
             }
         }
-        var pointedOption = $("#mappingModelerPlus_card .masterData-pointed")[0];
+        var pointedOption = $("#semantizer_card .masterData-pointed")[0];
         if (pointedOption) {
             pointedOption.scrollIntoView({ block: "center" });
         }
@@ -2397,7 +2397,7 @@ var MappingModelerPlus = (function () {
     self.renderLinkCard = function () {
         var link = self.currentLinkCard.link;
         var arrowAssumption = self.currentLinkCard.assumption;
-        var cardDiv = $("#mappingModelerPlus_card");
+        var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         var getClassChip = function (classLabel) {
@@ -2575,9 +2575,9 @@ var MappingModelerPlus = (function () {
         if (mappingGuess.classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingGuess.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
-        $("#mappingModelerPlus_explanation").empty().append(explanation);
+        $("#semantizer_explanation").empty().append(explanation);
         self.drawGuessGraph();
-        MappingModelerPlusChat.show();
+        SemantizerChat.show();
     };
 
     // the list of the classes while none is open, the mapping of the class open otherwise
@@ -2608,7 +2608,7 @@ var MappingModelerPlus = (function () {
             });
             listTable.append(classRow);
         });
-        $("#" + self.graphDivId).append($("<div id='mappingModelerPlus_mappingList'>").append(listTable));
+        $("#" + self.graphDivId).append($("<div id='semantizer_mappingList'>").append(listTable));
     };
 
     // the label of an option, its property or else its kind
@@ -2861,7 +2861,7 @@ var MappingModelerPlus = (function () {
         if (self.guessGraph && self.guessGraph.network) {
             self.guessGraph.network.destroy();
         }
-        $("#mappingModelerPlus_mappingList").remove();
+        $("#semantizer_mappingList").remove();
         var graphOptions = { visjsOptions: { physics: { enabled: false }, interaction: { hover: true } } };
         var guessGraph = new VisjsGraphClass(self.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         self.guessGraph = guessGraph;
@@ -2869,13 +2869,13 @@ var MappingModelerPlus = (function () {
             if (self.guessGraph != guessGraph) {
                 return;
             }
-            var backButton = $("<button type='button' id='mappingModelerPlus_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
+            var backButton = $("<button type='button' id='semantizer_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 self.currentMappingCard = null;
                 self.closeCard();
                 self.drawGuessGraph();
             });
-            $("#mappingModelerPlus_mappingBack").remove();
+            $("#semantizer_mappingBack").remove();
             $("#" + self.graphDivId).append(backButton);
             self.renderStepLegend(legendKeys);
         });
@@ -2991,7 +2991,7 @@ var MappingModelerPlus = (function () {
     self.renderMappingCard = function () {
         var cardState = self.currentMappingCard;
         var classMapping = cardState.classMapping;
-        var cardDiv = $("#mappingModelerPlus_card");
+        var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
@@ -3464,7 +3464,7 @@ var MappingModelerPlus = (function () {
         var source = self.currentSource;
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/ai/mappingModelerPlus/mappingProperties?" + new URLSearchParams({ source: source }).toString(),
+            url: Config.apiUrl + "/ai/semantizer/mappingProperties?" + new URLSearchParams({ source: source }).toString(),
             dataType: "json",
             success: function (result) {
                 self.mappingProperties = { source: source, propertyByIri: result.propertyByIri };
@@ -3499,7 +3499,7 @@ var MappingModelerPlus = (function () {
         }
         self.currentGuess = guess;
         self.drawGuessGraph();
-        if ($("#mappingModelerPlus_card").children().length == 0) {
+        if ($("#semantizer_card").children().length == 0) {
             return;
         }
         if (self.currentMappingCard) {
@@ -3562,7 +3562,7 @@ var MappingModelerPlus = (function () {
             optionButton.on("click", onPick);
             return optionButton;
         };
-        var cardDiv = $("#mappingModelerPlus_card");
+        var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var classification = self.getClassification(entry, card.readingIndex);
         var localClassLabel = (classification.classKind == "newClass" && classification.classLabel) || entry.label;
@@ -3742,11 +3742,11 @@ var MappingModelerPlus = (function () {
         changeInput.step = changeInput.step || self.workflowSteps[self.currentStepIndex].chatStep;
         var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput };
         // the server rewrites the whole guess: a second click would race the first; the card drawn again frees them
-        var cardButtons = $("#mappingModelerPlus_card button");
+        var cardButtons = $("#semantizer_card button");
         cardButtons.prop("disabled", true);
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/mappingModelerPlus/guessChange",
+            url: Config.apiUrl + "/ai/semantizer/guessChange",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -3778,25 +3778,25 @@ var MappingModelerPlus = (function () {
         var guessKey = self.workflowSteps[self.currentStepIndex].guessKey;
         var html = "";
         if (self.popupMenuEntry) {
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showClassChoiceDialog()">Choose the class</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.renameEntry()">Rename</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showDefinitionDialog()">Definition</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showEntryTablesDialog()">Tables</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddReadingDialog()">Add a reading</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showClassChoiceDialog()">Choose the class</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.renameEntry()">Rename</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showDefinitionDialog()">Definition</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showEntryTablesDialog()">Tables</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showAddReadingDialog()">Add a reading</span>';
             if (self.getReadings(self.popupMenuEntry).length > 1) {
-                html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showRemoveReadingDialog()">Remove a reading</span>';
+                html += '    <span class="popupMenuItem" onclick="Semantizer.showRemoveReadingDialog()">Remove a reading</span>';
             }
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeEntry()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.removeEntry()">Remove</span>';
         } else if (self.popupMenuLink) {
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showLinkPropertyDetails()">Property details</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.removeLink()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showLinkPropertyDetails()">Property details</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showPropertyChoiceDialog()">Choose the property</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.removeLink()">Remove</span>';
         } else if (guessKey == "linksGuess") {
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(false)">Add a relation on a key</span>';
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLinkDialog(true)">Add a relation on a row</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showAddLinkDialog(false)">Add a relation on a key</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showAddLinkDialog(true)">Add a relation on a row</span>';
         } else if (guessKey != "mappingGuess") {
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an orchestration class" : "a class") + "</span>";
-            html += '    <span class="popupMenuItem" onclick="MappingModelerPlus.showAddLocalClassDialog()">Add a local class above classes</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showAddEntryDialog()">Add ' + (guessKey == "eventsGuess" ? "an orchestration class" : "a class") + "</span>";
+            html += '    <span class="popupMenuItem" onclick="Semantizer.showAddLocalClassDialog()">Add a local class above classes</span>';
         } else {
             return;
         }
@@ -3858,7 +3858,7 @@ var MappingModelerPlus = (function () {
         var columnsUrl = null;
         if (self.databaseSources[databaseId].schemaFile) {
             var schemaFileParams = new URLSearchParams({ source: self.currentSource, databaseId: databaseId });
-            columnsUrl = Config.apiUrl + "/ai/mappingModelerPlus/schemaFile?" + schemaFileParams.toString();
+            columnsUrl = Config.apiUrl + "/ai/semantizer/schemaFile?" + schemaFileParams.toString();
         } else {
             var modelParams = new URLSearchParams({ name: databaseId, type: "sql", withTypes: true });
             columnsUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();
@@ -4166,7 +4166,7 @@ var MappingModelerPlus = (function () {
                 });
             });
         });
-        var treeDivId = "mappingModelerPlus_choiceJstreeDiv";
+        var treeDivId = "semantizer_choiceJstreeDiv";
         // the search bar of the Mapping Modeler class tree
         var searchInput = $("<input style='width: 280px; height: 33.5px; border-bottom-left-radius: 14px; border-top-left-radius: 14px'>");
         var searchButton = $("<button class='search-icon slsv-invisible-button' style='margin-top: 4px; height: 20px; width: 20px'></button>");
@@ -4385,5 +4385,5 @@ var MappingModelerPlus = (function () {
     return self;
 })();
 
-export default MappingModelerPlus;
-window.MappingModelerPlus = MappingModelerPlus;
+export default Semantizer;
+window.Semantizer = Semantizer;

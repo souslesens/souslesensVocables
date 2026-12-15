@@ -14,11 +14,11 @@ import Lineage_whiteboard from "../lineage/lineage_whiteboard.js";
 import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
-import MappingModelerPlus from "./mappingModelerPlus.js";
+import Semantizer from "./semantizer.js";
 
 /**
  * AIMappingBuild module.
- * Step 7 of MappingModeler+: builds the whole mapping of the database from the steps 1 to 6, by code only.
+ * Step 7 of Semantizer: builds the whole mapping of the database from the steps 1 to 6, by code only.
  * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
  * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
  * @module AIMappingBuild
@@ -36,7 +36,7 @@ var AIMappingBuild = (function () {
     self.restrictionConstraintType = "http://www.w3.org/2002/07/owl#someValuesFrom";
 
     self.showBuildPanel = function () {
-        MappingModelerPlus.clearGuessGraph();
+        Semantizer.clearGuessGraph();
         var buildPanel = $("<div class='masterData-panel'>");
         buildPanel.append(
             $("<div class='masterData-note'>").append(
@@ -45,7 +45,7 @@ var AIMappingBuild = (function () {
                 $("<div>").text("- The mapping of MappingModeler is replaced, exported before"),
             ),
         );
-        if (MappingModelerPlus.databaseSources[MappingModelerPlus.currentDatabaseId].schemaFile) {
+        if (Semantizer.databaseSources[Semantizer.currentDatabaseId].schemaFile) {
             buildPanel.append($("<div class='masterData-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
         }
         var buildButton = $("<button type='button' class='slsv-button-1'>").text("Build the mapping");
@@ -62,13 +62,13 @@ var AIMappingBuild = (function () {
             });
         });
         buildPanel.append(buildButton, $("<div id='aiMappingBuild_report'>"));
-        $("#mappingModelerPlus_explanation").empty().append(buildPanel);
+        $("#semantizer_explanation").empty().append(buildPanel);
     };
 
     // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
     // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
-        var aiKeys = MappingModelerPlus.currentAiKeys;
+        var aiKeys = Semantizer.currentAiKeys;
         var ontologyReport = { createdResources: [], createdRestrictions: [], defaults: [], notBuilt: [], noProposalLinks: [] };
         var classPlan = self.getClassPlan(aiKeys, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(aiKeys, classPlan, ontologyReport);
@@ -105,7 +105,7 @@ var AIMappingBuild = (function () {
             writeButton.prop("disabled", true);
             ontologyReport.createdResources = [];
             ontologyReport.createdRestrictions = [];
-            var source = MappingModelerPlus.currentSource;
+            var source = Semantizer.currentSource;
             var resourceIriByLabel = {};
             async.series(
                 [
@@ -134,8 +134,8 @@ var AIMappingBuild = (function () {
             );
         });
         ontologyPanel.append(writeButton, writtenText);
-        $("#mappingModelerPlus_explanation").empty().append(ontologyPanel);
-        MappingModelerPlus.clearGuessGraph();
+        $("#semantizer_explanation").empty().append(ontologyPanel);
+        Semantizer.clearGuessGraph();
         // the layout and fonts of the Lineage whiteboard
         var visjsOptions = {
             interaction: { hover: true },
@@ -143,16 +143,16 @@ var AIMappingBuild = (function () {
             nodes: { font: { color: Lineage_whiteboard.defaultNodeFontColor } },
             edges: { font: { multi: true, size: 10, strokeWidth: 0 } },
         };
-        MappingModelerPlus.guessGraph = new VisjsGraphClass(MappingModelerPlus.graphDivId, ontologyGraph, {
+        Semantizer.guessGraph = new VisjsGraphClass(Semantizer.graphDivId, ontologyGraph, {
             visjsOptions: visjsOptions,
             onclickFn: function () {
                 PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
             },
             onRightClickFn: self.showOntologyPopupMenu,
         });
-        MappingModelerPlus.guessGraph.draw(function () {
-            Lineage_sources.setTopLevelOntologyFromImports(MappingModelerPlus.currentSource);
-            Lineage_decoration.decorateByUpperOntologyByClass(ontologyGraph.nodes, MappingModelerPlus.guessGraph);
+        Semantizer.guessGraph.draw(function () {
+            Lineage_sources.setTopLevelOntologyFromImports(Semantizer.currentSource);
+            Lineage_decoration.decorateByUpperOntologyByClass(ontologyGraph.nodes, Semantizer.guessGraph);
         });
     };
 
@@ -164,9 +164,9 @@ var AIMappingBuild = (function () {
         }
         var html = "";
         if (nodeOrEdge.data.noProposalLinkId) {
-            MappingModelerPlus.popupMenuLink = MappingModelerPlus.currentAiKeys.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
-            html += '<span class="popupMenuItem" onclick="MappingModelerPlus.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '<span class="popupMenuItem" onclick="MappingModelerPlus.removeLink()">Remove</span>';
+            Semantizer.popupMenuLink = Semantizer.currentAiKeys.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+            html += '<span class="popupMenuItem" onclick="Semantizer.showPropertyChoiceDialog()">Choose the property</span>';
+            html += '<span class="popupMenuItem" onclick="Semantizer.removeLink()">Remove</span>';
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
             self.popupMenuNode = nodeOrEdge;
             html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuNodeInfos()">Node Infos</span>';
@@ -205,7 +205,7 @@ var AIMappingBuild = (function () {
         var nodes = [];
         var edges = [];
         var nodeIds = {};
-        var source = MappingModelerPlus.currentSource;
+        var source = Semantizer.currentSource;
         // drawn as Lineage draws classes: a dot colored by the source holding the class
         var addClassNode = function (nodeId, label, nodeSource, classId, isNewClass) {
             if (nodeIds[nodeId]) {
@@ -255,8 +255,8 @@ var AIMappingBuild = (function () {
                     from: link.fromClass,
                     to: link.toClass,
                     label: "no proposal",
-                    font: { color: MappingModelerPlus.linkArrowStyle.vagueColor },
-                    color: MappingModelerPlus.linkArrowStyle.vagueColor,
+                    font: { color: Semantizer.linkArrowStyle.vagueColor },
+                    color: Semantizer.linkArrowStyle.vagueColor,
                     dashes: true,
                     arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
                     data: { noProposalLinkId: link.id },
@@ -291,7 +291,7 @@ var AIMappingBuild = (function () {
     // the one decided, else the most probable; null when none fits. Steps 5 and 7 take the same property this way
     self.getLinkChoice = function (link, classPlan) {
         var fittingOptions = (link.propertyOptions || []).filter(function (option) {
-            var isFitting = MappingModelerPlus.getOptionAssumptions(option).every(function (assumption) {
+            var isFitting = Semantizer.getOptionAssumptions(option).every(function (assumption) {
                 var assumedClass = classPlan[assumption.class];
                 return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
             });
@@ -308,8 +308,8 @@ var AIMappingBuild = (function () {
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
-        var aiKeys = MappingModelerPlus.currentAiKeys;
-        var source = MappingModelerPlus.currentSource;
+        var aiKeys = Semantizer.currentAiKeys;
+        var source = Semantizer.currentSource;
         if (!aiKeys.mappingGuess) {
             return callback("Guess the mapping of step 6 first");
         }
@@ -321,7 +321,7 @@ var AIMappingBuild = (function () {
         async.series(
             [
                 function (callbackSeries) {
-                    MappingModelerPlus.readMappingFile(function (error, mappingFile) {
+                    Semantizer.readMappingFile(function (error, mappingFile) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -334,7 +334,7 @@ var AIMappingBuild = (function () {
                     if (oldNodeCount == 0) {
                         return callbackSeries();
                     }
-                    var fileName = MappingModelerPlus.getMappingFileName();
+                    var fileName = Semantizer.getMappingFileName();
                     var replaceText =
                         "The mapping of " + source + " already holds " + oldNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
                     isMappingKept = !confirm(replaceText);
@@ -371,7 +371,7 @@ var AIMappingBuild = (function () {
                     $.ajax({
                         type: "POST",
                         url: Config.apiUrl + "/data/file",
-                        data: { dir: "graphs/", fileName: MappingModelerPlus.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
+                        data: { dir: "graphs/", fileName: Semantizer.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
                         dataType: "json",
                         success: function () {
                             callbackSeries();
@@ -428,9 +428,9 @@ var AIMappingBuild = (function () {
                     definition: localClass.definition,
                 };
             });
-            MappingModelerPlus.getGuessEntries(guess).forEach(function (guessEntry) {
-                var classification = MappingModelerPlus.getDecidedClassification(guessEntry, guess);
-                var classLabel = MappingModelerPlus.getDecidedClassLabel(guessEntry, guess);
+            Semantizer.getGuessEntries(guess).forEach(function (guessEntry) {
+                var classification = Semantizer.getDecidedClassification(guessEntry, guess);
+                var classLabel = Semantizer.getDecidedClassLabel(guessEntry, guess);
                 if (classPlan[classLabel]) {
                     return;
                 }
@@ -443,7 +443,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 var decision = guessEntry.decision || {};
-                var reading = MappingModelerPlus.getReadings(guessEntry)[decision.readingIndex || 0];
+                var reading = Semantizer.getReadings(guessEntry)[decision.readingIndex || 0];
                 var parentOptions = classification.parentOptions || [];
                 var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassParent) {
@@ -631,7 +631,7 @@ var AIMappingBuild = (function () {
                     propertyIri,
                 );
                 var metaDataOptions = { domainSourceLabel: classPlan[edge.from].classSource || source, rangeSourceLabel: classPlan[edge.to].classSource || source };
-                var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "MappingModelerPlus", "candidate", metaDataOptions);
+                var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "Semantizer", "candidate", metaDataOptions);
                 restrictionWriteTriples = restrictionWriteTriples.concat(restrictionTriples, metaDataTriples);
                 if (!modelData.restrictions[propertyIri]) {
                     modelData.restrictions[propertyIri] = [];
@@ -688,12 +688,12 @@ var AIMappingBuild = (function () {
     // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
     // definedInColumn by its identifier column so both give one URI
     self.getMappingGraph = function (aiKeys, classPlan, resourceIriByLabel, buildReport) {
-        var datasourceId = MappingModelerPlus.currentDatabaseId;
-        var source = MappingModelerPlus.currentSource;
+        var datasourceId = Semantizer.currentDatabaseId;
+        var source = Semantizer.currentSource;
         var classMappings = aiKeys.mappingGuess.classMappings;
-        var columnLegendItem = MappingModelerPlus.getLegendItem("Column");
-        var virtualColumnLegendItem = MappingModelerPlus.getLegendItem("VirtualColumn");
-        var classLegendItem = MappingModelerPlus.getLegendItem("Class");
+        var columnLegendItem = Semantizer.getLegendItem("Column");
+        var virtualColumnLegendItem = Semantizer.getLegendItem("VirtualColumn");
+        var classLegendItem = Semantizer.getLegendItem("Class");
         var mappingGraph = { nodes: [], edges: [] };
         var graphIds = {};
         var propertyEdgeKeys = {};
@@ -839,7 +839,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 if (!self.mappedPropertyKinds.includes(option.kind)) {
-                    buildReport.notBuilt.push(columnsText + ": " + MappingModelerPlus.mappingKindLabels[option.kind] + ", to map by hand");
+                    buildReport.notBuilt.push(columnsText + ": " + Semantizer.mappingKindLabels[option.kind] + ", to map by hand");
                     return;
                 }
                 var propertyIri = option.kind == "existingProperty" ? option.propertyIri : resourceIriByLabel[option.newPropertyName];

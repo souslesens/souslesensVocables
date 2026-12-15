@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessMapping } from "../../../../../bin/AI/aiMappingModeler/mappingGuess.js";
+import { guessLinks } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -18,27 +18,26 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Mapping: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Links: " + stepText });
             };
-            const guessed = await guessMapping(source, databaseId, found.userInfo, found.userSources, tellStep);
+            const guessed = await guessLinks(source, databaseId, found.userInfo, found.userSources, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ mappingGuess: guessed.mappingGuess });
+            res.status(200).json({ linksGuess: guessed.linksGuess });
         } catch (error) {
-            console.error("mappingModelerPlus/mapping route error:", error);
+            console.error("semantizer/links route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the mapping of the classes of a database, step 6 of MappingModeler+",
+        summary: "Guess the links between the classes of a database, step 4 of Semantizer",
         description:
-            "For each class of steps 1 to 3, how one row of its main table gives one instance (identifier, URI, label), then what each column becomes: an existing or new " +
-            "datatype property on a resource of the row, a subclass per value, an implicit class, " +
-            "or left unmapped with its reason, each option with its probability and what the data shows of the column. Written in the mapping as aiKeys.mappingGuess.",
-        operationId: "mappingModelerPlusMapping",
+            "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
+            "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as aiKeys.linksGuess.",
+        operationId: "semantizerLinks",
         parameters: [
             {
                 name: "body",
@@ -58,12 +57,10 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ mappingGuess: { classMappings: [{ classLabel, table, otherTables, isImplicit, identifierColumns, rowResources: [{ classLabel, via }], instance: { identifierColumns, uriType, prefixURI, labelColumn, reason }, " +
-                    "columnMappings: [{ columns, reason, evidences, options: [{ kind, propertyIri, propertyLabel, propertySource, newPropertyName, onClass, range, dateFormat, detail, probability, problem }], decision }], " +
-                    "unmappedColumns: [{ column, reason, evidence }], decision, error }], classesWithoutTables, entriesGuessedFrom, model, guessedAt } }",
+                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, fittingPropertiesByClassPair, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The classes of steps 1 to 3 are not guessed, or the ontologies are not prepared." },
+            409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

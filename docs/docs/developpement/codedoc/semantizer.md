@@ -1,8 +1,8 @@
-# MappingModeler+
+# Semantizer
 
 ## Purpose
 
-MappingModeler+ builds a domain ontology and its MappingModeler mapping from a relational database, step by step, with
+Semantizer builds a domain ontology and its MappingModeler mapping from a relational database, step by step, with
 an AI proposing and the user deciding. Each step guesses one layer of the model, the user reviews it on cards and a
 graph, and the next step starts from what was decided.
 
@@ -124,7 +124,7 @@ are not written in these texts.
 
 ```mermaid
 flowchart TD
-    open[User opens a database<br/>in MappingModeler+]:::user --> prepRoute[POST /ai/aiMappingModeler/preparation<br/>source, upper ontologies, databaseId]:::program
+    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /ai/aiMappingModeler/preparation<br/>source, upper ontologies, databaseId]:::program
     prepRoute --> prepSource[prepareSource<br/>ontology texts + schema<br/>in memory per source]:::program
     prepRoute --> start[startKeyDetection<br/>once per database<br/>and server start]:::program
 
@@ -369,12 +369,12 @@ The 6 kinds of option: `existingProperty`, `newProperty`, `subclassPerValue`, `i
 flowchart LR
     user([User])
     subgraph browser[Browser]
-        page[MappingModelerPlus<br/>steps, cards, graph]
+        page[Semantizer<br/>steps, cards, graph]
         build[AIMappingBuild<br/>steps Ontology and Build]
-        chat[MappingModelerPlusChat<br/>chat dock]
+        chat[SemantizerChat<br/>chat dock]
     end
     subgraph server[Node server]
-        routes[API routes<br/>/ai/aiMappingModeler<br/>/ai/mappingModelerPlus]
+        routes[API routes<br/>/ai/aiMappingModeler<br/>/ai/semantizer]
         engine[bin/AI/aiMappingModeler<br/>guesses and decisions]
         socket[SocketManager<br/>channel aiKeyDetection]
     end
@@ -404,9 +404,9 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 
 | Side    | Module                                         | Role                                                                                                                                                  |
 | ------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser | `mappingModelerPlus/mappingModelerPlus.js`     | The workflow: step tabs, run buttons, cards of each guess, graph of each step, decisions sent to the server                                           |
-| Browser | `mappingModelerPlus/aiMappingBuild.js`         | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
-| Browser | `mappingModelerPlus/mappingModelerPlusChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
+| Browser | `semantizer/semantizer.js`     | The workflow: step tabs, run buttons, cards of each guess, graph of each step, decisions sent to the server                                           |
+| Browser | `semantizer/aiMappingBuild.js`         | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
+| Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
 | Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
 | Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of `aiKeys` that every step uses |
@@ -520,11 +520,11 @@ the server, with the model the guesses were made with.
 
 ```mermaid
 sequenceDiagram
-    participant chat as MappingModelerPlusChat
-    participant route as POST /ai/mappingModelerPlus/chat
+    participant chat as SemantizerChat
+    participant route as POST /ai/semantizer/chat
     participant agent as runAgentLoop
     participant tools as Tools
-    participant page as MappingModelerPlus
+    participant page as Semantizer
 
     chat->>route: source, databaseId, screen, messages
     route->>route: system prompt = workflow_chat.md + every guess + screen + schema with keys

@@ -38,7 +38,7 @@ export default function () {
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Read the columns of a SQL schema file of MappingModeler+",
+        summary: "Read the columns of a SQL schema file of Semantizer",
         description: "The columns per table of the schema file the mapping of the source names under databaseId, with their types, as GET /databases/model with withTypes gives them for a database.",
         operationId: "readAiMappingSchemaFileColumns",
         parameters: [
@@ -76,10 +76,10 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Save a SQL schema file for MappingModeler+",
+        summary: "Save a SQL schema file for Semantizer",
         description:
             "POST the source, the name and the text of a plain SQL dump of a Postgres schema. The file is read, then saved in data/schemaFile/<source>/, " +
-            "where the steps of MappingModeler+ read its tables, columns, keys and comments in place of a database: they read no row. " +
+            "where the steps of Semantizer read its tables, columns, keys and comments in place of a database: they read no row. " +
             "The page then adds { name, schemaFile } under the returned id to the databaseSources of the mapping.",
         operationId: "saveAiMappingSchemaFile",
         parameters: [

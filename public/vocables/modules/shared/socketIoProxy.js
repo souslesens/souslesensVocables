@@ -3,7 +3,7 @@ import MappingModeler from "../tools/mappingModeler/mappingModeler.js";
 import AIMappingModeler from "../tools/aiMappingModeler/aiMappingModeler.js";
 import AIDataSourceManager from "../tools/aiMappingModeler/aiDataSourcesManager.js";
 import Admin from "../tools/admin/admin.js";
-import MappingModelerPlus from "../tools/mappingModelerPlus/mappingModelerPlus.js";
+import Semantizer from "../tools/semantizer/semantizer.js";
 
 const socket = io();
 // client-side
@@ -25,8 +25,8 @@ socket.on("KGbuilder", function (message) {
 });
 
 socket.on("aiKeyDetection", function (keyDetectionStep) {
-    if (MainController.currentTool == "MappingModelerPlus") {
-        MappingModelerPlus.showKeyDetectionStep(keyDetectionStep);
+    if (MainController.currentTool == "Semantizer") {
+        Semantizer.showKeyDetectionStep(keyDetectionStep);
         return;
     }
     AIDataSourceManager.showKeyDetectionStep(keyDetectionStep);

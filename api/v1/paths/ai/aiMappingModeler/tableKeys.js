@@ -58,7 +58,7 @@ export default function () {
                     "foreignKeyMultiplicities: { 'table|constraint_name': { table, referencedTable } } the UML multiplicities of each declared foreign key, each next to the table it counts, " +
                     "aiKeys: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
                     "tableGroups: [{ table, group: definition | computed, reason }], " +
-                    "masterDataGuess: { domain, masterData: [{ label, definition, reason, classification: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ parentId, parentLabel, parentSource, definition, probability, impact }], reason }, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ label, rowIs, inData, askBusiness, definition, classKey }], decision: { readingIndex, superClassId } ? }], classificationByClass (by classKey), model, guessedAt }, importantClassesGuess: step 2 of MappingModeler+, the same entries under importantClasses with aboutMasterData, and decisionsByMasterData } " +
+                    "masterDataGuess: { domain, masterData: [{ label, definition, reason, classification: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ parentId, parentLabel, parentSource, definition, probability, impact }], reason }, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ label, rowIs, inData, askBusiness, definition, classKey }], decision: { readingIndex, superClassId } ? }], classificationByClass (by classKey), model, guessedAt }, importantClassesGuess: step 2 of Semantizer, the same entries under importantClasses with aboutMasterData, and decisionsByMasterData } " +
                     "or null, aiKeysStatus, aiKeysError }",
             },
             403: { description: "The user may not read this database." },
@@ -67,7 +67,7 @@ export default function () {
         tags: ["AI"],
     };
 
-    // MappingModeler+ started again from scratch: the keys, the guesses and the chat about them
+    // Semantizer started again from scratch: the keys, the guesses and the chat about them
     async function DELETE(req, res, _next) {
         try {
             const found = await findUserSource(req, req.query.source);
@@ -88,7 +88,7 @@ export default function () {
 
     DELETE.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Delete the keys detected by the AI for a database, and every step of MappingModeler+ on them",
+        summary: "Delete the keys detected by the AI for a database, and every step of Semantizer on them",
         description:
             "Removes aiKeys from the mapping of the source (keys, table groups, master data, important classes, events and links with their decisions) and the chat conversations of the workflow on the database. " +
             "The next opening of the database in the workflow detects them again from scratch.",

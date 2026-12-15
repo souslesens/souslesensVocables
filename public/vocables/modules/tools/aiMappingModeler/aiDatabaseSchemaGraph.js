@@ -21,7 +21,7 @@ var AIDatabaseSchemaGraph = (function () {
     self.columnKeyColor = "#b8860b";
     self.mappedColumnColor = "#1b7a1b";
     self.currentTableNode = null;
-    // false when MappingModeler+ draws the schema in its dialog: no column is mapped there, no tree of this tool is beside it
+    // false when Semantizer draws the schema in its dialog: no column is mapped there, no tree of this tool is beside it
     self.hasMappingGraph = true;
     self.foreignKeyColor = "#555";
     self.aiForeignKeyColor = "#8e44ad";
@@ -81,7 +81,7 @@ var AIDatabaseSchemaGraph = (function () {
         return orderedRows;
     };
 
-    // graphDiv: the dialog of MappingModeler+
+    // graphDiv: the dialog of Semantizer
     // focusTable: the table centered instead of the most linked one; isFocusTableOnly: only it and the tables its keys join
     self.drawDatabaseSchema = function (graphDiv, focusTable, isFocusTableOnly) {
         self.hasMappingGraph = !graphDiv;
@@ -401,7 +401,7 @@ var AIDatabaseSchemaGraph = (function () {
         }
         self.currentTableNode = node;
         var html = '    <span class="popupMenuItem" onclick="AIDatabaseSchemaGraph.showTableDetails()">table details</span>';
-        // a SQL schema file of MappingModeler+ holds no row
+        // a SQL schema file of Semantizer holds no row
         if (!AIDataSourceManager.currentConfig.currentDataSource.schemaFile) {
             html += '    <span class="popupMenuItem" onclick="AIDatabaseSchemaGraph.showSampleData()">show sample data</span>';
         }

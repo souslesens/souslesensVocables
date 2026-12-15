@@ -23,21 +23,21 @@ export default function () {
             const propertyByIri = await readAvailableProperties(preparedSource, { user: found.userInfo, userSources: found.userSources });
             res.status(200).json({ propertyByIri: propertyByIri });
         } catch (error) {
-            console.error("mappingModelerPlus/mappingProperties route error:", error);
+            console.error("semantizer/mappingProperties route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "The datatype and annotation properties a column may take in step 6 of MappingModeler+",
+        summary: "The datatype and annotation properties a column may take in step 6 of Semantizer",
         description: "The non object properties of the ontologies the source imports and of the vocabularies of base, as the model of step 6 reads them.",
-        operationId: "mappingModelerPlusMappingProperties",
+        operationId: "semantizerMappingProperties",
         parameters: [{ name: "source", in: "query", type: "string", required: true }],
         responses: {
             200: { description: "{ propertyByIri: { iri: { label, range, source } } }" },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The source is not prepared for MappingModeler+." },
+            409: { description: "The source is not prepared for Semantizer." },
         },
         tags: ["AI"],
     };

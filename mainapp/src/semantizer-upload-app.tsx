@@ -14,7 +14,7 @@ interface UploadFormData {
 
 declare global {
     interface Window {
-        MappingModelerPlus: {
+        Semantizer: {
             uploadFormData: UploadFormData;
             createDataBaseSourceMappings: () => void;
             createCsvSourceMappings: () => void;
@@ -24,8 +24,8 @@ declare global {
 }
 
 createUploadApp({
-    namespaceObject: window.MappingModelerPlus,
-    containerId: "mount-mappingModelerPlus-upload-app-here",
+    namespaceObject: window.Semantizer,
+    containerId: "mount-semantizer-upload-app-here",
     databaseConfig: {
         valueKey: "database",
         databaseValueType: "object",

@@ -22,7 +22,7 @@ const superClassOptionInputs = {
 const changeGuessTool = {
     name: "change_guess",
     description:
-        "Change a guess of MappingModeler+ as the user asks: the master data of step 1, the important classes of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
+        "Change a guess of Semantizer as the user asks: the master data of step 1, the important classes of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
         "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
@@ -294,7 +294,7 @@ export default function () {
             if (isRequestClosed) {
                 return;
             }
-            console.error("mappingModelerPlus/chat route error:", error);
+            console.error("semantizer/chat route error:", error);
             if (!res.headersSent) {
                 return res.status(error.status || 500).json({ error: describeExecutionError(error) });
             }
@@ -305,7 +305,7 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Answer the questions of the user of MappingModeler+ about the guesses of its steps and the data of the database",
+        summary: "Answer the questions of the user of Semantizer about the guesses of its steps and the data of the database",
         description:
             "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and important classes guesses of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
@@ -314,7 +314,7 @@ export default function () {
             "the next question sends them back, and the model reads the last " +
             keptToolResultCount +
             " tool results whole.",
-        operationId: "mappingModelerPlusChat",
+        operationId: "semantizerChat",
         parameters: [
             {
                 name: "body",

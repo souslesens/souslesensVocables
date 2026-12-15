@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessEvents } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
+import { guessMapping } from "../../../../../bin/AI/aiMappingModeler/mappingGuess.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -18,26 +18,27 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Orchestration classes: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Mapping: " + stepText });
             };
-            const guessed = await guessEvents(source, databaseId, found.userInfo, tellStep);
+            const guessed = await guessMapping(source, databaseId, found.userInfo, found.userSources, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ eventsGuess: guessed.eventsGuess, nextGuesses: guessed.nextGuesses });
+            res.status(200).json({ mappingGuess: guessed.mappingGuess });
         } catch (error) {
-            console.error("mappingModelerPlus/events route error:", error);
+            console.error("semantizer/mapping route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the orchestration classes joining the classes of a database, step 3 of MappingModeler+",
+        summary: "Guess the mapping of the classes of a database, step 6 of Semantizer",
         description:
-            "The model names the tables holding each class of steps 1 and 2, then the orchestration classes of the business joining them (events, processes, relationships), " +
-            "held by tables or implicit in columns, read and classified as the classes of steps 1 and 2. An undecided class is given with its alternatives. Written in the mapping as aiKeys.eventsGuess.",
-        operationId: "mappingModelerPlusEvents",
+            "For each class of steps 1 to 3, how one row of its main table gives one instance (identifier, URI, label), then what each column becomes: an existing or new " +
+            "datatype property on a resource of the row, a subclass per value, an implicit class, " +
+            "or left unmapped with its reason, each option with its probability and what the data shows of the column. Written in the mapping as aiKeys.mappingGuess.",
+        operationId: "semantizerMapping",
         parameters: [
             {
                 name: "body",
@@ -57,10 +58,12 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ eventsGuess: { eventClasses: [{ label, definition, reason, joins, tables, columns, readings, decision }], classTables: { class: [tables] }, classificationByClass, decisionsByClass, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
+                    "{ mappingGuess: { classMappings: [{ classLabel, table, otherTables, isImplicit, identifierColumns, rowResources: [{ classLabel, via }], instance: { identifierColumns, uriType, prefixURI, labelColumn, reason }, " +
+                    "columnMappings: [{ columns, reason, evidences, options: [{ kind, propertyIri, propertyLabel, propertySource, newPropertyName, onClass, range, dateFormat, detail, probability, problem }], decision }], " +
+                    "unmappedColumns: [{ column, reason, evidence }], decision, error }], classesWithoutTables, entriesGuessedFrom, model, guessedAt } }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The master data or the important classes are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The classes of steps 1 to 3 are not guessed, or the ontologies are not prepared." },
         },
         tags: ["AI"],
     };

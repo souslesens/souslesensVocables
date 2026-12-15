@@ -26,18 +26,18 @@ export default function () {
             }
             res.status(200).json({ importantClassesGuess: guessed.importantClassesGuess, nextGuesses: guessed.nextGuesses });
         } catch (error) {
-            console.error("mappingModelerPlus/importantClasses route error:", error);
+            console.error("semantizer/importantClasses route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the important classes of the business around the master data of a database, step 2 of MappingModeler+",
+        summary: "Guess the important classes of the business around the master data of a database, step 2 of Semantizer",
         description:
             "The model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +
             "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as aiKeys.importantClassesGuess.",
-        operationId: "mappingModelerPlusImportantClasses",
+        operationId: "semantizerImportantClasses",
         parameters: [
             {
                 name: "body",

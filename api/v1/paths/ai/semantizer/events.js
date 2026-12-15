@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessLinks } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
+import { guessEvents } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -18,26 +18,26 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Links: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Orchestration classes: " + stepText });
             };
-            const guessed = await guessLinks(source, databaseId, found.userInfo, found.userSources, tellStep);
+            const guessed = await guessEvents(source, databaseId, found.userInfo, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ linksGuess: guessed.linksGuess });
+            res.status(200).json({ eventsGuess: guessed.eventsGuess, nextGuesses: guessed.nextGuesses });
         } catch (error) {
-            console.error("mappingModelerPlus/links route error:", error);
+            console.error("semantizer/events route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the links between the classes of a database, step 4 of MappingModeler+",
+        summary: "Guess the orchestration classes joining the classes of a database, step 3 of Semantizer",
         description:
-            "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
-            "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as aiKeys.linksGuess.",
-        operationId: "mappingModelerPlusLinks",
+            "The model names the tables holding each class of steps 1 and 2, then the orchestration classes of the business joining them (events, processes, relationships), " +
+            "held by tables or implicit in columns, read and classified as the classes of steps 1 and 2. An undecided class is given with its alternatives. Written in the mapping as aiKeys.eventsGuess.",
+        operationId: "semantizerEvents",
         parameters: [
             {
                 name: "body",
@@ -57,10 +57,10 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, fittingPropertiesByClassPair, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
+                    "{ eventsGuess: { eventClasses: [{ label, definition, reason, joins, tables, columns, readings, decision }], classTables: { class: [tables] }, classificationByClass, decisionsByClass, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The master data or the important classes are not guessed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

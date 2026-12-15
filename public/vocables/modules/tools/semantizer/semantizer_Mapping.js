@@ -76,7 +76,7 @@ var Semantizer_Mapping = (function () {
 
     // the list of the classes while none is open, the mapping of the class open otherwise
     self.drawMappingGraph = function () {
-        if (Semantizer.currentMappingCard) {
+        if (Semantizer_MappingCard.currentMappingCard) {
             return self.drawMappingClassGraph();
         }
         if (Semantizer.guessGraph && Semantizer.guessGraph.network) {
@@ -98,7 +98,7 @@ var Semantizer_Mapping = (function () {
                 $("<td>").text(classMapping.decision ? "applied" : "not applied"),
             );
             classRow.on("click", function () {
-                Semantizer.showMappingCard({ data: { type: "Class", label: classMapping.classLabel } });
+                Semantizer_MappingCard.showMappingCard({ data: { type: "Class", label: classMapping.classLabel } });
             });
             listTable.append(classRow);
         });
@@ -152,7 +152,7 @@ var Semantizer_Mapping = (function () {
         var cardColumnsKeys = mappedColumnsKeys.concat(userOnlyColumnsKeys);
         cardColumnsKeys.forEach(function (columnsKey) {
             var columnMapping = classMapping.columnMappings.find((candidateMapping) => candidateMapping.columns.join(", ") == columnsKey);
-            var option = Semantizer.getPickedMappingOption(cardState, columnsKey, columnMapping);
+            var option = Semantizer_MappingCard.getPickedMappingOption(cardState, columnsKey, columnMapping);
             if (option.kind == "unmapped") {
                 leftOutColumnsKeys.push(columnsKey);
                 return;
@@ -226,7 +226,7 @@ var Semantizer_Mapping = (function () {
     // the class open in levels, as the card groups it: the class, the Id of each table typed by it, every value column on
     // one line joined to its Id by its property, the groups of each table below; implicit classes are one node
     self.drawMappingClassGraph = function (cardMappingView) {
-        var cardState = Semantizer.currentMappingCard;
+        var cardState = Semantizer_MappingCard.currentMappingCard;
         var classMapping = cardState.classMapping;
         var mappingView = cardMappingView || self.getMappingTableViews(cardState);
         var layout = self.mappingGraphLayout;
@@ -330,7 +330,7 @@ var Semantizer_Mapping = (function () {
             var keyNode = {
                 id: keyNodeId,
                 label: "<i>table " + tableView.table + "</i>\n<b>" + keyText + "</b>",
-                title: isOwnTable ? Semantizer.getUriExample(cardState.instance, null) : "",
+                title: isOwnTable ? Semantizer_MappingCard.getUriExample(cardState.instance, null) : "",
                 shape: keyLegendItem.shape,
                 color: keyLegendItem.color,
                 font: { multi: "html" },
@@ -365,7 +365,7 @@ var Semantizer_Mapping = (function () {
             }
             var backButton = $("<button type='button' id='semantizer_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
-                Semantizer.currentMappingCard = null;
+                Semantizer_MappingCard.currentMappingCard = null;
                 Semantizer.closeCard();
                 Semantizer_Classes.drawGuessGraph();
             });

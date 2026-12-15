@@ -342,6 +342,26 @@ self.isBlankNodeColumn = function (columnNodeData) { ... };
 
 Variables local to a function body stay local, this rule is not about them.
 
+### No named function inside a function (MANDATORY)
+
+Never declare a function in a variable inside another function. A handler that needs the state of one call is a `self` method taking that state as a parameter, passed down by the caller. Anonymous callbacks handed straight to an API (`.then`, `$.ajax` success/error, `forEach`, async.js steps) stay inline.
+
+```javascript
+// WRONG: handlers declared inside send, to reach its local variables
+self.send = function () {
+    var requestState = { ... };
+    var onStreamEnd = function (errorText) { ... requestState ... };
+    self.postStream(route, body, onStreamEnd);
+};
+
+// RIGHT: the per-call state travels as a parameter
+self.send = function () {
+    var requestState = { ... };
+    self.postStream(requestState);
+};
+self.handleStreamEnd = function (errorText, errorBody, requestState) { ... };
+```
+
 ### No UPPER_CASE identifiers (MANDATORY)
 
 No screaming constants. Constants use camelCase whatever their scope, regex constants and lookup tables included. Overrides the generic "extract magic values to UPPER_CASE constants" convention.

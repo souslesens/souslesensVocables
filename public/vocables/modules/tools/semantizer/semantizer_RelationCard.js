@@ -202,7 +202,7 @@ var Semantizer_RelationCard = (function () {
         });
         footer.append($("<div>").append($("<span class='semantizer-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenTripleText)), undoDecisionButton);
         cardDiv.append(footer);
-        Semantizer.openCard(relation.fromClass + " -> " + relation.toClass);
+        Semantizer.openCard(Semantizer_Relations.getRelationLabel(relation));
     };
 
     self.getRelationClassChip = function (classLabel, superClassAssumption) {

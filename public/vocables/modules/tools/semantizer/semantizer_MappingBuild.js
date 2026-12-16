@@ -471,7 +471,7 @@ var Semantizer_MappingBuild = (function () {
 
         var relations = decidedSemantizer.links ? decidedSemantizer.links.links : [];
         relations.forEach(function (relation) {
-            var relationText = relation.fromClass + " -> " + relation.toClass;
+            var relationText = Semantizer_Relations.getRelationLabel(relation);
             var propertyChoice = self.getRelationPropertyChoice(relation, classPlan);
             if (!propertyChoice) {
                 buildReport.notBuilt.push(relationText + ": no property");

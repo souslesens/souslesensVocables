@@ -43,12 +43,11 @@ var Semantizer_AllProposalsTable = (function () {
         $("#dataTableDivExport tbody").on("click", "td", function (event) {
             var clickedCell = $(this);
             var proposalRow = Export.dataTable.row(clickedCell.closest("tr")).data();
-            var rowProposal = proposalRow.rowProposal;
             var clickedChipElement = $(event.target).closest(".allProposals-chip");
             var clickedCellChips = proposalRow[columns[Export.dataTable.cell(this).index().column].data];
             var clickedChip = clickedChipElement.length > 0 ? clickedCellChips[clickedChipElement.attr("data-chip-index")] : null;
             if (clickedCell.hasClass("allProposals-class")) {
-                return self.showProposalCard(rowProposal, null);
+                return self.showProposalCard(proposalRow, null);
             }
             if (!clickedChip) {
                 return;
@@ -57,24 +56,24 @@ var Semantizer_AllProposalsTable = (function () {
                 return Semantizer_DataInput.showDatabaseSchema(Semantizer.currentDatabaseId, clickedChip.label, true);
             }
             if (clickedCell.hasClass("allProposals-options")) {
-                self.showProposalCard(rowProposal, clickedChip);
+                self.showProposalCard(proposalRow, clickedChip);
             }
         });
     };
 
     // the card of a class or a relation of the all proposals table, in its own step; an option chip clicked is the
     // choice pointed in the card, to be validated there
-    self.showProposalCard = function (rowProposal, optionChip) {
-        if (Semantizer.currentStepIndex != rowProposal.stepIndex) {
-            Semantizer.showStep(rowProposal.stepIndex);
+    self.showProposalCard = function (proposalRow, optionChip) {
+        if (Semantizer.currentStepIndex != proposalRow.stepIndex) {
+            Semantizer.showStep(proposalRow.stepIndex);
         }
-        if (rowProposal.relation) {
-            self.showRelationProposalCard(rowProposal.relation, optionChip ? optionChip.propertyOption : null);
+        if (proposalRow.relation) {
+            self.showRelationProposalCard(proposalRow.relation, optionChip ? optionChip.propertyOption : null);
         } else {
-            if (!Semantizer_Classes.getProposalItem(rowProposal.proposalItem.id)) {
-                return UI.message(rowProposal.proposalItem.label + " is no longer in the proposals");
+            if (!Semantizer_Classes.getProposalItem(proposalRow.proposalItem.id)) {
+                return UI.message(proposalRow.proposalItem.label + " is no longer in the proposals");
             }
-            Semantizer_Classes.openClassCard(rowProposal.proposalItem.id, optionChip ? optionChip.superClassId : null);
+            Semantizer_Classes.openClassCard(proposalRow.proposalItem.id, optionChip ? optionChip.superClassId : null);
         }
         var pointedOptionButton = $("#semantizer_card .semantizer-pointedOption")[0];
         if (pointedOptionButton) {
@@ -96,7 +95,7 @@ var Semantizer_AllProposalsTable = (function () {
               });
         var relationEdge = pointedEdge || edgesOfRelation[0];
         if (!relationEdge) {
-            return UI.message(relation.fromClass + " -> " + relation.toClass + " is no longer in the proposals");
+            return UI.message(Semantizer_Relations.getRelationLabel(relation) + " is no longer in the proposals");
         }
         Semantizer_Relations.focusClassRelations(relationEdge.from);
         Semantizer_RelationCard.openRelationCard(relation.id, relationEdge, pointedPropertyOption ? pointedPropertyOption.propertyIri : null);
@@ -122,8 +121,9 @@ var Semantizer_AllProposalsTable = (function () {
         return chipsHtml;
     };
 
-    // [{ label, tableChips, optionChips, reason, definition, stepIndex, decisionText, rowProposal }], a field per column of
-    // showAllProposalsTable; the row proposal, in no column, is what a click on the row opens
+    // [{ label, tableChips, optionChips, reason, definition, stepIndex, decisionText, proposalItem | relation }], a field per
+    // column of showAllProposalsTable; the proposal item or the relation, in no column, is what a click on the class cell or an
+    // option chip opens
     self.getAllProposalsTableRows = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
@@ -147,7 +147,6 @@ var Semantizer_AllProposalsTable = (function () {
                     superClassId: parentOption.parentId,
                 }));
                 var decisionText = proposalItem.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.parentLabel : "Decided") : "Not decided";
-                var rowProposal = { stepIndex: stepIndex, proposalItem: proposalItem };
                 proposalRows.push({
                     label: classLabel,
                     tableChips: tableChips,
@@ -156,7 +155,7 @@ var Semantizer_AllProposalsTable = (function () {
                     definition: proposalItem.definition,
                     stepIndex: stepIndex,
                     decisionText: decisionText,
-                    rowProposal: rowProposal,
+                    proposalItem: proposalItem,
                 });
             });
         });
@@ -172,10 +171,9 @@ var Semantizer_AllProposalsTable = (function () {
                 isDecided: option == decidedPropertyOption,
                 propertyOption: option,
             }));
-            var relationLabel = relation.fromClass + " -> " + relation.toClass;
+            var relationLabel = Semantizer_Relations.getRelationLabel(relation);
             var joinReason = "joined by " + Semantizer_Relations.getRelationJoinText(relation);
             var decisionText = decidedPropertyOption ? decidedPropertyOption.propertyLabel : "Not decided";
-            var rowProposal = { stepIndex: relationsStepIndex, relation: relation };
             proposalRows.push({
                 label: relationLabel,
                 tableChips: tableChips,
@@ -184,7 +182,7 @@ var Semantizer_AllProposalsTable = (function () {
                 definition: "",
                 stepIndex: relationsStepIndex,
                 decisionText: decisionText,
-                rowProposal: rowProposal,
+                relation: relation,
             });
         });
         return proposalRows;

@@ -274,7 +274,7 @@ var Semantizer = (function () {
             var decisionPropertyIri = cardRelation.decision ? cardRelation.decision.propertyIri : null;
             var decidedOption = cardRelation.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
-                link: cardRelation.fromClass + " -> " + cardRelation.toClass,
+                link: Semantizer_Relations.getRelationLabel(cardRelation),
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }

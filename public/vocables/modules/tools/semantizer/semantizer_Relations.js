@@ -691,6 +691,11 @@ var Semantizer_Relations = (function () {
         $("#semantizer_relationEdgePopup").css("display", "none");
     };
 
+    self.getRelationLabel = function (relation) {
+        var relationLabel = relation.fromClass + " -> " + relation.toClass;
+        return relationLabel;
+    };
+
     // a relation of step 4, null once it is no longer in the proposals; the ontology step reads it too
     self.getRelation = function (relationId) {
         var relations = (Semantizer.decidedSemantizer.links || {}).links || [];

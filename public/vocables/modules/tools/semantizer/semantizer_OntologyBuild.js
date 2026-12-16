@@ -177,7 +177,7 @@ var Semantizer_OntologyBuild = (function () {
                 return;
             }
             var propertyChoice = Semantizer_MappingBuild.getRelationPropertyChoice(relation, classPlan);
-            var relationText = relation.fromClass + " -> " + relation.toClass;
+            var relationText = Semantizer_Relations.getRelationLabel(relation);
             if (!propertyChoice) {
                 ontologyReport.noProposalRelations.push(relation);
                 ontologyGraph.edges.push({

@@ -78,7 +78,7 @@ var Semantizer_GraphPopupMenu = (function () {
         if (!relation) {
             return;
         }
-        if (!confirm("Remove the relation " + relation.fromClass + " -> " + relation.toClass + " from the proposals?")) {
+        if (!confirm("Remove the relation " + Semantizer_Relations.getRelationLabel(relation) + " from the proposals?")) {
             return;
         }
         Semantizer.changeProposalByHand("remove_link", { link: relation.id });
@@ -553,7 +553,7 @@ var Semantizer_GraphPopupMenu = (function () {
                 return self.getPropertyTreeContextMenu(relation, treeNode);
             },
         };
-        self.showTermChoiceDialog("Property of " + relation.fromClass + " -> " + relation.toClass, aiProposalTreeNodes, "properties", "Properties", treeOptions);
+        self.showTermChoiceDialog("Property of " + Semantizer_Relations.getRelationLabel(relation), aiProposalTreeNodes, "properties", "Properties", treeOptions);
     };
 
     self.applyRelationPropertyChoice = function (relation, propertyIri) {

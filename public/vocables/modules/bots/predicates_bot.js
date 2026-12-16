@@ -328,30 +328,40 @@ var Predicates_bot = (function () {
         );
     }
 
+    self.rdfPropertyUri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property";
+    // the property types loaded in OntologyModels propertyTypes
+    self.propertyTypeUris = [self.rdfPropertyUri, owlObjectPropertyUri, owlDatatypePropertyUri, "http://www.w3.org/2002/07/owl#AnnotationProperty"];
+
     /**
      * Builds a hierarchical jstree: "usual" group + one group per vocab source.
-     * Classes are leaf children under their source group.
+     * Classes are leaf children under their source group, or properties when the predicate range is a property type.
+     * @param {boolean} showEnterUri - Adds the "enter URI" entry on top.
+     * @param {string|null} propertyRange - Range of the predicate when it is a property type (rdfs:subPropertyOf, owl:inverseOf...), else null.
      * @param {Function} callback - callback(err, jstreeNodes, parentNodeIds)
      */
-    function buildObjectJstreeData(showEnterUri, callback) {
+    function buildObjectJstreeData(showEnterUri, propertyRange, callback) {
         var nodes = [];
         if (showEnterUri) {
             nodes.push({ id: "__enter_uri__", text: "enter URI", parent: "#", data: { id: "__enter_uri__" } });
         }
-        nodes.push({ id: "__src__usual", text: "usual", parent: "#", data: { id: "__src__usual" } });
-        var parentNodeIds = ["__src__usual"];
+        var parentNodeIds = [];
         var seen = {};
 
-        PredicatesSelectorWidget.usualObjectClasses
-            .filter(function (o) {
-                return o !== "";
-            })
-            .forEach(function (o) {
-                if (!seen[o]) {
-                    seen[o] = true;
-                    nodes.push({ id: o, text: o, parent: "__src__usual", data: { id: o } });
-                }
-            });
+        // the usual group holds classes only
+        if (!propertyRange) {
+            nodes.push({ id: "__src__usual", text: "usual", parent: "#", data: { id: "__src__usual" } });
+            parentNodeIds.push("__src__usual");
+            PredicatesSelectorWidget.usualObjectClasses
+                .filter(function (o) {
+                    return o !== "";
+                })
+                .forEach(function (o) {
+                    if (!seen[o]) {
+                        seen[o] = true;
+                        nodes.push({ id: o, text: o, parent: "__src__usual", data: { id: o } });
+                    }
+                });
+        }
 
         var vocabs = Object.keys(Config.ontologiesVocabularyModels);
         vocabs.forEach(function (vocab) {
@@ -366,6 +376,27 @@ var Predicates_bot = (function () {
                     if (err) {
                         return callbackEach();
                     }
+                    var model = Config.ontologiesVocabularyModels[vocab];
+                    if (propertyRange) {
+                        if (!model) {
+                            return callbackEach();
+                        }
+                        for (var propertyId in model.propertyTypes) {
+                            // rdf:Property admits object, datatype and annotation properties alike
+                            var isAcceptedProperty = propertyRange === self.rdfPropertyUri || model.propertyTypes[propertyId][propertyRange];
+                            if (seen[propertyId] || !isAcceptedProperty) {
+                                continue;
+                            }
+                            seen[propertyId] = true;
+                            var propertyEntry = model.properties[propertyId] || model.nonObjectProperties[propertyId];
+                            var propertyLabel = Sparql_common.getLabelFromURI(propertyId);
+                            if (propertyEntry && propertyEntry.label) {
+                                propertyLabel = propertyEntry.label;
+                            }
+                            nodes.push({ id: propertyId, text: propertyLabel, parent: "__src__" + vocab, data: { id: propertyId } });
+                        }
+                        return callbackEach();
+                    }
                     if (OntologyModels.isAboveMaxClasses(vocab)) {
                         nodes.push({
                             id: "__search__" + vocab,
@@ -374,7 +405,6 @@ var Predicates_bot = (function () {
                             data: { resourceType: "searchClass", source: vocab },
                         });
                     }
-                    var model = Config.ontologiesVocabularyModels[vocab];
                     if (model) {
                         for (var classId in model.classes) {
                             var c = model.classes[classId];
@@ -519,7 +549,12 @@ var Predicates_bot = (function () {
                 return;
             }
 
-            buildObjectJstreeData(!isLiteralProperty(self.params.selectedProperty), function (err, jstreeData, parentNodeIds) {
+            var selectedPropertyRange = getNonObjectPropertyRange(self.params.selectedProperty);
+            var propertyRange = null;
+            if (self.propertyTypeUris.indexOf(selectedPropertyRange) > -1) {
+                propertyRange = selectedPropertyRange;
+            }
+            buildObjectJstreeData(!isLiteralProperty(self.params.selectedProperty), propertyRange, function (err, jstreeData, parentNodeIds) {
                 if (err) {
                     return MainController.errorAlert(err);
                 }

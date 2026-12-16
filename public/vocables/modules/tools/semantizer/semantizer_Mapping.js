@@ -122,7 +122,16 @@ var Semantizer_Mapping = (function () {
         });
         self.addColumnsMappedByOtherClasses(classMapping.classLabel, tableViewIndex);
         var shownTableViews = tableViewIndex.tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
-        shownTableViews.forEach((tableView) => tableView.groups.sort((firstGroup, secondGroup) => self.getMappingGroupRank(firstGroup) - self.getMappingGroupRank(secondGroup)));
+        // the groups of a table in this order, the columns of another class and the implicit classes last
+        var orderedGroupIds = ["text", "dates", "numbers", "booleans", "urls"];
+        shownTableViews.forEach(function (tableView) {
+            tableView.groups.forEach(function (group) {
+                var groupRank = orderedGroupIds.indexOf(group.groupId);
+                var lastRank = group.groupId == "implicit" ? orderedGroupIds.length + 1 : orderedGroupIds.length;
+                group.rank = groupRank > -1 ? groupRank : lastRank;
+            });
+            tableView.groups.sort((firstGroup, secondGroup) => firstGroup.rank - secondGroup.rank);
+        });
         var mappingView = { tableViews: shownTableViews, otherKindColumnCount: otherKindColumnCount, leftOutColumns: leftOutColumns };
         return mappingView;
     };
@@ -153,17 +162,6 @@ var Semantizer_Mapping = (function () {
         if (!isShownAlready) {
             group.mappingColumns.push(mappingColumn);
         }
-    };
-
-    // the groups of a table in this order, the columns of another class and the implicit classes last
-    self.getMappingGroupRank = function (group) {
-        var orderedGroupIds = ["text", "dates", "numbers", "booleans", "urls"];
-        var groupRank = orderedGroupIds.indexOf(group.groupId);
-        if (groupRank > -1) {
-            return groupRank;
-        }
-        var lastRank = group.groupId == "implicit" ? orderedGroupIds.length + 1 : orderedGroupIds.length;
-        return lastRank;
     };
 
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
@@ -252,7 +250,8 @@ var Semantizer_Mapping = (function () {
         var nodes = [];
         var edges = [];
         var identifierNodes = [];
-        var legendKeys = new Set(["rdfType", Semantizer_Classes.getClassStep(classMapping.classLabel)]);
+        var classStep = Semantizer_Classes.getClassStep(classMapping.classLabel);
+        var legendKeys = new Set(["rdfType", classStep]);
         var classNodeId = "class|" + classMapping.classLabel;
         var nextX = 0;
         var columnNodeCount = 0;
@@ -362,7 +361,7 @@ var Semantizer_Mapping = (function () {
             id: classNodeId,
             label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
             shape: Semantizer_Classes.getLegendItem("Class").shape,
-            color: Semantizer_Classes.getClassColor(classMapping.classLabel),
+            color: Semantizer_Classes.classColorByStep[classStep],
             x: classX,
             y: layout.classY,
         });

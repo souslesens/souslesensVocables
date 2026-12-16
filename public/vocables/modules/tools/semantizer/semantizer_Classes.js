@@ -24,12 +24,6 @@ var Semantizer_Classes = (function () {
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
 
-    // the color of a class of steps 1 to 3 by its label, blue for any other class
-    self.getClassColor = function (classLabel) {
-        var classColor = self.classColorByStep[self.getClassStep(classLabel)];
-        return classColor;
-    };
-
     self.getClassStep = function (classLabel) {
         var classStep = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
@@ -39,12 +33,14 @@ var Semantizer_Classes = (function () {
         return classKind;
     };
 
-    // every node and edge the graphs of the steps may draw, in the order of the legend
-    self.getStepLegendItems = function () {
+    // after the canvas of vis.js, which would cover a legend added before it
+    // superClassAssumptionLegendItems follow the edges of the step, as the superclasses the edges of a focused class are proposed under
+    self.renderStepLegend = function (legendKeys, superClassAssumptionLegendItems) {
         var classStepLabels = { masterData: "Master data", coreReferenceData: "Core reference data", events: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
+        // every node and edge the graphs of the steps may draw, in the order of the legend
         var stepLegendItems = {
             proposalData: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
             unclassifiedProposal: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
@@ -71,14 +67,8 @@ var Semantizer_Classes = (function () {
             ai: { section: "edges", label: "AI key", color: Semantizer_Relations.relationEdgeStyle.color, swatch: "dashed" },
             row: { section: "edges", label: "Same row", color: Semantizer_Relations.relationEdgeStyle.color, swatch: "dotted" },
         };
-        return stepLegendItems;
-    };
-
-    // after the canvas of vis.js, which would cover a legend added before it
-    // superClassAssumptionLegendItems follow the edges of the step, as the superclasses the edges of a focused class are proposed under
-    self.renderStepLegend = function (legendKeys, superClassAssumptionLegendItems) {
         var legendItems = { nodes: [], edges: [] };
-        var stepLegendItemEntries = Object.entries(self.getStepLegendItems());
+        var stepLegendItemEntries = Object.entries(stepLegendItems);
         stepLegendItemEntries.forEach(function ([legendKey, stepLegendItem]) {
             if (!legendKeys.has(legendKey)) {
                 return;

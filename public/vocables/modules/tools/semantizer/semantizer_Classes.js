@@ -321,9 +321,15 @@ var Semantizer_Classes = (function () {
         if (!nodeOrEdge || !nodeOrEdge.data || !nodeOrEdge.data.proposalId) {
             return null;
         }
+        var proposalItem = self.getProposalItem(nodeOrEdge.data.proposalId);
+        return proposalItem;
+    };
+
+    // a proposal item of the step shown, null once it is no longer in the proposals
+    self.getProposalItem = function (proposalId) {
         var stepItems = Semantizer.getStepItems(Semantizer.currentStepProposals);
-        var proposalItem = stepItems.find((stepProposalItem) => stepProposalItem.id == nodeOrEdge.data.proposalId);
-        return proposalItem || null;
+        var proposalItem = stepItems.find((stepProposalItem) => stepProposalItem.id == proposalId) || null;
+        return proposalItem;
     };
 
     self.showClassCard = function (node) {
@@ -542,9 +548,9 @@ var Semantizer_Classes = (function () {
         return readingIndex;
     };
 
-    self.renameClass = function () {
+    self.renameClass = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = Semantizer_GraphPopupMenu.popupMenuProposalItem;
+        var proposalItem = self.getProposalItem(proposalId);
         var readingIndex = self.getReadingIndexToChange(proposalItem);
         var classification = self.getReadingClassification(proposalItem, readingIndex);
         var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
@@ -555,9 +561,9 @@ var Semantizer_Classes = (function () {
         Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, newLabel: newLabel });
     };
 
-    self.removeProposalItem = function () {
+    self.removeProposalItem = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = Semantizer_GraphPopupMenu.popupMenuProposalItem;
+        var proposalItem = self.getProposalItem(proposalId);
         if (!confirm("Remove " + proposalItem.label + " from the proposals?")) {
             return;
         }

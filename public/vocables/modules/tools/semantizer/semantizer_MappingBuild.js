@@ -160,13 +160,13 @@ var Semantizer_MappingBuild = (function () {
         }
         var html = "";
         if (nodeOrEdge.data.noProposalRelationId) {
-            Semantizer_GraphPopupMenu.popupMenuRelation = Semantizer.decidedSemantizer.links.links.find((relation) => relation.id == nodeOrEdge.data.noProposalRelationId);
-            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation()">Remove</span>';
+            var relationIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.data.noProposalRelationId);
+            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
+            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
             // a class not written yet has nothing to describe in the source
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
-            self.popupMenuClassNode = nodeOrEdge;
-            html += '<span class="popupMenuItem" onclick="Semantizer_MappingBuild.showPopupMenuClassInfos()">Node Infos</span>';
+            var classNodeIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.id);
+            html += '<span class="popupMenuItem" onclick="Semantizer_MappingBuild.showPopupMenuClassInfos(' + classNodeIdArgument + ')">Node Infos</span>';
         } else {
             return;
         }
@@ -176,9 +176,10 @@ var Semantizer_MappingBuild = (function () {
         PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
     };
 
-    self.showPopupMenuClassInfos = function () {
+    self.showPopupMenuClassInfos = function (classNodeId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        NodeInfosWidget.showNodeInfos(self.popupMenuClassNode.data.source, self.popupMenuClassNode, "smallDialogDiv");
+        var classNode = Semantizer.stepGraph.data.nodes.get(classNodeId);
+        NodeInfosWidget.showNodeInfos(classNode.data.source, classNode, "smallDialogDiv");
     };
 
     // the IRI of the class, else of its nearest superclass already in the source: a class not written yet has no ancestor

@@ -1,6 +1,7 @@
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 
 /**
  * The right click menu of the Semantizer graph and the dialogs of the changes made by hand.
@@ -11,28 +12,31 @@ var Semantizer_GraphPopupMenu = (function () {
 
     // the right click on a class of the graph, or on a relation of step 4: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
-        self.popupMenuProposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
+        var proposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an edge drawing several relations, the one open on the card, else the first
         var edgeRelations = nodeOrEdge && nodeOrEdge.data && nodeOrEdge.data.relations ? nodeOrEdge.data.relations : [];
         var cardRelation = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
-        self.popupMenuRelation = edgeRelations.indexOf(cardRelation) > -1 ? cardRelation : edgeRelations[0] || null;
-        self.popupMenuEdgeId = nodeOrEdge ? nodeOrEdge.id : null;
+        var menuRelation = edgeRelations.indexOf(cardRelation) > -1 ? cardRelation : edgeRelations[0] || null;
         var stepName = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
         var popupMenuHtml = "";
-        if (self.popupMenuProposalItem) {
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassChoiceDialog()">Choose the class</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameClass()">Rename</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassDefinitionDialog()">Definition</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassTablesDialog()">Tables</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog()">Add a reading</span>';
-            if (Semantizer_Classes.getReadings(self.popupMenuProposalItem).length > 1) {
-                popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog()">Remove a reading</span>';
+        if (proposalItem) {
+            var proposalIdArgument = self.getOnclickArgument(proposalItem.id);
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassChoiceDialog(' + proposalIdArgument + ')">Choose the class</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameClass(' + proposalIdArgument + ')">Rename</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassDefinitionDialog(' + proposalIdArgument + ')">Definition</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassTablesDialog(' + proposalIdArgument + ')">Tables</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog(' + proposalIdArgument + ')">Add a reading</span>';
+            if (Semantizer_Classes.getReadings(proposalItem).length > 1) {
+                popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog(' + proposalIdArgument + ')">Remove a reading</span>';
             }
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem()">Remove</span>';
-        } else if (self.popupMenuRelation) {
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRelationPropertyDetails()">Property details</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation()">Remove</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem(' + proposalIdArgument + ')">Remove</span>';
+        } else if (menuRelation) {
+            var edgeIdArgument = self.getOnclickArgument(nodeOrEdge.id);
+            var relationIdArgument = self.getOnclickArgument(menuRelation.id);
+            popupMenuHtml +=
+                '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRelationPropertyDetails(' + edgeIdArgument + ", " + relationIdArgument + ')">Property details</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
         } else if (stepName == "links") {
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(false)">Add a relation on a key</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(true)">Add a relation on a row</span>';
@@ -49,21 +53,32 @@ var Semantizer_GraphPopupMenu = (function () {
         PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
     };
 
-    self.showRelationPropertyDetails = function () {
+    // a value as a JavaScript literal inside the double quoted onclick attribute of a menu item
+    self.getOnclickArgument = function (value) {
+        var onclickArgument = CommonBotFunctions.escapeHtml(JSON.stringify(value));
+        return onclickArgument;
+    };
+
+    self.getRelation = function (relationId) {
+        var relation = Semantizer.decidedSemantizer.links.links.find((candidateRelation) => candidateRelation.id == relationId);
+        return relation;
+    };
+
+    self.showRelationPropertyDetails = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == self.popupMenuEdgeId);
+        var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = {
-            relation: self.popupMenuRelation,
+            relation: relationEdge.relations.find((edgeRelation) => edgeRelation.id == relationId),
             edgeRelations: relationEdge.relations,
             superClassAssumption: relationEdge.superClassAssumption,
         };
         Semantizer_RelationCard.renderRelationCard();
     };
 
-    self.removeRelation = function () {
+    self.removeRelation = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relation = self.popupMenuRelation;
+        var relation = self.getRelation(relationId);
         if (!confirm("Remove the relation " + relation.fromClass + " -> " + relation.toClass + " from the proposals?")) {
             return;
         }
@@ -176,9 +191,9 @@ var Semantizer_GraphPopupMenu = (function () {
     };
 
     // the tables of a class: changed on step 3, the relations of step 4 are computed again from them
-    self.showClassTablesDialog = function () {
+    self.showClassTablesDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuProposalItem;
+        var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
@@ -199,9 +214,9 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    self.showClassDefinitionDialog = function () {
+    self.showClassDefinitionDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuProposalItem;
+        var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
         var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getReadingIndexToChange(proposalItem)];
         var fields = [{ name: "definition", label: "Definition of the class of " + proposalItem.label, kind: "textarea", value: reading.definition || proposalItem.definition }];
         self.showFormDialog("Definition of " + proposalItem.label, fields, function (formValues) {
@@ -210,9 +225,9 @@ var Semantizer_GraphPopupMenu = (function () {
     };
 
     // another reading of what one row of the proposal denotes; its superclass is chosen after, as for any class
-    self.showAddReadingDialog = function () {
+    self.showAddReadingDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuProposalItem;
+        var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
         var fields = [
             { name: "newLabel", label: "Label of the reading", kind: "text" },
             { name: "rowIs", label: "What one row is under this reading", kind: "textarea" },
@@ -225,9 +240,9 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    self.showRemoveReadingDialog = function () {
+    self.showRemoveReadingDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuProposalItem;
+        var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
         var readingLabels = Semantizer_Classes.getReadings(proposalItem).map((reading) => reading.label);
         var fields = [{ name: "reading", label: "Reading to remove", kind: "select", options: readingLabels }];
         self.showFormDialog("Remove a reading of " + proposalItem.label, fields, function (formValues) {
@@ -392,9 +407,9 @@ var Semantizer_GraphPopupMenu = (function () {
 
     // the class of a proposal item, chosen in the AI proposal or among the classes of the upper ontologies: a class of the upper
     // ontologies is a superclass of the new class, or the class itself from the context menu
-    self.showClassChoiceDialog = function () {
+    self.showClassChoiceDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuProposalItem;
+        var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
         var readingIndex = Semantizer_Classes.getReadingIndexToChange(proposalItem);
         var reading = Semantizer_Classes.getReadings(proposalItem)[readingIndex];
         var classification = Semantizer_Classes.getReadingClassification(proposalItem, readingIndex);
@@ -498,9 +513,9 @@ var Semantizer_GraphPopupMenu = (function () {
 
     // the property of a relation, chosen in the AI proposal or among the object properties of the upper ontologies, in
     // its direction or, from the context menu, the other way
-    self.showPropertyChoiceDialog = function () {
+    self.showPropertyChoiceDialog = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relation = self.popupMenuRelation;
+        var relation = self.getRelation(relationId);
         var propertyColor = AIMappingModeler.propertyColor;
         var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =

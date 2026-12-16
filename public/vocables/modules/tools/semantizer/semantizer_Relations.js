@@ -18,7 +18,6 @@ var Semantizer_Relations = (function () {
     // the options assuming another one drop out
     self.decidedSuperClassByClassLabel = {};
     self.superClassOptionsByClassLabel = {};
-    self.superClassMenuClassLabel = null;
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph; the gap between the label and its
     // superclass button, and between the button and the border of the box
     self.superClassButtonLayout = { size: 20, gap: 5 };
@@ -345,23 +344,22 @@ var Semantizer_Relations = (function () {
     // the superclass options of a class with their probability, the decided one checked: a choice is a decision of the class,
     // and the edges of its relations are drawn again for it
     self.showSuperClassMenu = function (classLabel, event) {
-        self.superClassMenuClassLabel = classLabel;
+        var classLabelArgument = Semantizer_GraphPopupMenu.getOnclickArgument(classLabel);
         var decidedSuperClass = self.decidedSuperClassByClassLabel[classLabel];
         var menuHtml = "";
         self.superClassOptionsByClassLabel[classLabel].forEach(function (parentOption, superClassOptionIndex) {
             var checkText = parentOption.parentLabel == decidedSuperClass ? "&#10003; " : "";
             var optionText = CommonBotFunctions.escapeHtml(parentOption.parentLabel) + " " + parentOption.probability + "%";
-            menuHtml += '<span class="popupMenuItem" onclick="Semantizer_Relations.chooseSuperClass(' + superClassOptionIndex + ')">' + checkText + optionText + "</span>";
+            menuHtml += '<span class="popupMenuItem" onclick="Semantizer_Relations.chooseSuperClass(' + classLabelArgument + ", " + superClassOptionIndex + ')">' + checkText + optionText + "</span>";
         });
         var undecidedCheckText = decidedSuperClass ? "" : "&#10003; ";
-        menuHtml += '<span class="popupMenuItem" onclick="Semantizer_Relations.chooseSuperClass(null)">' + undecidedCheckText + "Not decided</span>";
+        menuHtml += '<span class="popupMenuItem" onclick="Semantizer_Relations.chooseSuperClass(' + classLabelArgument + ', null)">' + undecidedCheckText + "Not decided</span>";
         $("#popupMenuWidgetDiv").html(menuHtml);
         PopupMenuWidget.showPopup({ x: event.clientX, y: event.clientY }, "popupMenuWidgetDiv");
     };
 
-    self.chooseSuperClass = function (superClassOptionIndex) {
+    self.chooseSuperClass = function (classLabel, superClassOptionIndex) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var classLabel = self.superClassMenuClassLabel;
         var parentOption = superClassOptionIndex == null ? null : self.superClassOptionsByClassLabel[classLabel][superClassOptionIndex];
         var assumption = { class: classLabel, superClass: parentOption ? parentOption.parentLabel : null };
         self.applySuperClassDecision(assumption, function (error) {

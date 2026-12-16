@@ -1,4 +1,3 @@
-import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
 
 /**
@@ -9,7 +8,7 @@ var Semantizer_RelationCard = (function () {
     var self = {};
 
     // the relation whose card is shown, the relations of its edge and the superclass the edge assumes: { relationId,
-    // edgeRelationIds, superClassAssumption, pointedPropertyIri }
+    // edgeRelationIds, superClassAssumption }
     self.currentRelationCard = null;
 
     // a class node focuses its relations, a click on empty space clears them; an edge opens the card of its first
@@ -33,7 +32,6 @@ var Semantizer_RelationCard = (function () {
         var edgeRelations = clickedRelationEdge.relations;
         // a click on an edge both of whose classes are decided chooses its property, its card on the right click
         var isPropertyChosenOnClick =
-            Boolean(clickPoint) &&
             !clickedRelationEdge.superClassAssumption &&
             !clickedRelationEdge.isVague &&
             Boolean(clickedRelationEdge.bestPropertyOption) &&
@@ -54,9 +52,8 @@ var Semantizer_RelationCard = (function () {
             relationId: relationId,
             edgeRelationIds: relationEdge.relations.map((edgeRelation) => edgeRelation.id),
             superClassAssumption: relationEdge.superClassAssumption,
-            pointedPropertyIri: pointedPropertyIri,
         };
-        self.renderRelationCard();
+        self.renderRelationCard(pointedPropertyIri);
     };
 
     // the card drawn again from its relation id once the proposals changed, closed when its relation is gone; the edges are
@@ -69,13 +66,16 @@ var Semantizer_RelationCard = (function () {
         }
         var relationEdge = Semantizer_Relations.getRelationEdges().find((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
         relationCard.edgeRelationIds = relationEdge ? relationEdge.relations.map((edgeRelation) => edgeRelation.id) : null;
-        relationCard.pointedPropertyIri = null;
-        self.renderRelationCard();
+        // a superclass decided since: its options no longer assume it
+        if (relationCard.superClassAssumption && !Semantizer_Relations.isSuperClassOpen(relationCard.superClassAssumption.class)) {
+            relationCard.superClassAssumption = null;
+        }
+        self.renderRelationCard(null);
     };
 
     // the card of one relation: the relation as a sentence, its cardinality both ways, what carries it in the database, and the
     // property options of the upper ontologies, under each superclass of a class still undecided
-    self.renderRelationCard = function () {
+    self.renderRelationCard = function (pointedPropertyIri) {
         // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
         var multiplicityByCardinality = { one: "1", several: "0..*" };
         var relation = Semantizer_Relations.getRelation(self.currentRelationCard.relationId);
@@ -127,8 +127,7 @@ var Semantizer_RelationCard = (function () {
                     .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
                 edgeRelationButton.on("click", function () {
                     self.currentRelationCard.relationId = edgeRelation.id;
-                    self.currentRelationCard.pointedPropertyIri = null;
-                    self.renderRelationCard();
+                    self.renderRelationCard(null);
                 });
                 edgeRelationButtonsDiv.append(edgeRelationButton);
             });
@@ -155,7 +154,7 @@ var Semantizer_RelationCard = (function () {
             );
             var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.inverse ? " (inverse)" : "");
             var propertyOptionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isSelected);
-            propertyOptionButton.toggleClass("semantizer-pointedOption", propertyOption.propertyIri == self.currentRelationCard.pointedPropertyIri);
+            propertyOptionButton.toggleClass("semantizer-pointedOption", propertyOption.propertyIri == pointedPropertyIri);
             propertyOptionButton.append($("<div class='semantizer-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));
             propertyOptionButton.on("click", function () {
                 var openSuperClassAssumption = Semantizer_Relations.getOpenSuperClassAssumption(propertyOption);

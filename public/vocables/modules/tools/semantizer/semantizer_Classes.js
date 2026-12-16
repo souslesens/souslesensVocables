@@ -24,19 +24,18 @@ var Semantizer_Classes = (function () {
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
 
-    self.getClassStep = function (classLabel) {
-        var classStep = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
+    // the step of steps 1 to 3 holding a proposal item, undefined for none
+    self.getItemStepName = function (proposalItemId) {
+        var itemStepName = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
-            return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem) == classLabel);
+            return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItemId);
         });
-        var classKind = classStep || "upperClass";
-        return classKind;
+        return itemStepName;
     };
 
     // after the canvas of vis.js, which would cover a legend added before it
     // superClassAssumptionLegendItems follow the edges of the step, as the superclasses the edges of a focused class are proposed under
     self.renderStepLegend = function (legendKeys, superClassAssumptionLegendItems) {
-        var classStepLabels = { masterData: "Master data", coreReferenceData: "Core reference data", events: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
@@ -49,10 +48,10 @@ var Semantizer_Classes = (function () {
             table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
-            masterData: { section: "nodes", label: classStepLabels.masterData, color: self.classColorByStep.masterData, swatch: "box" },
-            coreReferenceData: { section: "nodes", label: classStepLabels.coreReferenceData, color: self.classColorByStep.coreReferenceData, swatch: "box" },
-            events: { section: "nodes", label: classStepLabels.events, color: self.classColorByStep.events, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: classStepLabels.events, color: self.classColorByStep.events, swatch: "frame" },
+            masterData: { section: "nodes", label: "Master data", color: self.classColorByStep.masterData, swatch: "box" },
+            coreReferenceData: { section: "nodes", label: "Core reference data", color: self.classColorByStep.coreReferenceData, swatch: "box" },
+            events: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "box" },
@@ -94,17 +93,9 @@ var Semantizer_Classes = (function () {
         return legendItem;
     };
 
-    // a proposal saved before the readings holds no reading: its class is the proposal item itself
-    self.getReadings = function (proposalItem) {
-        var proposalAsReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: proposalItem.definition, classKey: proposalItem.label };
-        var readings = proposalItem.readings || [proposalAsReading];
-        return readings;
-    };
-
     // a reading of a proposal item by its id, the first one for an id it no longer holds
     self.getReading = function (proposalItem, readingId) {
-        var readings = self.getReadings(proposalItem);
-        var reading = readings.find((candidateReading) => candidateReading.id == readingId) || readings[0];
+        var reading = proposalItem.readings.find((candidateReading) => candidateReading.id == readingId) || proposalItem.readings[0];
         return reading;
     };
 
@@ -125,11 +116,7 @@ var Semantizer_Classes = (function () {
     // class with its superclass options, read in the step holding the proposal item; unclassified when the model gave none
     self.getSuperClassProposals = function (proposalItem, readingId) {
         var reading = readingId ? self.getReading(proposalItem, readingId) : self.getDecidedReading(proposalItem);
-        var itemStepName = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
-            var stepProposals = Semantizer.decidedSemantizer[stepName];
-            return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItem.id);
-        });
-        var classificationByClass = Semantizer.decidedSemantizer[itemStepName].classificationByClass;
+        var classificationByClass = Semantizer.decidedSemantizer[self.getItemStepName(proposalItem.id)].classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
@@ -190,7 +177,7 @@ var Semantizer_Classes = (function () {
                 y: 200,
                 // a proposal the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { id: proposalDataNodeId, label: proposalItem.label, type: "Column", proposalId: proposalItem.id },
+                data: { label: proposalItem.label, proposalId: proposalItem.id },
                 title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalDataNames.join(", ")]),
             });
             if (isUnclassified) {
@@ -211,7 +198,7 @@ var Semantizer_Classes = (function () {
                 x: treeCenterX,
                 y: 0,
                 borderWidth: isExistingClass ? 3 : 1,
-                data: { id: isExistingClass ? classification.classId : classNodeId, label: classLabel, type: "Class", proposalId: proposalItem.id },
+                data: { label: classLabel, proposalId: proposalItem.id },
             });
             edges.push(AIMappingColumnsGraph.getClassEdge(proposalDataNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
@@ -226,7 +213,7 @@ var Semantizer_Classes = (function () {
                     color: self.classColorByStep.upperClass,
                     x: superClassX,
                     y: -200,
-                    data: { id: parentOption.parentId, label: superClassLabel, type: "Class" },
+                    data: { label: superClassLabel },
                 });
                 var isAppliedSuperClass = decision.superClassId == parentOption.parentId;
                 legendKeys.add("upperClass");
@@ -249,7 +236,7 @@ var Semantizer_Classes = (function () {
                     color: self.classColorByStep.upperClass,
                     x: superClassX,
                     y: -400,
-                    data: { id: localClass.superClassId, label: localSuperClassLabel, type: "Class" },
+                    data: { label: localSuperClassLabel },
                 });
                 edges.push(AIMappingColumnsGraph.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
             });
@@ -369,7 +356,7 @@ var Semantizer_Classes = (function () {
     self.renderClassCard = function () {
         var classCard = self.currentClassCard;
         var proposalItem = self.getProposalItem(classCard.proposalId);
-        var readings = self.getReadings(proposalItem);
+        var readings = proposalItem.readings;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var classification = self.getSuperClassProposals(proposalItem, classCard.currentSelectedReadingId);

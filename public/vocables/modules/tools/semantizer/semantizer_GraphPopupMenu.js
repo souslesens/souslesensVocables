@@ -30,7 +30,7 @@ var Semantizer_GraphPopupMenu = (function () {
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassDefinitionDialog(' + proposalIdArgument + ')">Definition</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassTablesDialog(' + proposalIdArgument + ')">Tables</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog(' + proposalIdArgument + ')">Add a reading</span>';
-            if (Semantizer_Classes.getReadings(proposalItem).length > 1) {
+            if (proposalItem.readings.length > 1) {
                 popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog(' + proposalIdArgument + ')">Remove a reading</span>';
             }
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem(' + proposalIdArgument + ')">Remove</span>';
@@ -254,7 +254,7 @@ var Semantizer_GraphPopupMenu = (function () {
         if (!proposalItem) {
             return;
         }
-        var readingLabels = Semantizer_Classes.getReadings(proposalItem).map((reading) => reading.label);
+        var readingLabels = proposalItem.readings.map((reading) => reading.label);
         var fields = [{ name: "reading", label: "Reading to remove", kind: "select", options: readingLabels }];
         self.showFormDialog("Remove a reading of " + proposalItem.label, fields, function (formValues) {
             Semantizer.changeProposalByHand("remove_reading", { entry: proposalItem.label, reading: formValues.reading }, self.closeSmallDialog);

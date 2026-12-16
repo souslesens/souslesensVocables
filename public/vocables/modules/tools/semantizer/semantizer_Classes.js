@@ -589,6 +589,9 @@ var Semantizer_Classes = (function () {
     self.renameClass = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         var reading = self.getReadingToChange(proposalItem);
         var classification = self.getReadingClassification(proposalItem, reading.id);
         var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
@@ -601,6 +604,9 @@ var Semantizer_Classes = (function () {
     self.removeProposalItem = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         if (!confirm("Remove " + proposalItem.label + " from the proposals?")) {
             return;
         }

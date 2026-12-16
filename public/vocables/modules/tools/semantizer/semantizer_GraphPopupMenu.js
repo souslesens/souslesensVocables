@@ -62,12 +62,18 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showRelationPropertyDetails = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
+        if (!relationEdge || !Semantizer_Relations.getRelation(relationId)) {
+            return;
+        }
         Semantizer_RelationCard.openRelationCard(relationId, relationEdge, null);
     };
 
     self.removeRelation = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var relation = Semantizer_Relations.getRelation(relationId);
+        if (!relation) {
+            return;
+        }
         if (!confirm("Remove the relation " + relation.fromClass + " -> " + relation.toClass + " from the proposals?")) {
             return;
         }
@@ -183,6 +189,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassTablesDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
@@ -206,6 +215,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassDefinitionDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         var reading = Semantizer_Classes.getReadingToChange(proposalItem);
         var fields = [{ name: "definition", label: "Definition of the class of " + proposalItem.label, kind: "textarea", value: reading.definition || proposalItem.definition }];
         self.showFormDialog("Definition of " + proposalItem.label, fields, function (formValues) {
@@ -217,6 +229,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showAddReadingDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         var fields = [
             { name: "newLabel", label: "Label of the reading", kind: "text" },
             { name: "rowIs", label: "What one row is under this reading", kind: "textarea" },
@@ -232,6 +247,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showRemoveReadingDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         var readingLabels = Semantizer_Classes.getReadings(proposalItem).map((reading) => reading.label);
         var fields = [{ name: "reading", label: "Reading to remove", kind: "select", options: readingLabels }];
         self.showFormDialog("Remove a reading of " + proposalItem.label, fields, function (formValues) {
@@ -399,6 +417,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassChoiceDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
+        if (!proposalItem) {
+            return;
+        }
         var reading = Semantizer_Classes.getReadingToChange(proposalItem);
         var classification = Semantizer_Classes.getReadingClassification(proposalItem, reading.id);
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
@@ -504,6 +525,9 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showPropertyChoiceDialog = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var relation = Semantizer_Relations.getRelation(relationId);
+        if (!relation) {
+            return;
+        }
         var propertyColor = AIMappingModeler.propertyColor;
         var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =

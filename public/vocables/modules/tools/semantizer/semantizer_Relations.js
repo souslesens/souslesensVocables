@@ -360,7 +360,11 @@ var Semantizer_Relations = (function () {
 
     self.chooseSuperClass = function (classLabel, superClassOptionIndex) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var parentOption = superClassOptionIndex == null ? null : self.superClassOptionsByClassLabel[classLabel][superClassOptionIndex];
+        var superClassOptions = self.superClassOptionsByClassLabel[classLabel];
+        if (!superClassOptions) {
+            return;
+        }
+        var parentOption = superClassOptionIndex == null ? null : superClassOptions[superClassOptionIndex];
         var assumption = { class: classLabel, superClass: parentOption ? parentOption.parentLabel : null };
         self.applySuperClassDecision(assumption, function (error) {
             if (error) {

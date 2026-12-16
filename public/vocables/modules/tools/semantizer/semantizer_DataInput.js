@@ -87,14 +87,14 @@ var Semantizer_DataInput = (function () {
 
     // the database picked in the dialog, called by the React app
     self.createDataBaseSourceMappings = function () {
-        $("#smallDialogDiv").dialog("close");
+        Semantizer_GraphPopupMenu.closeSmallDialog();
         var database = self.uploadFormData.selectedDatabase;
         self.addDataSourceToMapping("databaseSources", database.id, { name: database.name });
     };
 
     // the CSV file the dialog uploaded in data/CSV/<source>/, called by the React app
     self.createCsvSourceMappings = function () {
-        $("#smallDialogDiv").dialog("close");
+        Semantizer_GraphPopupMenu.closeSmallDialog();
         self.addDataSourceToMapping("csvSources", self.uploadFormData.selectedFiles[0], {});
     };
 
@@ -118,7 +118,7 @@ var Semantizer_DataInput = (function () {
                     contentType: "application/json",
                     dataType: "json",
                     success: function (savedSchemaFile) {
-                        $("#smallDialogDiv").dialog("close");
+                        Semantizer_GraphPopupMenu.closeSmallDialog();
                         self.addDataSourceToMapping("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
                     },
                     error: function (error) {

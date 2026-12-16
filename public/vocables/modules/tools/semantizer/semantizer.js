@@ -102,7 +102,7 @@ var Semantizer = (function () {
     ];
     self.currentStepIndex = 0;
     // the aiProposalsKey of the steps proposing classes, in their order
-    self.classStepNames = ["masterData", "coreReferenceData", "events"];
+    self.classStepAiProposalsKeys = ["masterData", "coreReferenceData", "events"];
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
@@ -562,9 +562,9 @@ var Semantizer = (function () {
             helpPanel.append(self.getStepRunButton("Propose them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }
         if (workflowStep.aiProposalsKey != "mapping") {
-            var findingsButton = $("<button type='button' class='semantizer-cardButton'>").text("Everything the AI found");
-            findingsButton.on("click", Semantizer_AllProposalsTable.showAllProposalsTable);
-            helpPanel.append(findingsButton);
+            var allProposalsTableButton = $("<button type='button' class='semantizer-cardButton'>").text("Everything the AI found");
+            allProposalsTableButton.on("click", Semantizer_AllProposalsTable.showAllProposalsTable);
+            helpPanel.append(allProposalsTableButton);
         }
         if (workflowStep.aiProposalsKey == "links") {
             return Semantizer_Relations.showRelationsStep(helpPanel);
@@ -592,10 +592,10 @@ var Semantizer = (function () {
         var stepProposals = decidedSemantizer[aiProposalsKey];
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the findings
-        var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
-        if (isFindingsTableOpen) {
-            var findingRows = Semantizer_AllProposalsTable.getAllProposalsTableRows();
-            Export.dataTable.clear().rows.add(findingRows).draw(false);
+        var isAllProposalsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
+        if (isAllProposalsTableOpen) {
+            var proposalRows = Semantizer_AllProposalsTable.getAllProposalsTableRows();
+            Export.dataTable.clear().rows.add(proposalRows).draw(false);
         }
         var changedStepIndex = self.workflowSteps.findIndex((workflowStep) => workflowStep.aiProposalsKey == aiProposalsKey);
         // a change of an earlier step may make the step shown outdated, or no longer reached

@@ -68,7 +68,7 @@ var Semantizer_AllProposalsTable = (function () {
             Semantizer.showStep(proposalRow.stepIndex);
         }
         if (proposalRow.relation) {
-            self.showRelationProposalCard(proposalRow.relation, optionChip ? optionChip.propertyOption : null);
+            self.focusRelationEdgeAndOpenCard(proposalRow.relation, optionChip ? optionChip.propertyOption : null);
         } else {
             if (!Semantizer_Classes.getProposalItem(proposalRow.proposalItem.id)) {
                 return UI.message(proposalRow.proposalItem.label + " is no longer in the proposals");
@@ -83,14 +83,14 @@ var Semantizer_AllProposalsTable = (function () {
 
     // the edge of the relation drawing the pointed option, under its superclass assumption, else its first edge: a
     // decided relation draws only its decided option
-    self.showRelationProposalCard = function (relation, pointedPropertyOption) {
+    self.focusRelationEdgeAndOpenCard = function (relation, pointedPropertyOption) {
         var edgesOfRelation = Semantizer_Relations.getRelationEdges().filter((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
         var pointedEdge = !pointedPropertyOption
             ? null
             : edgesOfRelation.find(function (candidateEdge) {
                   var candidateEdgeRelation = candidateEdge.relations.find((edgeRelation) => edgeRelation.id == relation.id);
                   var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(candidateEdgeRelation, candidateEdge.superClassAssumption);
-                  var isPointedOptionOnEdge = edgePropertyOptions.some((option) => option.propertyIri == pointedPropertyOption.propertyIri);
+                  var isPointedOptionOnEdge = edgePropertyOptions.some((propertyOption) => propertyOption.propertyIri == pointedPropertyOption.propertyIri);
                   return isPointedOptionOnEdge;
               });
         var relationEdge = pointedEdge || edgesOfRelation[0];
@@ -128,19 +128,19 @@ var Semantizer_AllProposalsTable = (function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
         var tablesByClassLabel = (decidedSemantizer.events || {}).classTables || {};
-        Semantizer.classStepNames.forEach(function (stepName) {
-            var stepProposals = decidedSemantizer[stepName];
+        Semantizer.classStepAiProposalsKeys.forEach(function (aiProposalsKey) {
+            var stepProposals = decidedSemantizer[aiProposalsKey];
             if (!stepProposals) {
                 return;
             }
-            var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == stepName);
+            var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == aiProposalsKey);
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 var classTables = proposalItem.tables || tablesByClassLabel[classLabel] || [];
                 var tableChips = classTables.map((table) => ({ label: table }));
-                var superClassOptions = Semantizer_Classes.getSuperClassProposals(proposalItem).parentOptions || [];
-                var decidedSuperClassOption = proposalItem.decision ? superClassOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
-                var superClassChips = superClassOptions.map((parentOption) => ({
+                var parentOptions = Semantizer_Classes.getSuperClassProposals(proposalItem).parentOptions || [];
+                var decidedSuperClassOption = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
+                var superClassChips = parentOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,
                     probability: parentOption.probability,
                     isDecided: parentOption == decidedSuperClassOption,
@@ -164,12 +164,12 @@ var Semantizer_AllProposalsTable = (function () {
             var relationTables = relation.foreignKey ? [relation.foreignKey.table, relation.foreignKey.referencedTable] : [relation.sameRowTable].filter(Boolean);
             var tableChips = relationTables.map((table) => ({ label: table }));
             var propertyOptions = relation.propertyOptions || [];
-            var decidedPropertyOption = relation.decision ? propertyOptions.find((option) => option.propertyIri == relation.decision.propertyIri) : null;
-            var propertyChips = propertyOptions.map((option) => ({
-                label: Semantizer_Relations.getSuperClassAssumptionText(option) + option.propertyLabel,
-                probability: option.probability,
-                isDecided: option == decidedPropertyOption,
-                propertyOption: option,
+            var decidedPropertyOption = relation.decision ? propertyOptions.find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri) : null;
+            var propertyChips = propertyOptions.map((propertyOption) => ({
+                label: Semantizer_Relations.getSuperClassAssumptionText(propertyOption) + propertyOption.propertyLabel,
+                probability: propertyOption.probability,
+                isDecided: propertyOption == decidedPropertyOption,
+                propertyOption: propertyOption,
             }));
             var relationLabel = Semantizer_Relations.getRelationLabel(relation);
             var joinReason = "joined by " + Semantizer_Relations.getRelationJoinText(relation);

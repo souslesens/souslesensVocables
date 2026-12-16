@@ -180,7 +180,7 @@ var Semantizer_MappingBuild = (function () {
     // new classes
     self.getClassPlan = function (decidedSemantizer, report) {
         var classPlan = {};
-        Semantizer.classStepNames.forEach(function (stepName) {
+        Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
             var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;

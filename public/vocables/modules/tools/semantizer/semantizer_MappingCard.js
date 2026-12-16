@@ -256,14 +256,11 @@ var Semantizer_MappingCard = (function () {
             instance.labelColumn = labelSelect.val() || null;
             self.renderMappingCard();
         });
-        var instanceTable = $("<table class='semantizer-cardFields'>");
-        [
+        var instanceTable = Semantizer_Relations.getFieldsTable([
             ["Id", identifierSelect],
             ["Label", labelSelect],
             ["URI", $("<div>").append(uriBuilder, uriExampleText, uriTypeButtons)],
-        ].forEach(function ([fieldName, fieldControl]) {
-            instanceTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), $("<td>").append(fieldControl)));
-        });
+        ]);
         instanceDiv.append(instanceTable);
         return instanceDiv;
     };
@@ -629,10 +626,7 @@ var Semantizer_MappingCard = (function () {
             });
             userOptionFields.push(["Date format", dateFormatSelect]);
         }
-        var fieldsTable = $("<table class='semantizer-cardFields'>");
-        userOptionFields.forEach(function ([fieldName, fieldControl]) {
-            fieldsTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), $("<td>").append(fieldControl)));
-        });
+        var fieldsTable = Semantizer_Relations.getFieldsTable(userOptionFields);
         return fieldsTable;
     };
 

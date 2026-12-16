@@ -944,14 +944,16 @@ var Semantizer_Relations = (function () {
         return relationTablesText;
     };
 
-    // the named fields of a card, the empty ones left out; texts of the model or of the server, never read as html
+    // the named fields of a card, the empty ones left out; a value is a text of the model or of the server, never read as
+    // html, or a control of the card
     self.getFieldsTable = function (fields) {
         var fieldsTable = $("<table class='semantizer-cardFields'>");
         fields.forEach(function ([fieldName, fieldValue]) {
             if (!fieldValue) {
                 return;
             }
-            fieldsTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), $("<td>").text(fieldValue)));
+            var valueCell = fieldValue instanceof jQuery ? $("<td>").append(fieldValue) : $("<td>").text(fieldValue);
+            fieldsTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), valueCell));
         });
         return fieldsTable;
     };

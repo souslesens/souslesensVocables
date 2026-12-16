@@ -21,6 +21,8 @@ var Semantizer_DataInput = (function () {
     self.currentDatabaseColumns = null;
     // the database whose schema the dialog draws, whose tables show their sample rows from the graph
     self.schemaDialogDatabase = null;
+    // { fileName: { ... } }, the CSV files of the mapping of the source
+    self.csvSources = {};
 
     self.getMappingFileName = function () {
         var mappingFileName = "mappings_" + Semantizer.currentSource + "_ALL.json";

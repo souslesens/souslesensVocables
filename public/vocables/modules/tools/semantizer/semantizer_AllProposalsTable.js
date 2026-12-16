@@ -12,8 +12,6 @@ var Semantizer_AllProposalsTable = (function () {
     // of Export.showDataTable
     self.showAllProposalsTable = function () {
         var dialogWidthRatio = 0.9;
-        // the place of the row proposal in a row of getAllProposalsTableRows, past the last column
-        var rowProposalIndex = 7;
         var proposalRows = self.getAllProposalsTableRows();
         if (proposalRows.length == 0) {
             return UI.message("the AI has found nothing yet");
@@ -21,13 +19,13 @@ var Semantizer_AllProposalsTable = (function () {
         // AI text is shown as text, never as html
         var renderAsText = $.fn.dataTable.render.text();
         var columns = [
-            { title: "Class", render: renderAsText, className: "allProposals-class" },
-            { title: "Tables", render: self.renderChipsCell, className: "allProposals-tables" },
-            { title: "AI suggestions", render: self.renderChipsCell, className: "allProposals-options" },
-            { title: "Reason", render: renderAsText, className: "allProposals-textColumn" },
-            { title: "Definition", render: renderAsText, className: "allProposals-textColumn" },
-            { title: "Step", render: (stepIndex, renderType) => (renderType == "sort" ? stepIndex : Semantizer.workflowSteps[stepIndex].label) },
-            { title: "Decision", render: renderAsText },
+            { title: "Class", data: "label", render: renderAsText, className: "allProposals-class" },
+            { title: "Tables", data: "tableChips", render: self.renderChipsCell, className: "allProposals-tables" },
+            { title: "AI suggestions", data: "optionChips", render: self.renderChipsCell, className: "allProposals-options" },
+            { title: "Reason", data: "reason", render: renderAsText, className: "allProposals-textColumn" },
+            { title: "Definition", data: "definition", render: renderAsText, className: "allProposals-textColumn" },
+            { title: "Step", data: "stepIndex", render: (stepIndex, renderType) => (renderType == "sort" ? stepIndex : Semantizer.workflowSteps[stepIndex].label) },
+            { title: "Decision", data: "decisionText", render: renderAsText },
         ];
         // a class proposed without a definition or a reason leaves its cell empty
         columns.forEach((column) => (column.defaultContent = ""));
@@ -44,10 +42,10 @@ var Semantizer_AllProposalsTable = (function () {
         UI.clampAndCenterDialog("mainDialogDiv");
         $("#dataTableDivExport tbody").on("click", "td", function (event) {
             var clickedCell = $(this);
-            var rowValues = Export.dataTable.row(clickedCell.closest("tr")).data();
-            var rowProposal = rowValues[rowProposalIndex];
+            var proposalRow = Export.dataTable.row(clickedCell.closest("tr")).data();
+            var rowProposal = proposalRow.rowProposal;
             var clickedChipElement = $(event.target).closest(".allProposals-chip");
-            var clickedCellChips = rowValues[Export.dataTable.cell(this).index().column];
+            var clickedCellChips = proposalRow[columns[Export.dataTable.cell(this).index().column].data];
             var clickedChip = clickedChipElement.length > 0 ? clickedCellChips[clickedChipElement.attr("data-chip-index")] : null;
             if (clickedCell.hasClass("allProposals-class")) {
                 return self.showProposalCard(rowProposal, null);
@@ -124,8 +122,8 @@ var Semantizer_AllProposalsTable = (function () {
         return chipsHtml;
     };
 
-    // [[class, table chips, option chips, reason, definition, step index, decision, row proposal]], in the order of the
-    // columns of showAllProposalsTable; the row proposal, past the last column, is what a click on the row opens
+    // [{ label, tableChips, optionChips, reason, definition, stepIndex, decisionText, rowProposal }], a field per column of
+    // showAllProposalsTable; the row proposal, in no column, is what a click on the row opens
     self.getAllProposalsTableRows = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
@@ -150,7 +148,16 @@ var Semantizer_AllProposalsTable = (function () {
                 }));
                 var decisionText = proposalItem.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.parentLabel : "Decided") : "Not decided";
                 var rowProposal = { stepIndex: stepIndex, proposalItem: proposalItem };
-                proposalRows.push([classLabel, tableChips, superClassChips, proposalItem.reason, proposalItem.definition, stepIndex, decisionText, rowProposal]);
+                proposalRows.push({
+                    label: classLabel,
+                    tableChips: tableChips,
+                    optionChips: superClassChips,
+                    reason: proposalItem.reason,
+                    definition: proposalItem.definition,
+                    stepIndex: stepIndex,
+                    decisionText: decisionText,
+                    rowProposal: rowProposal,
+                });
             });
         });
         var relationsStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == "links");
@@ -167,8 +174,18 @@ var Semantizer_AllProposalsTable = (function () {
             }));
             var relationLabel = relation.fromClass + " -> " + relation.toClass;
             var joinReason = "joined by " + Semantizer_Relations.getRelationJoinText(relation);
+            var decisionText = decidedPropertyOption ? decidedPropertyOption.propertyLabel : "Not decided";
             var rowProposal = { stepIndex: relationsStepIndex, relation: relation };
-            proposalRows.push([relationLabel, tableChips, propertyChips, joinReason, "", relationsStepIndex, decidedPropertyOption ? decidedPropertyOption.propertyLabel : "Not decided", rowProposal]);
+            proposalRows.push({
+                label: relationLabel,
+                tableChips: tableChips,
+                optionChips: propertyChips,
+                reason: joinReason,
+                definition: "",
+                stepIndex: relationsStepIndex,
+                decisionText: decisionText,
+                rowProposal: rowProposal,
+            });
         });
         return proposalRows;
     };

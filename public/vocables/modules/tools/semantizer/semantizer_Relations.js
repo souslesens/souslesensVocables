@@ -14,6 +14,9 @@ var Semantizer_Relations = (function () {
     // the edges with their full label, and the class whose relations are shown
     self.relationEdges = [];
     self.focusedClassNodeId = null;
+    // the edge whose relations the hover popup shows, and the hide of the popup pending, if any
+    self.relationEdgePopupEdgeId = null;
+    self.relationEdgePopupHideTimer = null;
     self.relationEdgeStyle = { color: "#409304", fadedColor: "#b9d6a4", vagueColor: "#9e9e9e", decidedWidth: 3, proposedWidth: 1.5, oppositeRoundness: 0.2, labelBackground: "rgba(255,255,255,0.9)" };
     // the options assuming another one drop out
     self.decidedSuperClassByClassLabel = {};

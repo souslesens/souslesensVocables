@@ -120,20 +120,19 @@ var Semantizer_RelationCard = (function () {
         var edgeRelationIds = self.currentRelationCard.edgeRelationIds || [relation.id];
         var edgeRelations = edgeRelationIds.map((edgeRelationId) => Semantizer_Relations.getRelation(edgeRelationId));
         var edgeRelationButtonsDiv = $("<div>");
-        edgeRelations.forEach(function (edgeRelation) {
-            if (edgeRelations.length == 1) {
-                return;
-            }
-            var edgeRelationButton = $("<button type='button' class='semantizer-option'>")
-                .toggleClass("semantizer-selected", edgeRelation == relation)
-                .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
-            edgeRelationButton.on("click", function () {
-                self.currentRelationCard.relationId = edgeRelation.id;
-                self.currentRelationCard.pointedPropertyIri = null;
-                self.renderRelationCard();
+        if (edgeRelations.length > 1) {
+            edgeRelations.forEach(function (edgeRelation) {
+                var edgeRelationButton = $("<button type='button' class='semantizer-option'>")
+                    .toggleClass("semantizer-selected", edgeRelation == relation)
+                    .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
+                edgeRelationButton.on("click", function () {
+                    self.currentRelationCard.relationId = edgeRelation.id;
+                    self.currentRelationCard.pointedPropertyIri = null;
+                    self.renderRelationCard();
+                });
+                edgeRelationButtonsDiv.append(edgeRelationButton);
             });
-            edgeRelationButtonsDiv.append(edgeRelationButton);
-        });
+        }
         headerPanel.append(
             $("<div class='semantizer-optionTitle'>").append(
                 self.getRelationClassChip(relation.fromClass, superClassAssumption),

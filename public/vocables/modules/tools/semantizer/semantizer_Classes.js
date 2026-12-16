@@ -51,11 +51,10 @@ var Semantizer_Classes = (function () {
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
             masterData: { section: "nodes", label: classStepLabels.masterData, color: self.classColorByStep.masterData, swatch: "box" },
             coreReferenceData: { section: "nodes", label: classStepLabels.coreReferenceData, color: self.classColorByStep.coreReferenceData, swatch: "box" },
-            events: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "frame" },
+            events: { section: "nodes", label: classStepLabels.events, color: self.classColorByStep.events, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: classStepLabels.events, color: self.classColorByStep.events, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
-            columnTarget: { section: "nodes", label: "Value class", color: self.getLegendItem("Class").color, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "box" },
             valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "ellipse" },
             rdfType: { section: "edges", label: "rdf:type", color: classEdgeColor, swatch: "line" },
@@ -143,7 +142,8 @@ var Semantizer_Classes = (function () {
     self.getProposalDataNames = function (proposalItem) {
         var eventsStepTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
         var dataNames = [proposalItem.tables, proposalItem.columns, eventsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
-        return dataNames || [proposalItem.label];
+        var proposalDataNames = dataNames || [proposalItem.label];
+        return proposalDataNames;
     };
 
     // drawn as the mapping graph draws a mapped column: the proposal data node at the bottom, its class above it, and for a new class

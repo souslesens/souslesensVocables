@@ -2,6 +2,7 @@ import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
+import Semantizer_Classes from "./semantizer_Classes.js";
 
 /**
  * The right click menu of the Semantizer graph and the dialogs of the changes made by hand.
@@ -9,6 +10,9 @@ import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
  */
 var Semantizer_GraphPopupMenu = (function () {
     var self = {};
+
+    // a class as the mapping graph draws it
+    self.classColor = Semantizer_Classes.getLegendItem("Class").color;
 
     // the right click on a class of the graph, or on a relation of step 4: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
@@ -340,10 +344,9 @@ var Semantizer_GraphPopupMenu = (function () {
     // a tree in a dialog: the AI proposal with its probabilities first, then the terms of each upper ontology, filtered
     // by the search field
     self.showTermChoiceDialog = function (title, aiProposalTreeNodes, termKind, rootLabel, treeOptions) {
-        var classColor = Semantizer_Classes.getLegendItem("Class").color;
-        var jstreeNodes = [{ id: "aiProposal", parent: "#", text: self.getTermChoiceRootHtml("AI proposal", classColor), data: {} }];
+        var jstreeNodes = [{ id: "aiProposal", parent: "#", text: self.getTermChoiceRootHtml("AI proposal"), data: {} }];
         jstreeNodes = jstreeNodes.concat(aiProposalTreeNodes);
-        jstreeNodes.push({ id: "terms", parent: "#", text: self.getTermChoiceRootHtml(rootLabel, classColor), data: {} });
+        jstreeNodes.push({ id: "terms", parent: "#", text: self.getTermChoiceRootHtml(rootLabel), data: {} });
         var upperOntologies = self.getUpperOntologies();
         // the page of the workflow loads no ontology model of its own
         OntologyModels.registerSourcesModel(upperOntologies, null, function (error) {
@@ -354,15 +357,14 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    self.getTermChoiceRootHtml = function (label, classColor) {
-        var rootSpan = $("<span>").css({ "font-weight": "bold", color: classColor }).text(label);
+    self.getTermChoiceRootHtml = function (label) {
+        var rootSpan = $("<span>").css({ "font-weight": "bold", color: self.classColor }).text(label);
         return rootSpan[0].outerHTML;
     };
 
     self.openTermChoiceTree = function (title, jstreeNodes, upperOntologies, termKind, treeOptions) {
-        var classColor = Semantizer_Classes.getLegendItem("Class").color;
         upperOntologies.forEach(function (upperOntology) {
-            jstreeNodes.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, classColor), data: {} });
+            jstreeNodes.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, self.classColor), data: {} });
             var ontologyModel = Config.ontologiesVocabularyModels[upperOntology];
             var termsByIri = ontologyModel && ontologyModel[termKind] ? ontologyModel[termKind] : {};
             var terms = Object.values(termsByIri);
@@ -372,7 +374,7 @@ var Semantizer_GraphPopupMenu = (function () {
                     // one IRI may be listed by several upper ontologies
                     id: upperOntology + "|" + term.id,
                     parent: upperOntology,
-                    text: AIColumnClassSuggestion.getTreeNodeText(term.label || term.id, classColor),
+                    text: AIColumnClassSuggestion.getTreeNodeText(term.label || term.id, self.classColor),
                     data: { termIri: term.id },
                 });
             });
@@ -422,14 +424,13 @@ var Semantizer_GraphPopupMenu = (function () {
         }
         var reading = Semantizer_Classes.getReadingToChange(proposalItem);
         var classification = Semantizer_Classes.getSuperClassProposals(proposalItem, reading.id);
-        var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var aiProposalTreeNodes = [];
         if (classification.classKind == "existingClass") {
             var existingClassText = "is " + Semantizer_Classes.getSourcePrefixedLabel(classification.classSource, classification.classLabel);
             aiProposalTreeNodes.push({
                 id: "aiProposal|existingClass",
                 parent: "aiProposal",
-                text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, classColor),
+                text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, self.classColor),
                 data: { isExistingClass: true },
             });
         }
@@ -440,7 +441,7 @@ var Semantizer_GraphPopupMenu = (function () {
             aiProposalTreeNodes.push({
                 id: "aiProposal|" + parentOptionIndex,
                 parent: "aiProposal",
-                text: AIColumnClassSuggestion.getTreeNodeText(parentOptionText, classColor, parentOption.definition),
+                text: AIColumnClassSuggestion.getTreeNodeText(parentOptionText, self.classColor, parentOption.definition),
                 data: { superClassId: parentOption.parentId },
             });
         });

@@ -703,9 +703,9 @@ var Semantizer_Relations = (function () {
         return relation;
     };
 
-    // the decision of a relation goes through the server as the changes of the chat do
-    self.applyRelationDecision = function (relation, propertyIri) {
-        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: propertyIri });
+    // the decision of a relation goes through the server as the changes of the chat do; callback once saved, if given
+    self.applyRelationDecision = function (relation, propertyIri, callback) {
+        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: propertyIri }, callback);
     };
 
     // an option assuming a superclass still undecided decides it first, then the property

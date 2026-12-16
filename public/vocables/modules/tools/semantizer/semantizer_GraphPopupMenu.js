@@ -1,5 +1,4 @@
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
-import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
@@ -12,7 +11,7 @@ var Semantizer_GraphPopupMenu = (function () {
     var self = {};
 
     // a class as the mapping graph draws it
-    self.classColor = Semantizer_Classes.getLegendItem("Class").color;
+    self.classColor = Semantizer_Classes.classColorByStep.upperClass;
 
     // the right click on a class of the graph, or on a relation of step 4: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
@@ -447,7 +446,7 @@ var Semantizer_GraphPopupMenu = (function () {
                 data: { superClassId: parentOption.parentId },
             });
         });
-        var classChoice = { proposalItem: proposalItem, reading: reading, classification: classification, parentOptions: parentOptions };
+        var classChoice = { proposalItem: proposalItem, reading: reading, classification: classification };
         var treeOptions = {
             selectTreeNodeFn: function (event, jstreeSelection) {
                 self.applyClassTreeSelection(classChoice, jstreeSelection);
@@ -459,7 +458,7 @@ var Semantizer_GraphPopupMenu = (function () {
         self.showTermChoiceDialog("Class of " + proposalItem.label, aiProposalTreeNodes, "classes", "Classes", treeOptions);
     };
 
-    // classChoice: { proposalItem, reading, classification, parentOptions } of showClassChoiceDialog
+    // classChoice: { proposalItem, reading, classification } of showClassChoiceDialog
     self.applyClassChoice = function (classChoice, superClassId) {
         Semantizer.applyClassDecision(classChoice.proposalItem, { readingId: classChoice.reading.id, superClassId: superClassId }, null, self.closeSmallDialog);
     };
@@ -480,7 +479,7 @@ var Semantizer_GraphPopupMenu = (function () {
             // an imported or unclassified class takes no superclass: the class picked becomes the class itself
             self.chooseExistingClass(classChoice, treeNodeData.termIri);
         } else if (treeNodeData.termIri) {
-            var isProposedSuperClass = classChoice.parentOptions.some((parentOption) => parentOption.parentId == treeNodeData.termIri);
+            var isProposedSuperClass = classChoice.classification.parentOptions.some((parentOption) => parentOption.parentId == treeNodeData.termIri);
             if (isProposedSuperClass) {
                 return self.applyClassChoice(classChoice, treeNodeData.termIri);
             }
@@ -530,7 +529,7 @@ var Semantizer_GraphPopupMenu = (function () {
         if (!relation) {
             return;
         }
-        var propertyColor = AIMappingModeler.propertyColor;
+        var propertyColor = Semantizer_Relations.relationEdgeStyle.color;
         var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =
                 Semantizer_Relations.getSuperClassAssumptionText(propertyOption) +
@@ -556,14 +555,10 @@ var Semantizer_GraphPopupMenu = (function () {
         self.showTermChoiceDialog("Property of " + Semantizer_Relations.getRelationLabel(relation), aiProposalTreeNodes, "properties", "Properties", treeOptions);
     };
 
-    self.applyRelationPropertyChoice = function (relation, propertyIri) {
-        Semantizer.changeProposalByHand("apply_link_decision", { link: relation.id, property: propertyIri }, self.closeSmallDialog);
-    };
-
     self.chooseRelationProperty = function (relation, propertyIri, isInverse) {
         var existingPropertyOption = relation.propertyOptions.find((option) => option.propertyIri == propertyIri);
         if (existingPropertyOption && existingPropertyOption.inverse == isInverse) {
-            return self.applyRelationPropertyChoice(relation, propertyIri);
+            return Semantizer_Relations.applyRelationDecision(relation, propertyIri, self.closeSmallDialog);
         }
         var propertyOptionInput = { link: relation.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };
         // an option takes one direction: the other one replaces it
@@ -577,14 +572,14 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.addRelationPropertyOption = function (relation, propertyOptionInput) {
         Semantizer.changeProposalByHand("add_link_property_option", propertyOptionInput, function () {
-            self.applyRelationPropertyChoice(relation, propertyOptionInput.propertyIri);
+            Semantizer_Relations.applyRelationDecision(relation, propertyOptionInput.propertyIri, self.closeSmallDialog);
         });
     };
 
     self.applyPropertyTreeSelection = function (relation, jstreeSelection) {
         var treeNodeData = jstreeSelection.node.data || {};
         if (treeNodeData.propertyIri) {
-            self.applyRelationPropertyChoice(relation, treeNodeData.propertyIri);
+            Semantizer_Relations.applyRelationDecision(relation, treeNodeData.propertyIri, self.closeSmallDialog);
         } else if (treeNodeData.termIri) {
             self.chooseRelationProperty(relation, treeNodeData.termIri, false);
         }

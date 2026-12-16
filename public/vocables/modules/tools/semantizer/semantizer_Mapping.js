@@ -167,7 +167,7 @@ var Semantizer_Mapping = (function () {
                 return;
             }
             otherClassMapping.columnMappings.forEach(function (columnMapping) {
-                var option = columnMapping.decision ? columnMapping.options.find((candidateOption) => candidateOption.id == columnMapping.decision.optionId) : columnMapping.options[0];
+                var option = Semantizer_MappingCard.getAppliedOrFirstColumnOption(columnMapping);
                 if (!option || option.onClass != classLabel || option.kind == "unmapped") {
                     return;
                 }

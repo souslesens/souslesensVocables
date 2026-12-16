@@ -41,8 +41,8 @@ var Semantizer_MappingCard = (function () {
         var appliedInstance = classMapping.decision ? classMapping.decision.instance : classMapping.instance || emptyInstance;
         var optionIdByColumns = {};
         classMapping.columnMappings.forEach(function (columnMapping) {
-            var firstOption = columnMapping.options[0];
-            optionIdByColumns[columnMapping.columns.join(", ")] = columnMapping.decision ? columnMapping.decision.optionId : firstOption && firstOption.id;
+            var columnOption = self.getAppliedOrFirstColumnOption(columnMapping);
+            optionIdByColumns[columnMapping.columns.join(", ")] = columnOption && columnOption.id;
         });
         var mappingCard = {
             classId: classMapping.classId,
@@ -52,6 +52,12 @@ var Semantizer_MappingCard = (function () {
             openedColumnsText: null,
         };
         return mappingCard;
+    };
+
+    // the option of a column applied on its card, else the first option of the AI
+    self.getAppliedOrFirstColumnOption = function (columnMapping) {
+        var columnOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : columnMapping.options[0];
+        return columnOption;
     };
 
     // the option a column takes on the card: the one the user made, else the AI option picked

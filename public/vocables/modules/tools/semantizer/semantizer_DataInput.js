@@ -53,7 +53,7 @@ var Semantizer_DataInput = (function () {
     };
 
     // the mapping file of the AI Mapping Modeler holds its databases in options.config
-    self.readMappingDataSources = function (callback) {
+    self.loadMappingDataSources = function (callback) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
                 return callback(error);
@@ -94,13 +94,13 @@ var Semantizer_DataInput = (function () {
     self.createDataBaseSourceMappings = function () {
         Semantizer_GraphPopupMenu.closeSmallDialog();
         var database = self.uploadFormData.selectedDatabase;
-        self.addDataSourceToMapping("databaseSources", database.id, { name: database.name });
+        self.addDataSourceToMappingAndOpen("databaseSources", database.id, { name: database.name });
     };
 
     // the CSV file the dialog uploaded in data/CSV/<source>/, called by the React app
     self.createCsvSourceMappings = function () {
         Semantizer_GraphPopupMenu.closeSmallDialog();
-        self.addDataSourceToMapping("csvSources", self.uploadFormData.selectedFiles[0], {});
+        self.addDataSourceToMappingAndOpen("csvSources", self.uploadFormData.selectedFiles[0], {});
     };
 
     // a plain SQL dump of a Postgres schema, read and saved by the server, then added to the mapping as a database whose rows
@@ -124,7 +124,7 @@ var Semantizer_DataInput = (function () {
                     dataType: "json",
                     success: function (savedSchemaFile) {
                         Semantizer_GraphPopupMenu.closeSmallDialog();
-                        self.addDataSourceToMapping("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
+                        self.addDataSourceToMappingAndOpen("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
                     },
                     error: function (error) {
                         errorMessageDiv.text("SQL schema file not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -140,7 +140,7 @@ var Semantizer_DataInput = (function () {
 
     // the data source is written in the mapping MappingModeler opens, where the server writes the keys the AI finds in a
     // database; one already there keeps its keys and proposals
-    self.addDataSourceToMapping = function (dataSourceType, dataSourceId, dataSourceConfig) {
+    self.addDataSourceToMappingAndOpen = function (mappingConfigBranch, dataSourceId, dataSourceEntry) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
                 return Semantizer.showHelpMessage(error);
@@ -165,11 +165,11 @@ var Semantizer_DataInput = (function () {
                 },
             };
             var mappingConfig = mappingToSave.options.config;
-            if (!mappingConfig[dataSourceType]) {
-                mappingConfig[dataSourceType] = {};
+            if (!mappingConfig[mappingConfigBranch]) {
+                mappingConfig[mappingConfigBranch] = {};
             }
-            if (!mappingConfig[dataSourceType][dataSourceId]) {
-                mappingConfig[dataSourceType][dataSourceId] = dataSourceConfig;
+            if (!mappingConfig[mappingConfigBranch][dataSourceId]) {
+                mappingConfig[mappingConfigBranch][dataSourceId] = dataSourceEntry;
             }
             $.ajax({
                 type: "POST",
@@ -179,7 +179,7 @@ var Semantizer_DataInput = (function () {
                 success: function () {
                     self.setMappingDataSources(mappingConfig);
                     self.loadDataSourcesJstree();
-                    if (dataSourceType == "databaseSources") {
+                    if (mappingConfigBranch == "databaseSources") {
                         self.openDatabase(dataSourceId);
                     }
                 },
@@ -227,23 +227,23 @@ var Semantizer_DataInput = (function () {
                     self.openDatabase(jstreeSelection.node.id);
                 }
             },
-            contextMenu: function (node) {
+            contextMenu: function (treeNode) {
                 var contextMenuItems = {};
                 // a SQL schema file holds no rows
-                var isTableWithRows = node.data.type == "table" && !Semantizer.databaseSources[node.data.datasource].schemaFile;
-                if (node.id == "databaseSources") {
+                var isTableWithRows = treeNode.data.type == "table" && !Semantizer.databaseSources[treeNode.data.datasource].schemaFile;
+                if (treeNode.id == "databaseSources") {
                     contextMenuItems.addDatabaseSource = { label: "addDatabaseSources", action: () => self.showAddDataSourceDialog("database", "Add DataBase") };
-                } else if (node.id == "csvSources") {
+                } else if (treeNode.id == "csvSources") {
                     contextMenuItems.addCsvSource = { label: "add Csv Sources", action: () => self.showAddDataSourceDialog("file", "Add CSV file") };
-                } else if (node.id == "sqlSchemaFiles") {
+                } else if (treeNode.id == "sqlSchemaFiles") {
                     contextMenuItems.addSchemaFile = { label: "add SQL schema file", action: self.showAddSqlSchemaFileDialog };
-                } else if (node.data.type == "databaseSource") {
-                    contextMenuItems.viewSchema = { label: "view schema", action: () => self.showDatabaseSchema(node.id) };
-                } else if (node.data.type == "csvSource" || isTableWithRows) {
-                    contextMenuItems.viewSampleData = { label: "view sample data", action: () => self.showSampleData(node) };
+                } else if (treeNode.data.type == "databaseSource") {
+                    contextMenuItems.viewSchema = { label: "view schema", action: () => self.showDatabaseSchema(treeNode.id) };
+                } else if (treeNode.data.type == "csvSource" || isTableWithRows) {
+                    contextMenuItems.viewSampleData = { label: "view sample data", action: () => self.showSampleData(treeNode) };
                 }
-                if (node.data.type == "table") {
-                    contextMenuItems.viewTableSchema = { label: "view schema", action: () => self.showDatabaseSchema(node.data.datasource, node.data.id, false) };
+                if (treeNode.data.type == "table") {
+                    contextMenuItems.viewTableSchema = { label: "view schema", action: () => self.showDatabaseSchema(treeNode.data.datasource, treeNode.data.id, false) };
                 }
                 return contextMenuItems;
             },
@@ -261,8 +261,8 @@ var Semantizer_DataInput = (function () {
     };
 
     // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found;
-    // focusTable centers it, isFocusTableOnly keeps that table and the tables its keys join, over the dialog opened
-    self.showDatabaseSchema = function (databaseId, focusTable, isFocusTableOnly) {
+    // focusTableName centers it, isFocusTableOnly keeps that table and the tables its keys join, over the dialog opened
+    self.showDatabaseSchema = function (databaseId, focusTableName, isFocusTableOnly) {
         var schemaDatabase = { id: databaseId, schemaFile: Semantizer.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, proposals: null };
         async.series(
             [
@@ -290,27 +290,27 @@ var Semantizer_DataInput = (function () {
                 if (error) {
                     return MainController.errorAlert("Schema not read: " + error);
                 }
-                if (focusTable && !schemaDatabase.tables[focusTable]) {
-                    return UI.message("No table " + focusTable + " in the database");
+                if (focusTableName && !schemaDatabase.tables[focusTableName]) {
+                    return UI.message("No table " + focusTableName + " in the database");
                 }
                 self.setAiDataSourceManagerConfig(schemaDatabase);
                 var schemaDialogDivId = isFocusTableOnly ? "smallDialogDiv" : "mainDialogDiv";
                 var schemaGraphDivId = isFocusTableOnly ? "semantizer_tableSchemaGraphDiv" : "semantizer_schemaGraphDiv";
                 var schemaGraphSizeStyle = isFocusTableOnly ? "width: 60vw; height: 60vh" : "width: 90vw; height: 80vh";
                 $("#" + schemaDialogDivId).html("<div id='" + schemaGraphDivId + "' style='" + schemaGraphSizeStyle + "'></div>");
-                var schemaTitle = isFocusTableOnly ? "Table " + focusTable + " and its keys" : "Schema of " + Semantizer.getDatabaseName(databaseId);
+                var schemaTitle = isFocusTableOnly ? "Table " + focusTableName + " and its keys" : "Schema of " + Semantizer.getDatabaseName(databaseId);
                 UI.openDialog(schemaDialogDivId, { title: schemaTitle });
-                AIDatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, focusTable, isFocusTableOnly);
+                AIDatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, focusTableName, isFocusTableOnly);
             },
         );
     };
 
-    // tableNode: a table of a database or a CSV file of the tree
-    self.showSampleData = function (tableNode) {
+    // tableOrCsvTreeNode: a table of a database or a CSV file of the tree
+    self.showSampleData = function (tableOrCsvTreeNode) {
         // the schema dialog may still be open, reading its sample rows from the database it set
         var schemaDialogDatabase = AIDataSourceManager.currentConfig && AIDataSourceManager.currentConfig.currentDataSource;
         self.setAiDataSourceManagerConfig(schemaDialogDatabase);
-        AIMappingModeler.showSampleData(tableNode);
+        AIMappingModeler.showSampleData(tableOrCsvTreeNode);
     };
 
     self.openDatabase = function (databaseId) {
@@ -339,17 +339,17 @@ var Semantizer_DataInput = (function () {
 
     // databaseSchema: { tables: { table: [columns] }, columnTypes: { table: { column: type } } }
     self.readDatabaseSchema = function (databaseId, callback) {
-        var columnsUrl = null;
+        var columnTypesUrl = null;
         if (Semantizer.databaseSources[databaseId].schemaFile) {
             var schemaFileParams = new URLSearchParams({ source: Semantizer.currentSource, databaseId: databaseId });
-            columnsUrl = Config.apiUrl + "/ai/semantizer/schemaFile?" + schemaFileParams.toString();
+            columnTypesUrl = Config.apiUrl + "/ai/semantizer/schemaFile?" + schemaFileParams.toString();
         } else {
             var modelParams = new URLSearchParams({ name: databaseId, type: "sql", withTypes: true });
-            columnsUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();
+            columnTypesUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();
         }
         $.ajax({
             type: "GET",
-            url: columnsUrl,
+            url: columnTypesUrl,
             dataType: "json",
             success: function (columnTypesByTable) {
                 var databaseSchema = { tables: {}, columnTypes: columnTypesByTable };

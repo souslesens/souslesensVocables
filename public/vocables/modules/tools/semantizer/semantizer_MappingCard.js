@@ -13,8 +13,6 @@ var Semantizer_MappingCard = (function () {
     self.currentMappingCard = null;
     // { source, propertyByIri }, the cache of loadMappingProperties
     self.mappingProperties = null;
-    // a column as the mapping graph draws it
-    self.columnColor = Semantizer_Classes.getLegendItem("Column").color;
 
     self.showMappingCard = function (classId) {
         self.currentMappingCard = self.buildMappingCard(self.getClassMapping(classId));
@@ -182,16 +180,15 @@ var Semantizer_MappingCard = (function () {
             $("<div class='semantizer-footerButtons'>").append(undoButton, applyButton),
         );
         var mappingView = Semantizer_Mapping.getMappingView(mappingCard);
-        cardDiv.append(headerPanel, self.getMappingInstanceDiv(mappingCard), self.getMappingColumnsDiv(mappingCard, mappingView), footerDiv);
+        cardDiv.append(headerPanel, self.getMappingInstanceDiv(mappingCard, classMapping), self.getMappingColumnsDiv(mappingCard, mappingView, classMapping), footerDiv);
         Semantizer_Mapping.drawMappingClassGraph(mappingView);
         Semantizer.openCard(classMapping.classLabel);
     };
 
     // the identifier, the URI and the label of the instance, each changeable before Apply; the URI reads as the row gives
     // it: the graph, the prefix typed, the value of the Id, the suffix
-    self.getMappingInstanceDiv = function (mappingCard) {
+    self.getMappingInstanceDiv = function (mappingCard, classMapping) {
         var mappingUriTypeLabels = { fromLabel: "from the Id", blankNode: "blank node", randomIdentifier: "random" };
-        var classMapping = self.getClassMapping(mappingCard.classId);
         var instance = mappingCard.instance;
         var instanceDiv = $("<div class='semantizer-cardSection'>").append(
             $("<div class='semantizer-cardSectionTitle'>").append(
@@ -234,7 +231,7 @@ var Semantizer_MappingCard = (function () {
         var prefixInput = $("<input type='text' size='10' placeholder='prefix'>").val(instance.prefixURI);
         var prefixSeparator = $("<span class='semantizer-uriBase'>");
         var identifierSampleSpan = $("<span class='semantizer-uriValue'>")
-            .css("background", self.columnColor)
+            .css("background", Semantizer_Classes.getLegendItem("Column").color)
             .text(self.getUriSampleValue(instance, identifierEvidence))
             .attr("title", "value of " + identifierColumnsText);
         var suffixInput = $("<input type='text' size='6' placeholder='suffix'>").val(instance.suffixURI || "");
@@ -289,7 +286,7 @@ var Semantizer_MappingCard = (function () {
     // the columns by table then by group of values, each with the option it takes; the implicit classes in chips, decided
     // later; a column another class maps here shown read only, chosen on its card; the columns of kind other counted, the
     // columns left out folded
-    self.getMappingColumnsDiv = function (mappingCard, mappingView) {
+    self.getMappingColumnsDiv = function (mappingCard, mappingView, classMapping) {
         var hasSeveralTables = mappingView.tableViews.length > 1;
         var columnsDiv = $("<div class='semantizer-cardSection'>");
         mappingView.tableViews.forEach(function (tableView) {
@@ -302,15 +299,15 @@ var Semantizer_MappingCard = (function () {
                     $("<div class='semantizer-groupTitle'>").append($("<span>").text(group.title), $("<span>").text(group.mappingColumns.length)),
                 );
                 if (group.groupId == "implicit") {
-                    groupDiv.append(self.getImplicitColumnChips(mappingCard, group));
+                    groupDiv.append(self.getImplicitColumnChips(mappingCard, group, classMapping));
                     columnsDiv.append(groupDiv);
                     return;
                 }
                 var groupTable = $("<table class='semantizer-cardFields'>");
                 group.mappingColumns.forEach(function (mappingColumn) {
                     var columnRows = mappingColumn.chosenOnClassMapping
-                        ? self.getOtherClassColumnRow(mappingCard, mappingColumn)
-                        : self.getMappingColumnRows(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping);
+                        ? self.getOtherClassColumnRow(mappingColumn, classMapping)
+                        : self.getMappingColumnRows(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping, classMapping);
                     groupTable.append(columnRows);
                 });
                 columnsDiv.append(groupDiv.append(groupTable));
@@ -322,7 +319,7 @@ var Semantizer_MappingCard = (function () {
         if (mappingView.leftOutColumns.length > 0) {
             var leftOutTable = $("<table class='semantizer-cardFields'>");
             mappingView.leftOutColumns.forEach(function (leftOutColumn) {
-                leftOutTable.append(self.getMappingColumnRows(mappingCard, leftOutColumn.columnsText, leftOutColumn.columnMapping));
+                leftOutTable.append(self.getMappingColumnRows(mappingCard, leftOutColumn.columnsText, leftOutColumn.columnMapping, classMapping));
             });
             var isOpenedColumnLeftOut = mappingView.leftOutColumns.some((leftOutColumn) => leftOutColumn.columnsText == mappingCard.openedColumnsText);
             var leftOutDetails = $("<details>").append($("<summary>").text(mappingView.leftOutColumns.length + " columns left out"), leftOutTable);
@@ -357,7 +354,7 @@ var Semantizer_MappingCard = (function () {
     };
 
     // the implicit classes in chips; one of this class opens its choices below the chips, one of another class names it
-    self.getImplicitColumnChips = function (mappingCard, group) {
+    self.getImplicitColumnChips = function (mappingCard, group, classMapping) {
         var chipsDiv = $("<div>");
         var openedOptionChooser = null;
         group.mappingColumns.forEach(function (mappingColumn) {
@@ -367,14 +364,14 @@ var Semantizer_MappingCard = (function () {
                 return;
             }
             var isOpened = mappingCard.openedColumnsText == mappingColumn.columnsText;
-            columnChip.toggleClass("semantizer-optionChipOpened", isOpened).attr("title", self.getColumnOptionText(mappingColumn.option, self.getClassMapping(mappingCard.classId)));
+            columnChip.toggleClass("semantizer-optionChipOpened", isOpened).attr("title", self.getColumnOptionText(mappingColumn.option, classMapping));
             columnChip.on("click", function () {
                 mappingCard.openedColumnsText = isOpened ? null : mappingColumn.columnsText;
                 self.renderMappingCard();
             });
             chipsDiv.append(columnChip);
             if (isOpened) {
-                openedOptionChooser = self.getColumnOptionChooser(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping);
+                openedOptionChooser = self.getColumnOptionChooser(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping, classMapping);
             }
         });
         if (openedOptionChooser) {
@@ -384,9 +381,12 @@ var Semantizer_MappingCard = (function () {
     };
 
     // a column another class maps onto this one: what it gives, and the card where it is chosen
-    self.getOtherClassColumnRow = function (mappingCard, mappingColumn) {
-        var columnTooltipTexts = self.getColumnTooltipTexts(self.getClassMapping(mappingCard.classId), mappingColumn.columnsText, mappingColumn.columnMapping);
-        var columnNameSpan = $("<span class='semantizer-column'>").css("background", self.columnColor).text(mappingColumn.columnsText).attr("title", columnTooltipTexts.evidenceText);
+    self.getOtherClassColumnRow = function (mappingColumn, classMapping) {
+        var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, mappingColumn.columnsText, mappingColumn.columnMapping);
+        var columnNameSpan = $("<span class='semantizer-column'>")
+            .css("background", Semantizer_Classes.getLegendItem("Column").color)
+            .text(mappingColumn.columnsText)
+            .attr("title", columnTooltipTexts.evidenceText);
         var ownerButton = $("<button type='button' class='semantizer-optionChip'>").text(
             "on the " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.chosenOnClassMapping.classLabel) + " card",
         );
@@ -399,11 +399,10 @@ var Semantizer_MappingCard = (function () {
     };
 
     // the row of a column, and below it its choices when it is open
-    self.getMappingColumnRows = function (mappingCard, columnsText, columnMapping) {
-        var classMapping = self.getClassMapping(mappingCard.classId);
+    self.getMappingColumnRows = function (mappingCard, columnsText, columnMapping, classMapping) {
         var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, columnsText, columnMapping);
         var reason = columnTooltipTexts.reason;
-        var columnNameSpan = $("<span class='semantizer-column'>").css("background", self.columnColor).text(columnsText).attr("title", columnTooltipTexts.evidenceText);
+        var columnNameSpan = $("<span class='semantizer-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsText).attr("title", columnTooltipTexts.evidenceText);
         var pickedOption = self.getPickedColumnOption(mappingCard, columnsText, columnMapping);
         var isUserOption = Boolean(mappingCard.userOptionByColumns[columnsText]);
         var optionChip = $("<button type='button' class='semantizer-optionChip'>")
@@ -424,7 +423,7 @@ var Semantizer_MappingCard = (function () {
         }
         var columnRows = [$("<tr>").append($("<td class='semantizer-cardFieldName'>").append(columnNameSpan), optionCell)];
         if (mappingCard.openedColumnsText == columnsText) {
-            columnRows.push($("<tr>").append($("<td colspan='2'>").append(self.getColumnOptionChooser(mappingCard, columnsText, columnMapping))));
+            columnRows.push($("<tr>").append($("<td colspan='2'>").append(self.getColumnOptionChooser(mappingCard, columnsText, columnMapping, classMapping))));
         }
         return columnRows;
     };
@@ -440,8 +439,7 @@ var Semantizer_MappingCard = (function () {
 
     // the options of the AI for a column, then Other: a property of the ontologies, a new property or another kind, its
     // range, date format and class set below once made
-    self.getColumnOptionChooser = function (mappingCard, columnsText, columnMapping) {
-        var classMapping = self.getClassMapping(mappingCard.classId);
+    self.getColumnOptionChooser = function (mappingCard, columnsText, columnMapping, classMapping) {
         var chooserDiv = $("<div class='semantizer-optionChooser'>");
         var aiOptions = columnMapping ? columnMapping.options : [];
         aiOptions.forEach(function (option) {
@@ -477,17 +475,16 @@ var Semantizer_MappingCard = (function () {
             });
             chooserDiv.append(optionButton);
         });
-        chooserDiv.append(self.getOtherColumnOptionDiv(mappingCard, columnsText));
+        chooserDiv.append(self.getOtherColumnOptionDiv(mappingCard, columnsText, classMapping));
         return chooserDiv;
     };
 
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
-    self.getOtherColumnOptionDiv = function (mappingCard, columnsText) {
+    self.getOtherColumnOptionDiv = function (mappingCard, columnsText, classMapping) {
         // what Other offers beside the properties, the kinds of mapping_proposal.md that need no property
         var otherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
         var shownPropertyMaxCount = 8;
-        var classMapping = self.getClassMapping(mappingCard.classId);
         var classText = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);
         var otherDiv = $("<div class='semantizer-panel'>").append($("<div class='semantizer-optionTitle'>").text("Something else: what should " + columnsText + " become?"));
         var propertySearchInput = $("<input type='text' placeholder='search a property of the ontologies'>").css("width", "100%");
@@ -565,7 +562,7 @@ var Semantizer_MappingCard = (function () {
         );
         var userOption = mappingCard.userOptionByColumns[columnsText];
         if (userOption) {
-            otherDiv.append(self.getUserOptionFields(mappingCard, userOption));
+            otherDiv.append(self.getUserOptionFields(userOption, classMapping));
         }
         return otherDiv;
     };
@@ -595,11 +592,10 @@ var Semantizer_MappingCard = (function () {
     };
 
     // the class, range and date format of the option the user made, changeable before Apply
-    self.getUserOptionFields = function (mappingCard, userOption) {
+    self.getUserOptionFields = function (userOption, classMapping) {
         var propertyRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
         // the date formats util.getDateFromSLSformat reads
         var slsDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
-        var classMapping = self.getClassMapping(mappingCard.classId);
         var rowClassLabels = [classMapping.classLabel].concat(classMapping.rowResources.map((rowResource) => rowResource.classLabel));
         var onClassSelect = $("<select>");
         rowClassLabels.forEach((rowClassLabel) => onClassSelect.append($("<option>").val(rowClassLabel).text(rowClassLabel)));

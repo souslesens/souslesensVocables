@@ -84,20 +84,20 @@ var Semantizer_Mapping = (function () {
     // the columns the card and the graph show, by table then by group: the columns of the class's own table, then the
     // columns another class maps onto it, read only there; the columns left out listed apart, the ones of kind other only
     // counted, the relations of step 4 being among them
-    self.getMappingView = function (cardState) {
-        var classMapping = cardState.classMapping;
+    self.getMappingView = function (mappingCard) {
+        var classMapping = mappingCard.classMapping;
         var tableViewIndex = { tableViews: [], tableViewByTable: {} };
         var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
-        ownTableView.identifierColumns = cardState.instance.identifierColumns;
+        ownTableView.identifierColumns = mappingCard.instance.identifierColumns;
         var otherKindColumnCount = 0;
         var leftOutColumnsTexts = [];
         var mappedColumnsTexts = classMapping.columnMappings.map((columnMapping) => columnMapping.columns.join(", "));
-        var userOptionColumnsTexts = Object.keys(cardState.userOptionByColumns);
+        var userOptionColumnsTexts = Object.keys(mappingCard.userOptionByColumns);
         var userOnlyColumnsTexts = userOptionColumnsTexts.filter((columnsText) => mappedColumnsTexts.indexOf(columnsText) < 0);
         var cardColumnsTexts = mappedColumnsTexts.concat(userOnlyColumnsTexts);
         cardColumnsTexts.forEach(function (columnsText) {
             var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
-            var pickedOption = Semantizer_MappingCard.getPickedMappingOption(cardState, columnsText, columnMapping);
+            var pickedOption = Semantizer_MappingCard.getPickedColumnOption(mappingCard, columnsText, columnMapping);
             if (pickedOption.kind == "unmapped") {
                 leftOutColumnsTexts.push(columnsText);
                 return;
@@ -109,7 +109,7 @@ var Semantizer_Mapping = (function () {
             self.addMappingTableColumn(ownTableView, { columnsText: columnsText, columnMapping: columnMapping, option: pickedOption, chosenOnClassLabel: null }, classMapping.classLabel);
         });
         classMapping.unmappedColumns.forEach(function (unmappedColumn) {
-            if (!cardState.userOptionByColumns[unmappedColumn.column]) {
+            if (!mappingCard.userOptionByColumns[unmappedColumn.column]) {
                 leftOutColumnsTexts.push(unmappedColumn.column);
             }
         });
@@ -232,16 +232,16 @@ var Semantizer_Mapping = (function () {
             columnMargin: 20,
         };
         var groupEdgeColor = "#b9b9b9";
-        var cardState = Semantizer_MappingCard.currentMappingCard;
-        var classMapping = cardState.classMapping;
+        var mappingCard = Semantizer_MappingCard.currentMappingCard;
+        var classMapping = mappingCard.classMapping;
         if (!mappingView) {
-            mappingView = self.getMappingView(cardState);
+            mappingView = self.getMappingView(mappingCard);
         }
         var datatypePropertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var rowIndexLegendItem = Semantizer_Classes.getLegendItem("RowIndex");
         var rdfTypeEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
-        var identifierColumnsText = cardState.instance.identifierColumns.join(", ");
+        var identifierColumnsText = mappingCard.instance.identifierColumns.join(", ");
         var nodes = [];
         var edges = [];
         var identifierNodes = [];
@@ -337,7 +337,7 @@ var Semantizer_Mapping = (function () {
             var identifierNode = {
                 id: identifierNodeId,
                 label: "<i>table " + tableView.table + "</i>\n<b>" + identifierText + "</b>",
-                title: isOwnTable ? Semantizer_MappingCard.getUriExample(cardState.instance, null) : "",
+                title: isOwnTable ? Semantizer_MappingCard.getUriExample(mappingCard.instance, null) : "",
                 shape: identifierLegendItem.shape,
                 color: identifierLegendItem.color,
                 font: { multi: "html" },

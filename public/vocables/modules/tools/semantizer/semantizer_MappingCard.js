@@ -7,7 +7,7 @@ import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion
 var Semantizer_MappingCard = (function () {
     var self = {};
 
-    // step 6: the class whose mapping is open on the card, with the instance and the options picked on it, not applied yet
+    // the mapping card of the class open: its picked instance and column options, not applied yet
     self.currentMappingCard = null;
 
     self.showMappingCard = function (node) {
@@ -15,13 +15,13 @@ var Semantizer_MappingCard = (function () {
             return;
         }
         var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classLabel == node.data.label);
-        self.currentMappingCard = self.getMappingCardState(classMapping);
+        self.currentMappingCard = self.buildMappingCard(classMapping);
         self.renderMappingCard();
     };
 
     // what the card shows picked: the applied mapping, else the proposal of the AI, its first option per column. An option
     // the user makes in Other waits in userOptionByColumns until Apply
-    self.getMappingCardState = function (classMapping) {
+    self.buildMappingCard = function (classMapping) {
         // a class the model failed on has no instance yet
         var emptyInstance = { identifierColumns: [], uriType: "fromLabel", prefixURI: "", suffixURI: "", labelColumn: null, reason: "" };
         var appliedInstance = classMapping.decision ? classMapping.decision.instance : classMapping.instance || emptyInstance;
@@ -30,23 +30,23 @@ var Semantizer_MappingCard = (function () {
             var firstOption = columnMapping.options[0];
             optionIdByColumns[columnMapping.columns.join(", ")] = columnMapping.decision ? columnMapping.decision.optionId : firstOption && firstOption.id;
         });
-        var cardState = {
+        var mappingCard = {
             classMapping: classMapping,
             instance: JSON.parse(JSON.stringify(appliedInstance)),
             optionIdByColumns: optionIdByColumns,
             userOptionByColumns: {},
             openedColumnsText: null,
         };
-        return cardState;
+        return mappingCard;
     };
 
     // the option a column takes on the card: the one the user made, else the AI option picked
-    self.getPickedMappingOption = function (cardState, columnsText, columnMapping) {
-        var userOption = cardState.userOptionByColumns[columnsText];
+    self.getPickedColumnOption = function (mappingCard, columnsText, columnMapping) {
+        var userOption = mappingCard.userOptionByColumns[columnsText];
         if (userOption) {
             return userOption;
         }
-        var pickedOption = columnMapping ? columnMapping.options.find((option) => option.id == cardState.optionIdByColumns[columnsText]) : null;
+        var pickedOption = columnMapping ? columnMapping.options.find((option) => option.id == mappingCard.optionIdByColumns[columnsText]) : null;
         return pickedOption;
     };
 
@@ -94,7 +94,7 @@ var Semantizer_MappingCard = (function () {
         }
         var graphUri = Config.sources[Semantizer.currentSource].graphUri;
         var baseUri = graphUri.endsWith("/") ? graphUri : graphUri + "/";
-        // its randomIdentifier branch returns an undefined blank node before building any URI
+        // triplesMaker's randomIdentifier branch returns an undefined blank node before building any URI
         if (instance.uriType == "randomIdentifier") {
             return "no URI: triplesMaker.js builds none for randomIdentifier today";
         }
@@ -102,7 +102,7 @@ var Semantizer_MappingCard = (function () {
         return uriExample;
     };
 
-    // the prefix of a URI with a "-" when it ends with no separator
+    // a "-" when the prefix ends with no separator
     self.getUriPrefixText = function (prefixUri) {
         // the separators after which util.hasURISeparator adds no "-" to the prefix
         var uriSeparators = ["/", "-", "_", "#", ":"];
@@ -122,8 +122,8 @@ var Semantizer_MappingCard = (function () {
     // the card of one class: how one row gives one instance, then one line per column, the columns left out folded; what the
     // data shows and the reasons of the AI on hover
     self.renderMappingCard = function () {
-        var cardState = self.currentMappingCard;
-        var classMapping = cardState.classMapping;
+        var mappingCard = self.currentMappingCard;
+        var classMapping = mappingCard.classMapping;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
@@ -137,39 +137,39 @@ var Semantizer_MappingCard = (function () {
         var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
         applyButton.on("click", function () {
             var columnChoices = [];
-            for (const [columnsText, optionId] of Object.entries(cardState.optionIdByColumns)) {
-                if (optionId && !cardState.userOptionByColumns[columnsText]) {
+            for (const [columnsText, optionId] of Object.entries(mappingCard.optionIdByColumns)) {
+                if (optionId && !mappingCard.userOptionByColumns[columnsText]) {
                     columnChoices.push({ columns: columnsText, optionId: optionId });
                 }
             }
-            for (const [columnsText, userOption] of Object.entries(cardState.userOptionByColumns)) {
+            for (const [columnsText, userOption] of Object.entries(mappingCard.userOptionByColumns)) {
                 columnChoices.push({ columns: columnsText, option: userOption });
             }
-            Semantizer.changeProposalByHand("apply_class_mapping", { classLabel: classMapping.classLabel, instance: cardState.instance, columnChoices: columnChoices });
+            Semantizer.changeProposalByHand("apply_class_mapping", { classLabel: classMapping.classLabel, instance: mappingCard.instance, columnChoices: columnChoices });
         });
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
         undoButton.prop("disabled", !classMapping.decision);
         undoButton.on("click", function () {
             Semantizer.changeProposalByHand("undo_class_mapping", { classLabel: classMapping.classLabel });
         });
-        var writtenText = classMapping.decision ? "applied, " + classMapping.columnMappings.length + " columns chosen" : "nothing applied yet";
-        var footer = $("<div class='masterData-footer'>");
-        footer.append(
-            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Mapping"), $("<span>").text(writtenText)),
+        var appliedStatusText = classMapping.decision ? "applied, " + classMapping.columnMappings.length + " columns chosen" : "nothing applied yet";
+        var footerDiv = $("<div class='masterData-footer'>");
+        footerDiv.append(
+            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Mapping"), $("<span>").text(appliedStatusText)),
             $("<div class='masterData-footerButtons'>").append(undoButton, applyButton),
         );
-        var mappingView = Semantizer_Mapping.getMappingView(cardState);
-        cardDiv.append(headerPanel, self.getMappingInstanceDiv(cardState), self.getMappingColumnsDiv(cardState, mappingView), footer);
+        var mappingView = Semantizer_Mapping.getMappingView(mappingCard);
+        cardDiv.append(headerPanel, self.getMappingInstanceDiv(mappingCard), self.getMappingColumnsDiv(mappingCard, mappingView), footerDiv);
         Semantizer_Mapping.drawMappingClassGraph(mappingView);
         Semantizer.openCard(classMapping.classLabel);
     };
 
     // the identifier, the URI and the label of the instance, each changeable before Apply; the URI reads as the row gives
     // it: the graph, the prefix typed, the value of the Id, the suffix
-    self.getMappingInstanceDiv = function (cardState) {
+    self.getMappingInstanceDiv = function (mappingCard) {
         var mappingUriTypeLabels = { fromLabel: "from the Id", blankNode: "blank node", randomIdentifier: "random" };
-        var classMapping = cardState.classMapping;
-        var instance = cardState.instance;
+        var classMapping = mappingCard.classMapping;
+        var instance = mappingCard.instance;
         var instanceDiv = $("<div class='masterData-stepContent'>").append(
             $("<div class='masterData-step'>").append(
                 $("<span>").text("Instance "),
@@ -188,12 +188,12 @@ var Semantizer_MappingCard = (function () {
         });
         classMapping.unmappedColumns.forEach((unmappedColumn) => (evidenceByColumn[unmappedColumn.column] = unmappedColumn.evidence));
         var tableColumns = Object.keys(evidenceByColumn);
-        var identifierText = instance.identifierColumns.join(", ");
-        var identifierSelect = self.getColumnSelect(tableColumns, identifierText, true);
+        var identifierColumnsText = instance.identifierColumns.join(", ");
+        var identifierSelect = self.getColumnSelect(tableColumns, identifierColumnsText, true);
         // a composite identifier stays as the AI or the applied mapping gave it
         if (instance.identifierColumns.length > 1) {
-            identifierSelect.append($("<option>").val(identifierText).text(identifierText));
-            identifierSelect.val(identifierText);
+            identifierSelect.append($("<option>").val(identifierColumnsText).text(identifierColumnsText));
+            identifierSelect.val(identifierColumnsText);
         }
         var identifierEvidence = evidenceByColumn[instance.identifierColumns[0]];
         identifierSelect.attr("title", self.getColumnEvidenceText(identifierEvidence));
@@ -204,38 +204,38 @@ var Semantizer_MappingCard = (function () {
         });
         var graphUri = Config.sources[Semantizer.currentSource].graphUri;
         var graphUriSegments = graphUri.split("/");
-        var graphUriLastSegments = graphUriSegments.filter((uriSegment) => uriSegment);
-        var uriBase = $("<span class='masterData-uriBase'>")
-            .text(".../" + graphUriLastSegments[graphUriLastSegments.length - 1] + "/")
+        var nonEmptyGraphUriSegments = graphUriSegments.filter((uriSegment) => uriSegment);
+        var graphUriBaseSpan = $("<span class='masterData-uriBase'>")
+            .text(".../" + nonEmptyGraphUriSegments[nonEmptyGraphUriSegments.length - 1] + "/")
             .attr("title", graphUri);
         var prefixInput = $("<input type='text' size='10' placeholder='prefix'>").val(instance.prefixURI);
         var prefixSeparator = $("<span class='masterData-uriBase'>");
-        var uriValue = $("<span class='masterData-uriValue'>")
+        var identifierSampleSpan = $("<span class='masterData-uriValue'>")
             .css("background", Semantizer_Classes.getLegendItem("Column").color)
             .text(self.getUriSampleValue(instance, identifierEvidence))
-            .attr("title", "value of " + identifierText);
+            .attr("title", "value of " + identifierColumnsText);
         var suffixInput = $("<input type='text' size='6' placeholder='suffix'>").val(instance.suffixURI || "");
-        var uriBuilder = $("<div class='masterData-uriBuilder'>").append(uriBase, prefixInput, prefixSeparator, uriValue, suffixInput);
-        var otherUriText = $("<div class='masterData-uriExample'>");
+        var uriBuilder = $("<div class='masterData-uriBuilder'>").append(graphUriBaseSpan, prefixInput, prefixSeparator, identifierSampleSpan, suffixInput);
+        var uriExampleText = $("<div class='masterData-uriExample'>");
         var uriTypeButtons = $("<div>");
-        var uriControls = { uriBuilder: uriBuilder, otherUriText: otherUriText, prefixSeparator: prefixSeparator, uriTypeButtons: uriTypeButtons };
+        var uriControls = { uriBuilder: uriBuilder, uriExampleText: uriExampleText, prefixSeparator: prefixSeparator, uriTypeButtons: uriTypeButtons };
         Object.keys(mappingUriTypeLabels).forEach(function (uriType) {
             var uriTypeButton = $("<button type='button' class='masterData-optionChip'>").text(mappingUriTypeLabels[uriType]).data("uriType", uriType);
             uriTypeButton.on("click", function () {
                 instance.uriType = uriType;
-                self.showMappingUri(instance, identifierEvidence, uriControls);
+                self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
             });
             uriTypeButtons.append(uriTypeButton);
         });
         prefixInput.on("input", function () {
             instance.prefixURI = prefixInput.val().trim();
-            self.showMappingUri(instance, identifierEvidence, uriControls);
+            self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
         });
         suffixInput.on("input", function () {
             instance.suffixURI = suffixInput.val().trim();
-            self.showMappingUri(instance, identifierEvidence, uriControls);
+            self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
         });
-        self.showMappingUri(instance, identifierEvidence, uriControls);
+        self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
         var labelSelect = self.getColumnSelect(tableColumns, instance.labelColumn, true);
         labelSelect.attr("title", self.getColumnEvidenceText(evidenceByColumn[instance.labelColumn]));
         labelSelect.on("change", function () {
@@ -246,7 +246,7 @@ var Semantizer_MappingCard = (function () {
         [
             ["Id", identifierSelect],
             ["Label", labelSelect],
-            ["URI", $("<div>").append(uriBuilder, otherUriText, uriTypeButtons)],
+            ["URI", $("<div>").append(uriBuilder, uriExampleText, uriTypeButtons)],
         ].forEach(function ([fieldName, fieldControl]) {
             instanceTable.append($("<tr>").append($("<td class='masterData-fieldName'>").text(fieldName), $("<td>").append(fieldControl)));
         });
@@ -255,10 +255,10 @@ var Semantizer_MappingCard = (function () {
     };
 
     // uriControls: the elements of the URI drawn by getMappingInstanceDiv
-    self.showMappingUri = function (instance, identifierEvidence, uriControls) {
+    self.refreshInstanceUriControls = function (instance, identifierEvidence, uriControls) {
         var isFromLabel = instance.uriType == "fromLabel";
         uriControls.uriBuilder.toggle(isFromLabel);
-        uriControls.otherUriText.toggle(!isFromLabel).text(self.getUriExample(instance, identifierEvidence));
+        uriControls.uriExampleText.toggle(!isFromLabel).text(self.getUriExample(instance, identifierEvidence));
         var prefixText = self.getUriPrefixText(instance.prefixURI);
         uriControls.prefixSeparator.text(prefixText.slice((instance.prefixURI || "").length));
         uriControls.uriTypeButtons.children().each(function () {
@@ -269,109 +269,108 @@ var Semantizer_MappingCard = (function () {
     // the columns by table then by group of values, each with the option it takes; the implicit classes in chips, decided
     // later; a column another class maps here shown read only, chosen on its card; the columns of kind other counted, the
     // columns left out folded
-    self.getMappingColumnsDiv = function (cardState, mappingView) {
+    self.getMappingColumnsDiv = function (mappingCard, mappingView) {
         var hasSeveralTables = mappingView.tableViews.length > 1;
         var columnsDiv = $("<div class='masterData-stepContent'>");
         mappingView.tableViews.forEach(function (tableView) {
             if (hasSeveralTables) {
-                var keyText = tableView.identifierColumns.length > 0 ? ", by " + tableView.identifierColumns.join(", ") : "";
-                columnsDiv.append($("<div class='masterData-tableTitle'>").text("table " + tableView.table + keyText));
+                var identifierColumnsText = tableView.identifierColumns.length > 0 ? ", by " + tableView.identifierColumns.join(", ") : "";
+                columnsDiv.append($("<div class='masterData-tableTitle'>").text("table " + tableView.table + identifierColumnsText));
             }
             tableView.groups.forEach(function (group) {
                 var groupDiv = $("<div class='masterData-group'>").append(
                     $("<div class='masterData-groupTitle'>").append($("<span>").text(group.title), $("<span>").text(group.mappingColumns.length)),
                 );
                 if (group.groupId == "implicit") {
-                    groupDiv.append(self.getImplicitColumnChips(cardState, group));
+                    groupDiv.append(self.getImplicitColumnChips(mappingCard, group));
                     columnsDiv.append(groupDiv);
                     return;
                 }
                 var groupTable = $("<table class='masterData-fields'>");
                 group.mappingColumns.forEach(function (mappingColumn) {
                     var columnRows = mappingColumn.chosenOnClassLabel
-                        ? self.getForeignColumnRow(cardState, mappingColumn)
-                        : self.getMappingColumnRows(cardState, mappingColumn.columnsText, mappingColumn.columnMapping);
+                        ? self.getOtherClassColumnRow(mappingCard, mappingColumn)
+                        : self.getMappingColumnRows(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping);
                     groupTable.append(columnRows);
                 });
                 columnsDiv.append(groupDiv.append(groupTable));
             });
         });
         if (mappingView.otherKindColumnCount > 0) {
-            columnsDiv.append($("<div class='masterData-note'>").text(mappingView.otherKindColumnCount + " columns of kind other, the links of step 4 among them"));
+            columnsDiv.append($("<div class='masterData-note'>").text(mappingView.otherKindColumnCount + " columns of kind other, the relations of step 4 among them"));
         }
         if (mappingView.leftOutColumnsTexts.length > 0) {
-            var classMapping = cardState.classMapping;
-            var unmappedTable = $("<table class='masterData-fields'>");
+            var classMapping = mappingCard.classMapping;
+            var leftOutTable = $("<table class='masterData-fields'>");
             mappingView.leftOutColumnsTexts.forEach(function (columnsText) {
-                var columnMapping = classMapping.columnMappings.find((candidateMapping) => candidateMapping.columns.join(", ") == columnsText);
-                unmappedTable.append(self.getMappingColumnRows(cardState, columnsText, columnMapping));
+                var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
+                leftOutTable.append(self.getMappingColumnRows(mappingCard, columnsText, columnMapping));
             });
-            var unmappedDetails = $("<details>").append($("<summary>").text(mappingView.leftOutColumnsTexts.length + " columns left out"), unmappedTable);
-            unmappedDetails.prop("open", mappingView.leftOutColumnsTexts.indexOf(cardState.openedColumnsText) > -1);
-            columnsDiv.append(unmappedDetails);
+            var leftOutDetails = $("<details>").append($("<summary>").text(mappingView.leftOutColumnsTexts.length + " columns left out"), leftOutTable);
+            leftOutDetails.prop("open", mappingView.leftOutColumnsTexts.indexOf(mappingCard.openedColumnsText) > -1);
+            columnsDiv.append(leftOutDetails);
         }
         return columnsDiv;
     };
 
-    // what the data shows of a column, one value of each of its columns, and why the AI chose its options, a column left
-    // out included
-    self.getMappingColumnHelp = function (classMapping, columnsText, columnMapping) {
+    // hover texts of a column, a column left out included
+    self.getColumnTooltipTexts = function (classMapping, columnsText, columnMapping) {
         if (columnMapping) {
             var evidenceTexts = columnMapping.evidences.map((evidence) => evidence.column + ": " + self.getColumnEvidenceText(evidence));
             var sampleTexts = columnMapping.evidences.map((evidence) => self.getColumnSampleText(evidence));
-            var mappedColumnHelp = { evidenceText: evidenceTexts.join("\n"), reason: columnMapping.reason, sampleText: sampleTexts.join(" + ") };
-            return mappedColumnHelp;
+            var mappedColumnTooltipTexts = { evidenceText: evidenceTexts.join("\n"), reason: columnMapping.reason, sampleText: sampleTexts.join(" + ") };
+            return mappedColumnTooltipTexts;
         }
         var unmappedColumn = classMapping.unmappedColumns.find((candidateColumn) => candidateColumn.column == columnsText);
-        var columnHelp = {
+        var leftOutColumnTooltipTexts = {
             evidenceText: unmappedColumn ? self.getColumnEvidenceText(unmappedColumn.evidence) : "",
             reason: unmappedColumn ? unmappedColumn.reason : "",
             sampleText: unmappedColumn ? self.getColumnSampleText(unmappedColumn.evidence) : "",
         };
-        return columnHelp;
+        return leftOutColumnTooltipTexts;
     };
 
     self.getColumnSampleText = function (evidence) {
-        var exampleValueMaxLength = 30;
+        var sampleValueMaxLength = 30;
         var hasSample = evidence && evidence.sampleValues.length > 0;
-        var sampleText = hasSample ? '"' + String(evidence.sampleValues[0]).slice(0, exampleValueMaxLength) + '"' : "";
+        var sampleText = hasSample ? '"' + String(evidence.sampleValues[0]).slice(0, sampleValueMaxLength) + '"' : "";
         return sampleText;
     };
 
     // the implicit classes in chips; one of this class opens its choices below the chips, one of another class names it
-    self.getImplicitColumnChips = function (cardState, group) {
+    self.getImplicitColumnChips = function (mappingCard, group) {
         var chipsDiv = $("<div>");
-        var openedChooser = null;
+        var openedOptionChooser = null;
         group.mappingColumns.forEach(function (mappingColumn) {
             var columnChip = $("<button type='button' class='masterData-optionChip'>").text(mappingColumn.columnsText);
             if (mappingColumn.chosenOnClassLabel) {
                 chipsDiv.append(columnChip.prop("disabled", true).attr("title", "chosen on the " + mappingColumn.chosenOnClassLabel + " card"));
                 return;
             }
-            var isOpened = cardState.openedColumnsText == mappingColumn.columnsText;
-            columnChip.toggleClass("masterData-optionChipOpened", isOpened).attr("title", self.getMappingOptionText(mappingColumn.option, cardState.classMapping));
+            var isOpened = mappingCard.openedColumnsText == mappingColumn.columnsText;
+            columnChip.toggleClass("masterData-optionChipOpened", isOpened).attr("title", self.getColumnOptionText(mappingColumn.option, mappingCard.classMapping));
             columnChip.on("click", function () {
-                cardState.openedColumnsText = isOpened ? null : mappingColumn.columnsText;
+                mappingCard.openedColumnsText = isOpened ? null : mappingColumn.columnsText;
                 self.renderMappingCard();
             });
             chipsDiv.append(columnChip);
             if (isOpened) {
-                openedChooser = self.getMappingOptionChooser(cardState, mappingColumn.columnsText, mappingColumn.columnMapping);
+                openedOptionChooser = self.getColumnOptionChooser(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping);
             }
         });
-        if (openedChooser) {
-            chipsDiv.append(openedChooser);
+        if (openedOptionChooser) {
+            chipsDiv.append(openedOptionChooser);
         }
         return chipsDiv;
     };
 
     // a column another class maps onto this one: what it gives, and the card where it is chosen
-    self.getForeignColumnRow = function (cardState, mappingColumn) {
-        var columnHelp = self.getMappingColumnHelp(cardState.classMapping, mappingColumn.columnsText, mappingColumn.columnMapping);
-        var columnChip = $("<span class='masterData-column'>")
+    self.getOtherClassColumnRow = function (mappingCard, mappingColumn) {
+        var columnTooltipTexts = self.getColumnTooltipTexts(mappingCard.classMapping, mappingColumn.columnsText, mappingColumn.columnMapping);
+        var columnNameSpan = $("<span class='masterData-column'>")
             .css("background", Semantizer_Classes.getLegendItem("Column").color)
             .text(mappingColumn.columnsText)
-            .attr("title", columnHelp.evidenceText);
+            .attr("title", columnTooltipTexts.evidenceText);
         var ownerButton = $("<button type='button' class='masterData-optionChip'>").text(
             "on the " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.chosenOnClassLabel) + " card",
         );
@@ -379,43 +378,43 @@ var Semantizer_MappingCard = (function () {
             self.showMappingCard({ data: { type: "Class", label: mappingColumn.chosenOnClassLabel } });
         });
         var optionText = $("<span>").text(Semantizer_Mapping.getColumnOptionLabel(mappingColumn.option) + " ");
-        var foreignRow = $("<tr>").append($("<td class='masterData-fieldName'>").append(columnChip), $("<td>").append(optionText, ownerButton));
-        return foreignRow;
+        var otherClassColumnRow = $("<tr>").append($("<td class='masterData-fieldName'>").append(columnNameSpan), $("<td>").append(optionText, ownerButton));
+        return otherClassColumnRow;
     };
 
     // the row of a column, and below it its choices when it is open
-    self.getMappingColumnRows = function (cardState, columnsText, columnMapping) {
-        var classMapping = cardState.classMapping;
-        var columnHelp = self.getMappingColumnHelp(classMapping, columnsText, columnMapping);
-        var reason = columnHelp.reason;
-        var columnChip = $("<span class='masterData-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsText).attr("title", columnHelp.evidenceText);
-        var pickedOption = self.getPickedMappingOption(cardState, columnsText, columnMapping);
-        var isUserOption = Boolean(cardState.userOptionByColumns[columnsText]);
+    self.getMappingColumnRows = function (mappingCard, columnsText, columnMapping) {
+        var classMapping = mappingCard.classMapping;
+        var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, columnsText, columnMapping);
+        var reason = columnTooltipTexts.reason;
+        var columnNameSpan = $("<span class='masterData-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsText).attr("title", columnTooltipTexts.evidenceText);
+        var pickedOption = self.getPickedColumnOption(mappingCard, columnsText, columnMapping);
+        var isUserOption = Boolean(mappingCard.userOptionByColumns[columnsText]);
         var optionChip = $("<button type='button' class='masterData-optionChip'>")
-            .toggleClass("masterData-optionChipOpened", cardState.openedColumnsText == columnsText)
+            .toggleClass("masterData-optionChipOpened", mappingCard.openedColumnsText == columnsText)
             .toggleClass("masterData-optionChipUser", isUserOption)
-            .text(pickedOption ? self.getMappingOptionText(pickedOption, classMapping) : "unmapped")
+            .text(pickedOption ? self.getColumnOptionText(pickedOption, classMapping) : "unmapped")
             .attr("title", reason || "");
         optionChip.on("click", function () {
-            cardState.openedColumnsText = cardState.openedColumnsText == columnsText ? null : columnsText;
+            mappingCard.openedColumnsText = mappingCard.openedColumnsText == columnsText ? null : columnsText;
             self.renderMappingCard();
         });
         var optionCell = $("<td>").append(optionChip);
-        if (columnHelp.sampleText) {
-            optionCell.append($("<div class='masterData-example'>").text("e.g. " + columnHelp.sampleText));
+        if (columnTooltipTexts.sampleText) {
+            optionCell.append($("<div class='masterData-example'>").text("e.g. " + columnTooltipTexts.sampleText));
         }
         if (pickedOption && pickedOption.problem) {
             optionCell.append($("<div class='masterData-note'>").text(pickedOption.problem));
         }
-        var columnRows = [$("<tr>").append($("<td class='masterData-fieldName'>").append(columnChip), optionCell)];
-        if (cardState.openedColumnsText == columnsText) {
-            columnRows.push($("<tr>").append($("<td colspan='2'>").append(self.getMappingOptionChooser(cardState, columnsText, columnMapping))));
+        var columnRows = [$("<tr>").append($("<td class='masterData-fieldName'>").append(columnNameSpan), optionCell)];
+        if (mappingCard.openedColumnsText == columnsText) {
+            columnRows.push($("<tr>").append($("<td colspan='2'>").append(self.getColumnOptionChooser(mappingCard, columnsText, columnMapping))));
         }
         return columnRows;
     };
 
     // an option in one line: its property or kind, the other class it goes on, its range, its probability
-    self.getMappingOptionText = function (option, classMapping) {
+    self.getColumnOptionText = function (option, classMapping) {
         var onClassText = option.onClass && option.onClass != classMapping.classLabel ? " on " + option.onClass : "";
         var rangeText = option.range ? " (" + option.range + ")" : "";
         var probabilityText = option.probability === null || option.probability === undefined ? ", by hand" : ", " + option.probability + "%";
@@ -425,12 +424,12 @@ var Semantizer_MappingCard = (function () {
 
     // the options of the AI for a column, then Other: a property of the ontologies, a new property or another kind, its
     // range, date format and class set below once made
-    self.getMappingOptionChooser = function (cardState, columnsText, columnMapping) {
-        var classMapping = cardState.classMapping;
+    self.getColumnOptionChooser = function (mappingCard, columnsText, columnMapping) {
+        var classMapping = mappingCard.classMapping;
         var chooserDiv = $("<div class='masterData-optionChooser'>");
         var aiOptions = columnMapping ? columnMapping.options : [];
         aiOptions.forEach(function (option) {
-            var isSelected = !cardState.userOptionByColumns[columnsText] && cardState.optionIdByColumns[columnsText] == option.id;
+            var isSelected = !mappingCard.userOptionByColumns[columnsText] && mappingCard.optionIdByColumns[columnsText] == option.id;
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
             var probabilityParts = [];
             if (option.probability !== null && option.probability !== undefined) {
@@ -456,51 +455,50 @@ var Semantizer_MappingCard = (function () {
                 optionButton.append($("<div class='masterData-note'>").text(option.problem));
             }
             optionButton.on("click", function () {
-                delete cardState.userOptionByColumns[columnsText];
-                cardState.optionIdByColumns[columnsText] = option.id;
+                delete mappingCard.userOptionByColumns[columnsText];
+                mappingCard.optionIdByColumns[columnsText] = option.id;
                 self.renderMappingCard();
             });
             chooserDiv.append(optionButton);
         });
-        chooserDiv.append(self.getMappingOtherDiv(cardState, columnsText));
+        chooserDiv.append(self.getOtherColumnOptionDiv(mappingCard, columnsText));
         return chooserDiv;
     };
 
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
-    self.getMappingOtherDiv = function (cardState, columnsText) {
+    self.getOtherColumnOptionDiv = function (mappingCard, columnsText) {
         // what Other offers beside the properties, the kinds of mapping_proposal.md that need no property
-        var mappingOtherKinds = ["implicitClass", "subclassPerValue"];
-        var mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
-        var propertySearchResultCount = 8;
-        var classMapping = cardState.classMapping;
+        var otherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
+        var shownPropertyMaxCount = 8;
+        var classMapping = mappingCard.classMapping;
         var classText = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);
         var otherDiv = $("<div class='masterData-panel'>").append($("<div class='masterData-optionTitle'>").text("Something else: what should " + columnsText + " become?"));
-        var propertySearch = $("<input type='text' placeholder='search a property of the ontologies'>").css("width", "100%");
-        var propertyResults = $("<div>");
-        propertySearch.on("input", function () {
-            var searchedText = self.readPropertySearchText(propertySearch);
-            propertyResults.empty();
+        var propertySearchInput = $("<input type='text' placeholder='search a property of the ontologies'>").css("width", "100%");
+        var propertyResultsDiv = $("<div>");
+        propertySearchInput.on("input", function () {
+            var searchedText = self.readPropertySearchText(propertySearchInput);
+            propertyResultsDiv.empty();
             if (searchedText.length < 2) {
                 return;
             }
             self.loadMappingProperties(function (error, propertyByIri) {
                 // the answer of a search typed over since
-                if (self.readPropertySearchText(propertySearch) != searchedText) {
+                if (self.readPropertySearchText(propertySearchInput) != searchedText) {
                     return;
                 }
                 if (error) {
-                    return propertyResults.text(error);
+                    return propertyResultsDiv.text(error);
                 }
-                propertyResults.empty();
+                propertyResultsDiv.empty();
                 var matchingIris = Object.keys(propertyByIri).filter((propertyIri) => (propertyByIri[propertyIri].label + " " + propertyIri).toLowerCase().indexOf(searchedText) > -1);
-                var shownIris = matchingIris.slice(0, propertySearchResultCount);
+                var shownIris = matchingIris.slice(0, shownPropertyMaxCount);
                 shownIris.forEach(function (propertyIri) {
                     var property = propertyByIri[propertyIri];
                     var propertyText = Semantizer_Classes.getSourcePrefixedLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
                     var propertyButton = $("<button type='button' class='masterData-optionChip'>").text(propertyText).attr("title", propertyIri);
                     propertyButton.on("click", function () {
-                        self.setMappingUserOption(cardState, columnsText, {
+                        self.setUserColumnOption(mappingCard, columnsText, {
                             kind: "existingProperty",
                             propertyIri: propertyIri,
                             propertyLabel: property.label,
@@ -508,7 +506,7 @@ var Semantizer_MappingCard = (function () {
                             range: property.range || "xsd:string",
                         });
                     });
-                    propertyResults.append(propertyButton);
+                    propertyResultsDiv.append(propertyButton);
                 });
             });
         });
@@ -519,26 +517,27 @@ var Semantizer_MappingCard = (function () {
             if (!newPropertyName) {
                 return;
             }
-            self.setMappingUserOption(cardState, columnsText, { kind: "newProperty", newPropertyName: newPropertyName, range: "xsd:string" });
+            self.setUserColumnOption(mappingCard, columnsText, { kind: "newProperty", newPropertyName: newPropertyName, range: "xsd:string" });
         });
-        var kindButtons = mappingOtherKinds.map(function (kind) {
-            var kindButton = $("<button type='button' class='masterData-otherKind'>").append($("<span>").text(mappingOtherKindLabels[kind]), self.getMappingKindExample(kind));
+        var otherKinds = Object.keys(otherKindLabels);
+        var kindButtons = otherKinds.map(function (kind) {
+            var kindButton = $("<button type='button' class='masterData-otherKind'>").append($("<span>").text(otherKindLabels[kind]), self.getMappingKindExample(kind));
             kindButton.on("click", function () {
-                self.setMappingUserOption(cardState, columnsText, { kind: kind });
+                self.setUserColumnOption(mappingCard, columnsText, { kind: kind });
             });
             return kindButton;
         });
         var leaveOutButton = $("<button type='button' class='masterData-optionChip'>").text("Nothing, leave it out");
         leaveOutButton.on("click", function () {
-            self.setMappingUserOption(cardState, columnsText, { kind: "unmapped" });
+            self.setUserColumnOption(mappingCard, columnsText, { kind: "unmapped" });
         });
         otherDiv.append(
             $("<div class='masterData-otherChoice'>").append(
                 $("<b>").text("Keep it as a value of the " + classText),
                 $("<div class='masterData-hint'>").text("text, a number or a date, through a property"),
                 self.getMappingKindExample("existingProperty"),
-                propertySearch,
-                propertyResults,
+                propertySearchInput,
+                propertyResultsDiv,
                 $("<div>").append(newPropertyInput, " ", newPropertyButton),
             ),
             $("<div class='masterData-otherChoice'>").append(
@@ -548,9 +547,9 @@ var Semantizer_MappingCard = (function () {
             ),
             $("<div class='masterData-otherChoice'>").append(leaveOutButton, self.getMappingKindExample("unmapped")),
         );
-        var userOption = cardState.userOptionByColumns[columnsText];
+        var userOption = mappingCard.userOptionByColumns[columnsText];
         if (userOption) {
-            otherDiv.append(self.getUserOptionFields(cardState, userOption));
+            otherDiv.append(self.getUserOptionFields(mappingCard, userOption));
         }
         return otherDiv;
     };
@@ -567,24 +566,24 @@ var Semantizer_MappingCard = (function () {
         return kindExample;
     };
 
-    self.setMappingUserOption = function (cardState, columnsText, userOption) {
-        userOption.onClass = cardState.classMapping.classLabel;
-        cardState.userOptionByColumns[columnsText] = userOption;
+    self.setUserColumnOption = function (mappingCard, columnsText, userOption) {
+        userOption.onClass = mappingCard.classMapping.classLabel;
+        mappingCard.userOptionByColumns[columnsText] = userOption;
         self.renderMappingCard();
     };
 
-    self.readPropertySearchText = function (propertySearch) {
-        var typedText = propertySearch.val().trim();
+    self.readPropertySearchText = function (propertySearchInput) {
+        var typedText = propertySearchInput.val().trim();
         var searchedText = typedText.toLowerCase();
         return searchedText;
     };
 
     // the class, range and date format of the option the user made, changeable before Apply
-    self.getUserOptionFields = function (cardState, userOption) {
-        var mappingRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
+    self.getUserOptionFields = function (mappingCard, userOption) {
+        var propertyRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
         // the date formats util.getDateFromSLSformat reads
-        var mappingDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
-        var classMapping = cardState.classMapping;
+        var slsDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
+        var classMapping = mappingCard.classMapping;
         var rowClassLabels = [classMapping.classLabel].concat(classMapping.rowResources.map((rowResource) => rowResource.classLabel));
         var onClassSelect = $("<select>");
         rowClassLabels.forEach((rowClassLabel) => onClassSelect.append($("<option>").val(rowClassLabel).text(rowClassLabel)));
@@ -592,32 +591,32 @@ var Semantizer_MappingCard = (function () {
             userOption.onClass = onClassSelect.val();
             self.renderMappingCard();
         });
-        var fields = [["On class", onClassSelect]];
-        var isProperty = userOption.kind == "existingProperty" || userOption.kind == "newProperty";
-        if (isProperty) {
+        var userOptionFields = [["On class", onClassSelect]];
+        var isPropertyOption = userOption.kind == "existingProperty" || userOption.kind == "newProperty";
+        if (isPropertyOption) {
             var rangeSelect = $("<select>");
-            mappingRanges.forEach((range) => rangeSelect.append($("<option>").val(range).text(range)));
+            propertyRanges.forEach((range) => rangeSelect.append($("<option>").val(range).text(range)));
             // a range of the ontology outside the list stays as it is
-            if (mappingRanges.indexOf(userOption.range) < 0) {
+            if (propertyRanges.indexOf(userOption.range) < 0) {
                 rangeSelect.append($("<option>").val(userOption.range).text(userOption.range));
             }
             rangeSelect.val(userOption.range).on("change", function () {
                 userOption.range = rangeSelect.val();
                 self.renderMappingCard();
             });
-            fields.push(["Range", rangeSelect]);
+            userOptionFields.push(["Range", rangeSelect]);
         }
-        if (isProperty && userOption.range && userOption.range.indexOf("xsd:date") == 0) {
+        if (isPropertyOption && userOption.range && userOption.range.indexOf("xsd:date") == 0) {
             var dateFormatSelect = $("<select>").append($("<option>").val("").text("as stored"));
-            mappingDateFormats.forEach((dateFormat) => dateFormatSelect.append($("<option>").val(dateFormat).text(dateFormat)));
+            slsDateFormats.forEach((dateFormat) => dateFormatSelect.append($("<option>").val(dateFormat).text(dateFormat)));
             dateFormatSelect.val(userOption.dateFormat || "").on("change", function () {
                 userOption.dateFormat = dateFormatSelect.val() || null;
                 self.renderMappingCard();
             });
-            fields.push(["Date format", dateFormatSelect]);
+            userOptionFields.push(["Date format", dateFormatSelect]);
         }
         var fieldsTable = $("<table class='masterData-fields'>");
-        fields.forEach(function ([fieldName, fieldControl]) {
+        userOptionFields.forEach(function ([fieldName, fieldControl]) {
             fieldsTable.append($("<tr>").append($("<td class='masterData-fieldName'>").text(fieldName), $("<td>").append(fieldControl)));
         });
         return fieldsTable;

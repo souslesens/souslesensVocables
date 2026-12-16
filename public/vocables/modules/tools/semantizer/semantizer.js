@@ -572,7 +572,7 @@ var Semantizer = (function () {
             if (!savedClassMapping) {
                 return self.closeCard();
             }
-            Semantizer_MappingCard.currentMappingCard = Semantizer_MappingCard.getMappingCardState(savedClassMapping);
+            Semantizer_MappingCard.currentMappingCard = Semantizer_MappingCard.buildMappingCard(savedClassMapping);
             return Semantizer_MappingCard.renderMappingCard();
         }
         if (Semantizer_RelationCard.currentRelationCard) {

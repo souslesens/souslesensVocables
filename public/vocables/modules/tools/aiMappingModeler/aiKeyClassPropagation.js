@@ -70,7 +70,7 @@ var AIKeyClassPropagation = (function () {
         if (tablePrimaryKeyColumns.length == 1 && tablePrimaryKeyColumns[0].column_name == column) {
             return { isDeclared: true, aiReason: null };
         }
-        var aiPrimaryKey = AIDataSourceManager.getColumnAiKeys(table, column).primaryKey;
+        var aiPrimaryKey = AIDataSourceManager.getColumnProposedKeys(table, column).primaryKey;
         var primaryKey = aiPrimaryKey && aiPrimaryKey.columns.length == 1 ? { isDeclared: false, aiReason: aiPrimaryKey.reason } : null;
         return primaryKey;
     };

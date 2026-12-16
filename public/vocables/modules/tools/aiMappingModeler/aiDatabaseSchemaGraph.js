@@ -87,7 +87,7 @@ var AIDatabaseSchemaGraph = (function () {
         self.hasMappingGraph = !graphDiv;
         var schemaGraphDiv = graphDiv || self.graphDiv;
         var dataSource = AIDataSourceManager.currentConfig.currentDataSource;
-        var tableKeys = dataSource.tableKeys || { foreignKeys: [], aiKeys: null };
+        var tableKeys = dataSource.tableKeys || { foreignKeys: [], decidedSemantizer: null };
         var mappedColumnsByTable = self.getMappedColumnsByTable();
 
         // a composite foreign key is one edge carrying all its column pairs

@@ -325,13 +325,6 @@ var AIColumnClassSuggestion = (function () {
         var tableKey = self.getTableKey(dataSourceId, table);
         var previousReading = self.tableReadingsByKey[tableKey];
         self.tableReadingsByKey[tableKey] = tableReading;
-        // the save of the mapping writes the config as the page holds it, whatever table is open
-        var rawConfig = AIDataSourceManager.rawConfig;
-        var rawDataSource = (rawConfig.databaseSources && rawConfig.databaseSources[dataSourceId]) || (rawConfig.csvSources && rawConfig.csvSources[dataSourceId]);
-        if (tableReading.status == "done" && rawDataSource) {
-            rawDataSource.tableReadings = rawDataSource.tableReadings || {};
-            rawDataSource.tableReadings[table] = tableReading.reading;
-        }
         if (tableKey != self.currentTableKey) {
             return;
         }

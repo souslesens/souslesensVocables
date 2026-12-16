@@ -1271,35 +1271,63 @@ var AIMappingColumnsGraph = (function () {
             fileName: fileName,
             data: data,
         };
-        var dataStr = JSON.stringify(data, null, 2);
-        var payload = {
-            dir: "graphs/",
-            fileName: fileName,
-            data: dataStr,
-        };
+        self.copySavedSemantizers(config, function (copyError) {
+            if (copyError) {
+                return MainController.errorAlert(copyError);
+            }
+            var dataStr = JSON.stringify(data, null, 2);
+            var payload = {
+                dir: "graphs/",
+                fileName: fileName,
+                data: dataStr,
+            };
 
-        try {
-            JSON.parse(dataStr);
+            try {
+                JSON.parse(dataStr);
 
-            $.ajax({
-                type: "POST",
-                url: `${Config.apiUrl}/data/file`,
-                data: payload,
-                dataType: "json",
-                success: function (_result, _textStatus, _jqXHR) {
-                    $("#visjsGraph_savedGraphsSelect").append($("<option></option>").attr("value", fileName).text(fileName));
-                    UI.message("Graph saved");
-                    if (callback) {
-                        callback();
+                $.ajax({
+                    type: "POST",
+                    url: `${Config.apiUrl}/data/file`,
+                    data: payload,
+                    dataType: "json",
+                    success: function (_result, _textStatus, _jqXHR) {
+                        $("#visjsGraph_savedGraphsSelect").append($("<option></option>").attr("value", fileName).text(fileName));
+                        UI.message("Graph saved");
+                        if (callback) {
+                            callback();
+                        }
+                    },
+                    error(err) {
+                        return MainController.errorAlert(err);
+                    },
+                });
+            } catch (e) {
+                return MainController.errorAlert(e);
+            }
+        });
+    };
+
+    // the semantizer of a data source is written by the server alone: a save carries the one of the file read right
+    // before, never the copy the page loaded
+    self.copySavedSemantizers = function (config, callback) {
+        self.loadMappingsFromFile(AIMappingModeler.currentSLSsource, function (readError, savedMapping) {
+            // a mapping never saved has no file
+            if (readError && readError.status != 404) {
+                return callback(readError);
+            }
+            var savedConfig = (savedMapping && savedMapping.options && savedMapping.options.config) || {};
+            ["databaseSources", "csvSources"].forEach(function (dataSourceListName) {
+                var savedDataSources = savedConfig[dataSourceListName] || {};
+                Object.entries(config[dataSourceListName] || {}).forEach(function ([dataSourceName, dataSource]) {
+                    var savedDataSource = savedDataSources[dataSourceName];
+                    delete dataSource.semantizer;
+                    if (savedDataSource && savedDataSource.semantizer) {
+                        dataSource.semantizer = savedDataSource.semantizer;
                     }
-                },
-                error(err) {
-                    return MainController.errorAlert(err);
-                },
+                });
             });
-        } catch (e) {
-            return MainController.errorAlert(e);
-        }
+            callback(null);
+        });
     };
 
     /**

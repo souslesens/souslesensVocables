@@ -22,7 +22,6 @@ import Semantizer_Mapping from "./semantizer_Mapping.js";
 import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 
 /**
- * AIMappingBuild module.
  * Step 7 of Semantizer: builds the whole mapping of the database from the steps 1 to 6, by code only.
  * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
  * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
@@ -31,14 +30,7 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 var AIMappingBuild = (function () {
     var self = {};
 
-    self.classStepKeys = ["masterData", "coreReferenceData", "events"];
-    self.mappedPropertyKinds = ["existingProperty", "newProperty"];
-    // the edge MappingModeler draws from a table to its columns
-    self.tableEdgeColor = "#8f8a8c";
-    self.columnNodeIdLength = 8;
-    self.edgeIdLength = 5;
-    // the kind Lineage lists first, and MappingModeler takes when none is chosen
-    self.restrictionConstraintType = "http://www.w3.org/2002/07/owl#someValuesFrom";
+    self.classStepNames = ["masterData", "coreReferenceData", "events"];
 
     self.showBuildPanel = function () {
         Semantizer.clearStepGraph();
@@ -66,7 +58,7 @@ var AIMappingBuild = (function () {
                 }
             });
         });
-        buildPanel.append(buildButton, $("<div id='aiMappingBuild_report'>"));
+        buildPanel.append(buildButton, $("<div id='semantizer_buildReport'>"));
         $("#semantizer_helpPanel").empty().append(buildPanel);
     };
 
@@ -74,7 +66,7 @@ var AIMappingBuild = (function () {
     // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
-        var ontologyReport = { createdResources: [], createdRestrictions: [], defaults: [], notBuilt: [], noProposalLinks: [] };
+        var ontologyReport = { createdResources: [], createdRestrictions: [], mostProbableOptionLines: [], notBuilt: [], noProposalRelations: [] };
         var classPlan = self.getClassPlan(decidedSemantizer, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='masterData-panel'>");
@@ -87,7 +79,7 @@ var AIMappingBuild = (function () {
             ),
         );
         var reportLists = [
-            { title: "Most probable option taken", lines: ontologyReport.defaults },
+            { title: "Most probable option taken", lines: ontologyReport.mostProbableOptionLines },
             { title: "Left out", lines: ontologyReport.notBuilt },
         ];
         reportLists.forEach(function (reportList) {
@@ -101,10 +93,10 @@ var AIMappingBuild = (function () {
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
         var writtenText = $("<div>");
         // a relation with no property under the superclasses taken would be written without it
-        var noProposalCount = ontologyReport.noProposalLinks.length;
-        if (noProposalCount > 0) {
+        var noProposalRelationCount = ontologyReport.noProposalRelations.length;
+        if (noProposalRelationCount > 0) {
             writeButton.prop("disabled", true);
-            writtenText.text(noProposalCount + " relation(s) with no proposal: right click each one to choose its property or remove it.");
+            writtenText.text(noProposalRelationCount + " relation(s) with no proposal: right click each one to choose its property or remove it.");
         }
         writeButton.on("click", function () {
             writeButton.prop("disabled", true);
@@ -161,20 +153,20 @@ var AIMappingBuild = (function () {
         });
     };
 
-    // a class not written yet has nothing to describe in the source
     self.showOntologyPopupMenu = function (nodeOrEdge, point, event) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         if (!nodeOrEdge || !nodeOrEdge.data) {
             return;
         }
         var html = "";
-        if (nodeOrEdge.data.noProposalLinkId) {
-            Semantizer_GraphPopupMenu.popupMenuRelation = Semantizer.decidedSemantizer.links.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+        if (nodeOrEdge.data.noProposalRelationId) {
+            Semantizer_GraphPopupMenu.popupMenuRelation = Semantizer.decidedSemantizer.links.links.find((relation) => relation.id == nodeOrEdge.data.noProposalRelationId);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation()">Remove</span>';
+            // a class not written yet has nothing to describe in the source
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
-            self.popupMenuNode = nodeOrEdge;
-            html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuNodeInfos()">Node Infos</span>';
+            self.popupMenuClassNode = nodeOrEdge;
+            html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuClassInfos()">Node Infos</span>';
         } else {
             return;
         }
@@ -184,21 +176,21 @@ var AIMappingBuild = (function () {
         PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
     };
 
-    self.showPopupMenuNodeInfos = function () {
+    self.showPopupMenuClassInfos = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        NodeInfosWidget.showNodeInfos(self.popupMenuNode.data.source, self.popupMenuNode, "smallDialogDiv");
+        NodeInfosWidget.showNodeInfos(self.popupMenuClassNode.data.source, self.popupMenuClassNode, "smallDialogDiv");
     };
 
     // the IRI of the class, else of its nearest superclass already in the source: a class not written yet has no ancestor
     // in the model of the source, the Lineage legend colors it as that superclass
-    self.getClassIriInSource = function (classPlan, classLabel) {
-        var classChain = [];
+    self.getClassOrSuperClassIriInSource = function (classPlan, classLabel) {
+        var walkedClassLabels = [];
         var currentClass = classLabel;
-        while (classPlan[currentClass] && classChain.indexOf(currentClass) < 0) {
+        while (classPlan[currentClass] && walkedClassLabels.indexOf(currentClass) < 0) {
             if (classPlan[currentClass].classIri) {
                 return classPlan[currentClass].classIri;
             }
-            classChain.push(currentClass);
+            walkedClassLabels.push(currentClass);
             currentClass = classPlan[currentClass].superClassId;
         }
         return currentClass;
@@ -209,27 +201,27 @@ var AIMappingBuild = (function () {
     self.getOntologyGraph = function (decidedSemantizer, classPlan, ontologyReport) {
         var nodes = [];
         var edges = [];
-        var nodeIds = {};
+        var addedNodeIds = {};
         var source = Semantizer.currentSource;
-        // drawn as Lineage draws classes: a dot colored by the source holding the class
-        var addClassNode = function (nodeId, label, nodeSource, classId, isNewClass) {
-            if (nodeIds[nodeId]) {
+        // drawn as Lineage draws classes
+        var addClassNode = function (nodeId, label, classSource, classIri, isNewClass) {
+            if (addedNodeIds[nodeId]) {
                 return;
             }
-            nodeIds[nodeId] = true;
+            addedNodeIds[nodeId] = true;
             nodes.push({
                 id: nodeId,
                 label: label,
                 shape: Lineage_whiteboard.defaultShape,
                 size: Lineage_whiteboard.defaultShapeSize,
                 shadow: Lineage_whiteboard.nodeShadow,
-                color: Lineage_whiteboard.getSourceColor(nodeSource),
-                data: { id: classId, label: label, source: nodeSource, type: "Class", isNewClass: isNewClass },
+                color: Lineage_whiteboard.getSourceColor(classSource),
+                data: { id: classIri, label: label, source: classSource, type: "Class", isNewClass: isNewClass },
             });
         };
         var plannedClassEntries = Object.entries(classPlan);
         plannedClassEntries.forEach(([classLabel, plannedClass]) =>
-            addClassNode(classLabel, classLabel, plannedClass.classSource || source, self.getClassIriInSource(classPlan, classLabel), !plannedClass.classIri),
+            addClassNode(classLabel, classLabel, plannedClass.classSource || source, self.getClassOrSuperClassIriInSource(classPlan, classLabel), !plannedClass.classIri),
         );
         // a class of the plan names its superclass by IRI, a subclass of a local class by its label, which is a node already
         plannedClassEntries.forEach(function ([classLabel, plannedClass]) {
@@ -246,46 +238,46 @@ var AIMappingBuild = (function () {
                 data: { type: "rdfs:subClassOf" },
             });
         });
-        var links = (decidedSemantizer.links || {}).links || [];
-        links.forEach(function (link) {
-            if (!classPlan[link.fromClass] || !classPlan[link.toClass]) {
+        var relations = (decidedSemantizer.links || {}).links || [];
+        relations.forEach(function (relation) {
+            if (!classPlan[relation.fromClass] || !classPlan[relation.toClass]) {
                 return;
             }
-            var linkChoice = self.getLinkChoice(link, classPlan);
-            var relationText = link.fromClass + " -> " + link.toClass;
-            if (!linkChoice) {
-                ontologyReport.noProposalLinks.push(link);
+            var propertyChoice = self.getRelationPropertyChoice(relation, classPlan);
+            var relationText = relation.fromClass + " -> " + relation.toClass;
+            if (!propertyChoice) {
+                ontologyReport.noProposalRelations.push(relation);
                 edges.push({
-                    id: link.id,
-                    from: link.fromClass,
-                    to: link.toClass,
+                    id: relation.id,
+                    from: relation.fromClass,
+                    to: relation.toClass,
                     label: "no proposal",
                     font: { color: Semantizer_Relations.relationEdgeStyle.vagueColor },
                     color: Semantizer_Relations.relationEdgeStyle.vagueColor,
                     dashes: true,
                     arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
-                    data: { noProposalLinkId: link.id },
+                    data: { noProposalRelationId: relation.id },
                 });
                 return;
             }
-            var linkOption = linkChoice.option;
-            if (!linkChoice.isDecided) {
-                ontologyReport.defaults.push(relationText + ": " + linkOption.propertyLabel + " (" + linkOption.probability + " %)");
+            var propertyOption = propertyChoice.option;
+            if (!propertyChoice.isDecided) {
+                ontologyReport.mostProbableOptionLines.push(relationText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
             }
-            var fromNodeId = linkOption.inverse ? link.toClass : link.fromClass;
-            var toNodeId = linkOption.inverse ? link.fromClass : link.toClass;
+            var fromNodeId = propertyOption.inverse ? relation.toClass : relation.fromClass;
+            var toNodeId = propertyOption.inverse ? relation.fromClass : relation.toClass;
             // drawn as a Lineage restriction
             edges.push({
-                id: link.id,
+                id: relation.id,
                 from: fromNodeId,
                 to: toNodeId,
-                label: linkOption.propertyLabel,
+                label: propertyOption.propertyLabel,
                 font: { color: Lineage_whiteboard.restrictionColor, size: Lineage_whiteboard.restrictionFontSize },
                 color: Lineage_whiteboard.restrictionColor,
                 width: Lineage_whiteboard.restrictionEdgeWidth,
                 dashes: true,
                 arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
-                data: { propertyId: linkOption.propertyIri, propertyLabel: linkOption.propertyLabel },
+                data: { propertyId: propertyOption.propertyIri, propertyLabel: propertyOption.propertyLabel },
             });
         });
         var ontologyGraph = { nodes: nodes, edges: edges };
@@ -293,22 +285,22 @@ var AIMappingBuild = (function () {
     };
 
     // { option, isDecided } of a relation of step 4: among the options whose superclass assumptions hold in the class plan,
-    // the one decided, else the most probable; null when none fits. Steps 5 and 7 take the same property this way
-    self.getLinkChoice = function (link, classPlan) {
-        var fittingOptions = (link.propertyOptions || []).filter(function (option) {
-            var isFitting = Semantizer_Relations.getPropertyOptionAssumptions(option).every(function (assumption) {
+    // the one decided, else the most probable; null when none fits. The ontology step and the build step both call it
+    self.getRelationPropertyChoice = function (relation, classPlan) {
+        var fittingOptions = (relation.propertyOptions || []).filter(function (propertyOption) {
+            var isFitting = Semantizer_Relations.getPropertyOptionAssumptions(propertyOption).every(function (assumption) {
                 var assumedClass = classPlan[assumption.class];
                 return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
             });
             return isFitting;
         });
-        var decidedOption = link.decision ? fittingOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
-        var chosenOption = decidedOption || self.getMostProbableOption(fittingOptions, (option) => option.propertyIri);
+        var decidedOption = relation.decision ? fittingOptions.find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri) : null;
+        var chosenOption = decidedOption || self.getMostProbableOption(fittingOptions, (propertyOption) => propertyOption.propertyIri);
         if (!chosenOption) {
             return null;
         }
-        var linkChoice = { option: chosenOption, isDecided: Boolean(decidedOption) };
-        return linkChoice;
+        var propertyChoice = { option: chosenOption, isDecided: Boolean(decidedOption) };
+        return propertyChoice;
     };
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
@@ -318,9 +310,9 @@ var AIMappingBuild = (function () {
         if (!decidedSemantizer.mapping) {
             return callback("Propose the mapping of step 6 first");
         }
-        var buildReport = { createdResources: [], defaults: [], notBuilt: [] };
+        var buildReport = { createdResources: [], mostProbableOptionLines: [], notBuilt: [] };
         var classPlan = self.getClassPlan(decidedSemantizer, buildReport);
-        var mapping = null;
+        var mappingModelerFile = null;
         var isMappingKept = false;
         var resourceIriByLabel = {};
         async.series(
@@ -330,23 +322,23 @@ var AIMappingBuild = (function () {
                         if (error) {
                             return callbackSeries(error);
                         }
-                        mapping = mappingFile;
+                        mappingModelerFile = mappingFile;
                         callbackSeries();
                     });
                 },
                 function (callbackSeries) {
-                    var oldNodeCount = mapping.nodes ? mapping.nodes.length : 0;
-                    if (oldNodeCount == 0) {
+                    var savedNodeCount = mappingModelerFile.nodes ? mappingModelerFile.nodes.length : 0;
+                    if (savedNodeCount == 0) {
                         return callbackSeries();
                     }
                     var fileName = Semantizer_DataInput.getMappingFileName();
-                    var replaceText =
-                        "The mapping of " + source + " already holds " + oldNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
-                    isMappingKept = !confirm(replaceText);
+                    var replaceConfirmText =
+                        "The mapping of " + source + " already holds " + savedNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
+                    isMappingKept = !confirm(replaceConfirmText);
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    Export.downloadJSON(mapping, fileName);
+                    Export.downloadJSON(mappingModelerFile, fileName);
                     UI.message("Former mapping exported as " + fileName);
                     callbackSeries();
                 },
@@ -367,16 +359,16 @@ var AIMappingBuild = (function () {
                         return callbackSeries();
                     }
                     var mappingGraph = self.getMappingGraph(decidedSemantizer, classPlan, resourceIriByLabel, buildReport);
-                    mapping.nodes = mappingGraph.nodes;
-                    mapping.edges = mappingGraph.edges;
+                    mappingModelerFile.nodes = mappingGraph.nodes;
+                    mappingModelerFile.edges = mappingGraph.edges;
                     // MappingModeler lays out a graph without positions in levels
-                    mapping.positions = {};
+                    mappingModelerFile.positions = {};
                     buildReport.nodeCount = mappingGraph.nodes.length;
                     buildReport.edgeCount = mappingGraph.edges.length;
                     $.ajax({
                         type: "POST",
                         url: Config.apiUrl + "/data/file",
-                        data: { dir: "graphs/", fileName: Semantizer_DataInput.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
+                        data: { dir: "graphs/", fileName: Semantizer_DataInput.getMappingFileName(), data: JSON.stringify(mappingModelerFile, null, 2) },
                         dataType: "json",
                         success: function () {
                             callbackSeries();
@@ -414,13 +406,13 @@ var AIMappingBuild = (function () {
         return mostProbableOption;
     };
 
-    // one class per class label of steps 1 to 3, several entries may hold the same: { classLabel: { classIri, superClassId,
+    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, superClassId,
     // superClassLabel, definition } }, classIri null for a class to create. The local classes the chat added come too, as
     // new classes
-    self.getClassPlan = function (decidedSemantizer, buildReport) {
+    self.getClassPlan = function (decidedSemantizer, report) {
         var classPlan = {};
-        self.classStepKeys.forEach(function (aiProposalsKey) {
-            var stepProposals = decidedSemantizer[aiProposalsKey];
+        self.classStepNames.forEach(function (stepName) {
+            var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;
             }
@@ -444,27 +436,27 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 if (classification.classKind != "newClass") {
-                    buildReport.notBuilt.push(classLabel + ": not classified");
+                    report.notBuilt.push(classLabel + ": not classified");
                     return;
                 }
                 var decision = proposalItem.decision || {};
                 var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getDecidedReadingIndex(proposalItem)];
-                var parentOptions = classification.parentOptions || [];
-                var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
-                if (!superClassParent) {
-                    superClassParent = self.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
-                    if (!superClassParent) {
-                        buildReport.notBuilt.push(classLabel + ": no superclass");
+                var superClassOptions = classification.parentOptions || [];
+                var superClassOption = decision.superClassId ? superClassOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
+                if (!superClassOption) {
+                    superClassOption = self.getMostProbableOption(superClassOptions, (parentOption) => parentOption.parentId);
+                    if (!superClassOption) {
+                        report.notBuilt.push(classLabel + ": no superclass");
                         return;
                     }
-                    buildReport.defaults.push(classLabel + ": subclass of " + superClassParent.parentLabel + " (" + superClassParent.probability + " %)");
+                    report.mostProbableOptionLines.push(classLabel + ": subclass of " + superClassOption.parentLabel + " (" + superClassOption.probability + " %)");
                 }
                 var definition = (reading && reading.definition) || proposalItem.definition;
                 classPlan[classLabel] = {
                     classIri: null,
-                    superClassId: superClassParent.parentId,
-                    superClassLabel: superClassParent.parentLabel,
-                    superClassSource: superClassParent.parentSource,
+                    superClassId: superClassOption.parentId,
+                    superClassLabel: superClassOption.parentLabel,
+                    superClassSource: superClassOption.parentSource,
                     definition: definition,
                 };
             });
@@ -477,32 +469,31 @@ var AIMappingBuild = (function () {
     self.writeNewResources = function (source, classPlan, mappingProposals, buildReport, callback) {
         var classLabels = Object.keys(classPlan);
         var newClassLabels = classLabels.filter((classLabel) => !classPlan[classLabel].classIri);
-        var classDepths = {};
+        var superClassDepthByLabel = {};
         newClassLabels.forEach(function (classLabel) {
-            // a local class names its superclass by IRI, a subclass of a local class by its label
             var classDepth = 0;
             var plannedSuperClass = classPlan[classPlan[classLabel].superClassId];
             while (plannedSuperClass && classDepth < newClassLabels.length) {
                 classDepth++;
                 plannedSuperClass = classPlan[plannedSuperClass.superClassId];
             }
-            classDepths[classLabel] = classDepth;
+            superClassDepthByLabel[classLabel] = classDepth;
         });
-        newClassLabels.sort((classLabel, otherClassLabel) => classDepths[classLabel] - classDepths[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
-        var newPropertyRanges = {};
+        newClassLabels.sort((classLabel, otherClassLabel) => superClassDepthByLabel[classLabel] - superClassDepthByLabel[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
+        var rangeByNewPropertyName = {};
         // the ontology step writes the classes before any mapping is proposed
         var classMappings = mappingProposals ? mappingProposals.classMappings : [];
         classMappings.forEach(function (classMapping) {
             classMapping.columnMappings.forEach(function (columnMapping) {
-                var option = self.getColumnOption(columnMapping);
+                var option = self.getChosenColumnOption(columnMapping);
                 if (option && option.kind == "newProperty" && option.newPropertyName) {
-                    newPropertyRanges[option.newPropertyName] = option.range;
+                    rangeByNewPropertyName[option.newPropertyName] = option.range;
                 }
             });
         });
         var newResources = [];
         newClassLabels.forEach((classLabel) => newResources.push({ label: classLabel, resourceType: "owl:Class" }));
-        Object.keys(newPropertyRanges).forEach((propertyName) => newResources.push({ label: propertyName, resourceType: "owl:DatatypeProperty" }));
+        Object.keys(rangeByNewPropertyName).forEach((propertyName) => newResources.push({ label: propertyName, resourceType: "owl:DatatypeProperty" }));
 
         var resourceIriByLabel = {};
         var fromStr = Sparql_common.getFromStr(source, false, true);
@@ -555,7 +546,7 @@ var AIMappingBuild = (function () {
                     }
                     // written as createResource_bot writes a datatype property
                     var propertyIri = common.getURI(newResource.label, source, "fromLabel");
-                    var propertyRange = newPropertyRanges[newResource.label] || "xsd:string";
+                    var propertyRange = rangeByNewPropertyName[newResource.label] || "xsd:string";
                     var propertyTriples = [
                         { subject: propertyIri, predicate: "rdf:type", object: "owl:DatatypeProperty" },
                         { subject: propertyIri, predicate: "rdfs:label", object: Sparql_common.formatStringForTriple(newResource.label) },
@@ -565,8 +556,8 @@ var AIMappingBuild = (function () {
                         if (error) {
                             return onResourceWritten(error);
                         }
-                        var modelData = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: newResource.label, range: propertyRange } } };
-                        OntologyModels.updateModel(source, modelData, {}, function (error) {
+                        var addedModelProperties = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: newResource.label, range: propertyRange } } };
+                        OntologyModels.updateModel(source, addedModelProperties, {}, function (error) {
                             onResourceWritten(error, propertyIri);
                         });
                     });
@@ -597,83 +588,85 @@ var AIMappingBuild = (function () {
         if (restrictionEdges.length == 0) {
             return callback();
         }
-        var getRestrictionKey = (subjectClassIri, propertyIri, targetClassIri) => subjectClassIri + " " + propertyIri + " " + targetClassIri;
-        var edgeRestrictions = restrictionEdges.map(function (edge) {
-            var edgeRestriction = {
+        // the kind Lineage lists first, and MappingModeler takes when none is chosen
+        var restrictionConstraintType = "http://www.w3.org/2002/07/owl#someValuesFrom";
+        var getRestrictionSignature = (subjectClassIri, propertyIri, targetClassIri) => subjectClassIri + " " + propertyIri + " " + targetClassIri;
+        var plannedRestrictions = restrictionEdges.map(function (edge) {
+            var plannedRestriction = {
                 edge: edge,
                 subjectClassIri: self.getWrittenClassIri(classPlan, resourceIriByLabel, edge.from),
                 propertyIri: edge.data.propertyId,
                 targetClassIri: self.getWrittenClassIri(classPlan, resourceIriByLabel, edge.to),
             };
-            return edgeRestriction;
+            return plannedRestriction;
         });
-        var subjectClassIris = edgeRestrictions.map((edgeRestriction) => edgeRestriction.subjectClassIri);
+        var subjectClassIris = plannedRestrictions.map((plannedRestriction) => plannedRestriction.subjectClassIri);
         Sparql_OWL.getObjectRestrictions(source, subjectClassIris, {}, function (error, sourceRestrictions) {
             if (error) {
                 return callback(error);
             }
             // in the source, then written by this run: two relations of step 4 may give the same restriction
-            var writtenRestrictionKeys = {};
+            var writtenRestrictionSignatures = {};
             sourceRestrictions.forEach(function (sourceRestriction) {
-                writtenRestrictionKeys[getRestrictionKey(sourceRestriction.subject.value, sourceRestriction.prop.value, sourceRestriction.value.value)] = true;
+                writtenRestrictionSignatures[getRestrictionSignature(sourceRestriction.subject.value, sourceRestriction.prop.value, sourceRestriction.value.value)] = true;
             });
-            var restrictionWriteTriples = [];
-            var modelData = { restrictions: {} };
+            var newRestrictionTriples = [];
+            var addedModelRestrictions = { restrictions: {} };
             var createdRestrictionTexts = [];
-            edgeRestrictions.forEach(function (edgeRestriction) {
-                var edge = edgeRestriction.edge;
-                var propertyIri = edgeRestriction.propertyIri;
-                var restrictionKey = getRestrictionKey(edgeRestriction.subjectClassIri, propertyIri, edgeRestriction.targetClassIri);
-                if (writtenRestrictionKeys[restrictionKey]) {
+            plannedRestrictions.forEach(function (plannedRestriction) {
+                var edge = plannedRestriction.edge;
+                var propertyIri = plannedRestriction.propertyIri;
+                var restrictionSignature = getRestrictionSignature(plannedRestriction.subjectClassIri, propertyIri, plannedRestriction.targetClassIri);
+                if (writtenRestrictionSignatures[restrictionSignature]) {
                     return;
                 }
-                writtenRestrictionKeys[restrictionKey] = true;
+                writtenRestrictionSignatures[restrictionSignature] = true;
                 var restrictionTriples = Lineage_createRelation.getRestrictionTriples(
-                    edgeRestriction.subjectClassIri,
-                    edgeRestriction.targetClassIri,
-                    self.restrictionConstraintType,
+                    plannedRestriction.subjectClassIri,
+                    plannedRestriction.targetClassIri,
+                    restrictionConstraintType,
                     null,
                     propertyIri,
                 );
                 var metaDataOptions = { domainSourceLabel: classPlan[edge.from].classSource || source, rangeSourceLabel: classPlan[edge.to].classSource || source };
                 var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "Semantizer", "candidate", metaDataOptions);
-                restrictionWriteTriples = restrictionWriteTriples.concat(restrictionTriples, metaDataTriples);
-                if (!modelData.restrictions[propertyIri]) {
-                    modelData.restrictions[propertyIri] = [];
+                newRestrictionTriples = newRestrictionTriples.concat(restrictionTriples, metaDataTriples);
+                if (!addedModelRestrictions.restrictions[propertyIri]) {
+                    addedModelRestrictions.restrictions[propertyIri] = [];
                 }
-                modelData.restrictions[propertyIri].push({
-                    domain: edgeRestriction.subjectClassIri,
-                    range: edgeRestriction.targetClassIri,
+                addedModelRestrictions.restrictions[propertyIri].push({
+                    domain: plannedRestriction.subjectClassIri,
+                    range: plannedRestriction.targetClassIri,
                     domainLabel: edge.from,
                     rangeLabel: edge.to,
-                    constraintType: self.restrictionConstraintType,
-                    constraintTypeLabel: Sparql_common.getLabelFromURI(self.restrictionConstraintType),
+                    constraintType: restrictionConstraintType,
+                    constraintTypeLabel: Sparql_common.getLabelFromURI(restrictionConstraintType),
                     blankNodeId: restrictionTriples.blankNode,
                 });
                 createdRestrictionTexts.push(edge.from + " " + edge.data.propertyLabel + " " + edge.to);
             });
-            if (restrictionWriteTriples.length == 0) {
+            if (newRestrictionTriples.length == 0) {
                 return callback();
             }
-            Sparql_generic.insertTriples(source, restrictionWriteTriples, null, function (error) {
+            Sparql_generic.insertTriples(source, newRestrictionTriples, null, function (error) {
                 if (error) {
                     return callback(error);
                 }
                 ontologyReport.createdRestrictions = createdRestrictionTexts;
                 // updateModel appends only to a property the model already lists
                 var modelRestrictions = Config.ontologiesVocabularyModels[source].restrictions;
-                Object.keys(modelData.restrictions).forEach(function (propertyIri) {
+                Object.keys(addedModelRestrictions.restrictions).forEach(function (propertyIri) {
                     if (!modelRestrictions[propertyIri]) {
                         modelRestrictions[propertyIri] = [];
                     }
                 });
-                OntologyModels.updateModel(source, modelData, {}, callback);
+                OntologyModels.updateModel(source, addedModelRestrictions, {}, callback);
             });
         });
     };
 
     // the option the user applied on the card of step 6, else the most probable one
-    self.getColumnOption = function (columnMapping) {
+    self.getChosenColumnOption = function (columnMapping) {
         var decidedOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : null;
         if (decidedOption) {
             return decidedOption;
@@ -683,7 +676,7 @@ var AIMappingBuild = (function () {
     };
 
     // the instance applied on the card of step 6, else the one of the AI
-    self.getClassInstance = function (classMapping) {
+    self.getChosenInstance = function (classMapping) {
         var instance = classMapping.decision ? classMapping.decision.instance : classMapping.instance;
         return instance;
     };
@@ -699,40 +692,45 @@ var AIMappingBuild = (function () {
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var virtualColumnLegendItem = Semantizer_Classes.getLegendItem("VirtualColumn");
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
+        var mappedPropertyKinds = ["existingProperty", "newProperty"];
+        // the edge MappingModeler draws from a table to its columns
+        var tableToColumnEdgeColor = "#8f8a8c";
+        // lengths of the random ids MappingModeler gives
+        var randomIdLength = { columnNode: 8, edge: 5 };
         var mappingGraph = { nodes: [], edges: [] };
-        var graphIds = {};
-        var propertyEdgeKeys = {};
-        var identifierNodeByClass = {};
+        var addedNodeIds = {};
+        var drawnPropertyEdgeSignatures = {};
+        var identifierNodeByClassLabel = {};
         var columnNodeByTableColumn = {};
-        var tableColumns = {};
+        var columnsByTable = {};
         var detectedForeignKeys = decidedSemantizer.foreignKeys || [];
 
         var addNode = function (node) {
-            if (graphIds[node.id]) {
+            if (addedNodeIds[node.id]) {
                 return;
             }
-            graphIds[node.id] = true;
+            addedNodeIds[node.id] = true;
             mappingGraph.nodes.push(node);
         };
         var addEdge = function (edge) {
-            edge.id = common.getRandomHexaId(self.edgeIdLength);
+            edge.id = common.getRandomHexaId(randomIdLength.edge);
             mappingGraph.edges.push(edge);
         };
         // a column node of a table typed by its class; the callers check no node holds this table and column yet
-        var addColumnNode = function (table, column, nodeType, classLabel, columnData) {
+        var addColumnNode = function (table, column, nodeType, classLabel, columnNodeFields) {
             var legendItem = nodeType == "VirtualColumn" ? virtualColumnLegendItem : columnLegendItem;
             var columnNode = {
-                id: common.getRandomHexaId(self.columnNodeIdLength),
+                id: common.getRandomHexaId(randomIdLength.columnNode),
                 label: column,
                 shape: legendItem.shape,
                 color: legendItem.color,
                 level: 2,
                 data: { id: column, label: column, type: nodeType, dataTable: table, datasource: datasourceId },
             };
-            Object.keys(columnData).forEach((dataKey) => (columnNode.data[dataKey] = columnData[dataKey]));
+            Object.keys(columnNodeFields).forEach((fieldName) => (columnNode.data[fieldName] = columnNodeFields[fieldName]));
             addNode(MappingColumnsGraph.getVisjsTableNode(table));
             addNode(columnNode);
-            addEdge({ from: table, to: columnNode.id, color: self.tableEdgeColor });
+            addEdge({ from: table, to: columnNode.id, color: tableToColumnEdgeColor });
             var classIri = self.getWrittenClassIri(classPlan, resourceIriByLabel, classLabel);
             var classSource = classPlan[classLabel].classSource || source;
             addNode({
@@ -750,7 +748,7 @@ var AIMappingBuild = (function () {
         // the column giving the URI of a class in a table: its identifier column, else the column of the table holding the
         // same values, by name or by the one foreign key detected on the identifier; null when none, or two keys, give it
         var getClassColumn = function (classLabel, table) {
-            var identifierNode = identifierNodeByClass[classLabel];
+            var identifierNode = identifierNodeByClassLabel[classLabel];
             if (!identifierNode) {
                 return null;
             }
@@ -758,22 +756,22 @@ var AIMappingBuild = (function () {
             if (identifierNode.data.dataTable == table) {
                 return identifierColumn;
             }
-            // a blank node per row is only had in its own table
+            // a blank node per row exists only in its own table
             if (identifierNode.data.type != "Column") {
                 return null;
             }
-            if (tableColumns[table] && tableColumns[table].includes(identifierColumn)) {
+            if (columnsByTable[table] && columnsByTable[table].includes(identifierColumn)) {
                 return identifierColumn;
             }
-            var referencingKeys = detectedForeignKeys.filter(
+            var referencingForeignKeys = detectedForeignKeys.filter(
                 (foreignKey) => foreignKey.table == table && foreignKey.referencedTable == identifierNode.data.dataTable && foreignKey.referencedColumn == identifierColumn,
             );
-            var referencingColumn = referencingKeys.length == 1 ? referencingKeys[0].column : null;
+            var referencingColumn = referencingForeignKeys.length == 1 ? referencingForeignKeys[0].column : null;
             return referencingColumn;
         };
         // the node of a class on a column of a table, added as a column of the same values as the identifier of the class
         var getClassNode = function (classLabel, table, column) {
-            var identifierNode = identifierNodeByClass[classLabel];
+            var identifierNode = identifierNodeByClassLabel[classLabel];
             if (identifierNode.data.dataTable == table && identifierNode.data.id == column) {
                 return identifierNode;
             }
@@ -781,21 +779,21 @@ var AIMappingBuild = (function () {
             if (existingNode) {
                 return existingNode;
             }
-            var valueNode = addColumnNode(table, column, "Column", classLabel, {
+            var sameValuesColumnNode = addColumnNode(table, column, "Column", classLabel, {
                 uriType: identifierNode.data.uriType,
                 prefixURI: identifierNode.data.prefixURI,
                 definedInColumn: identifierNode.id,
                 otherPredicates: [],
             });
-            return valueNode;
+            return sameValuesColumnNode;
         };
 
         classMappings.forEach(function (classMapping) {
-            var instance = self.getClassInstance(classMapping);
+            var instance = self.getChosenInstance(classMapping);
             var columns = instance ? instance.identifierColumns.slice() : [];
             classMapping.columnMappings.forEach((columnMapping) => columnMapping.columns.forEach((column) => columns.push(column)));
             classMapping.unmappedColumns.forEach((unmappedColumn) => columns.push(unmappedColumn.column));
-            tableColumns[classMapping.table] = (tableColumns[classMapping.table] || []).concat(columns);
+            columnsByTable[classMapping.table] = (columnsByTable[classMapping.table] || []).concat(columns);
         });
 
         // the identifier columns first: the value columns and the relations of a class may sit on the identifier of another
@@ -805,13 +803,13 @@ var AIMappingBuild = (function () {
                 buildReport.notBuilt.push(classLabel + ": its class is not built");
                 return;
             }
-            var instance = self.getClassInstance(classMapping);
+            var instance = self.getChosenInstance(classMapping);
             if (!instance) {
                 buildReport.notBuilt.push(classLabel + ": no instance proposed in step 6");
                 return;
             }
             if (!classMapping.decision) {
-                buildReport.defaults.push(classLabel + ": mapping of step 6 not applied, the options of the AI taken");
+                buildReport.mostProbableOptionLines.push(classLabel + ": mapping of step 6 not applied, the options of the AI taken");
             }
             var identifierColumns = instance.identifierColumns;
             if (identifierColumns.length > 1) {
@@ -819,31 +817,30 @@ var AIMappingBuild = (function () {
                 buildReport.notBuilt.push(classLabel + ": URI from " + identifierColumns[0] + " only, " + leftOutColumns.join(", ") + " left out");
             }
             var identifierColumn = identifierColumns[0];
-            var columnData = { uriType: instance.uriType, prefixURI: instance.prefixURI || "", baseURI: "", rdfType: "owl:NamedIndividual", isMainColumn: true, otherPredicates: [] };
+            var columnNodeFields = { uriType: instance.uriType, prefixURI: instance.prefixURI || "", baseURI: "", rdfType: "owl:NamedIndividual", isMainColumn: true, otherPredicates: [] };
             if (instance.labelColumn) {
-                columnData.rdfsLabel = instance.labelColumn;
+                columnNodeFields.rdfsLabel = instance.labelColumn;
             }
-            // a class without identifier is a blank node per row
             var nodeType = identifierColumn ? "Column" : "VirtualColumn";
-            var nodeColumn = identifierColumn || classLabel;
-            if (columnNodeByTableColumn[classMapping.table + "." + nodeColumn]) {
-                buildReport.notBuilt.push(classLabel + ": " + classMapping.table + "." + nodeColumn + " already gives another class");
+            var identifierNodeColumn = identifierColumn || classLabel;
+            if (columnNodeByTableColumn[classMapping.table + "." + identifierNodeColumn]) {
+                buildReport.notBuilt.push(classLabel + ": " + classMapping.table + "." + identifierNodeColumn + " already gives another class");
                 return;
             }
-            identifierNodeByClass[classLabel] = addColumnNode(classMapping.table, nodeColumn, nodeType, classLabel, columnData);
+            identifierNodeByClassLabel[classLabel] = addColumnNode(classMapping.table, identifierNodeColumn, nodeType, classLabel, columnNodeFields);
         });
 
         classMappings.forEach(function (classMapping) {
-            if (!identifierNodeByClass[classMapping.classLabel]) {
+            if (!identifierNodeByClassLabel[classMapping.classLabel]) {
                 return;
             }
             classMapping.columnMappings.forEach(function (columnMapping) {
-                var option = self.getColumnOption(columnMapping);
+                var option = self.getChosenColumnOption(columnMapping);
                 var columnsText = classMapping.table + "." + columnMapping.columns.join(", ");
                 if (!option || option.kind == "unmapped") {
                     return;
                 }
-                if (!self.mappedPropertyKinds.includes(option.kind)) {
+                if (!mappedPropertyKinds.includes(option.kind)) {
                     buildReport.notBuilt.push(columnsText + ": " + Semantizer_Mapping.mappingKindLabels[option.kind] + ", to map by hand");
                     return;
                 }
@@ -868,55 +865,55 @@ var AIMappingBuild = (function () {
             });
         });
 
-        var links = decidedSemantizer.links ? decidedSemantizer.links.links : [];
-        links.forEach(function (link) {
-            var linkText = link.fromClass + " -> " + link.toClass;
-            var linkChoice = self.getLinkChoice(link, classPlan);
-            if (!linkChoice) {
-                buildReport.notBuilt.push(linkText + ": no property");
+        var relations = decidedSemantizer.links ? decidedSemantizer.links.links : [];
+        relations.forEach(function (relation) {
+            var relationText = relation.fromClass + " -> " + relation.toClass;
+            var propertyChoice = self.getRelationPropertyChoice(relation, classPlan);
+            if (!propertyChoice) {
+                buildReport.notBuilt.push(relationText + ": no property");
                 return;
             }
-            var propertyOption = linkChoice.option;
-            var foreignKey = link.foreignKey;
+            var propertyOption = propertyChoice.option;
+            var foreignKey = relation.foreignKey;
             if (foreignKey && foreignKey.columns.length > 1) {
-                buildReport.notBuilt.push(linkText + ": key of " + foreignKey.columns.length + " columns");
+                buildReport.notBuilt.push(relationText + ": key of " + foreignKey.columns.length + " columns");
                 return;
             }
-            var table = foreignKey ? foreignKey.table : link.sameRowTable;
+            var table = foreignKey ? foreignKey.table : relation.sameRowTable;
             if (!table) {
-                var [rowColumnTable] = link.rowColumns[0].split(".");
+                var [rowColumnTable] = relation.rowColumns[0].split(".");
                 table = rowColumnTable;
             }
             var toColumn = null;
             if (foreignKey) {
-                var referencedNode = identifierNodeByClass[link.toClass];
+                var referencedNode = identifierNodeByClassLabel[relation.toClass];
                 var isReferencingIdentifier = Boolean(referencedNode) && referencedNode.data.id == foreignKey.referencedColumns[0];
                 if (!isReferencingIdentifier) {
-                    buildReport.notBuilt.push(linkText + ": " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[0] + " is not the identifier of " + link.toClass);
+                    buildReport.notBuilt.push(relationText + ": " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[0] + " is not the identifier of " + relation.toClass);
                     return;
                 }
                 toColumn = foreignKey.columns[0];
             } else {
-                toColumn = getClassColumn(link.toClass, table);
+                toColumn = getClassColumn(relation.toClass, table);
             }
-            var fromColumn = getClassColumn(link.fromClass, table);
+            var fromColumn = getClassColumn(relation.fromClass, table);
             if (!fromColumn || !toColumn) {
-                buildReport.notBuilt.push(linkText + ": no column of " + (fromColumn ? link.toClass : link.fromClass) + " in " + table);
+                buildReport.notBuilt.push(relationText + ": no column of " + (fromColumn ? relation.toClass : relation.fromClass) + " in " + table);
                 return;
             }
-            if (!linkChoice.isDecided) {
-                buildReport.defaults.push(linkText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
+            if (!propertyChoice.isDecided) {
+                buildReport.mostProbableOptionLines.push(relationText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
             }
-            var fromNode = getClassNode(link.fromClass, table, fromColumn);
-            var toNode = getClassNode(link.toClass, table, toColumn);
+            var fromNode = getClassNode(relation.fromClass, table, fromColumn);
+            var toNode = getClassNode(relation.toClass, table, toColumn);
             var subjectNode = propertyOption.inverse ? toNode : fromNode;
             var objectNode = propertyOption.inverse ? fromNode : toNode;
             // the same relation proposed twice, from two keys of one table, is drawn once
-            var propertyEdgeKey = subjectNode.id + " " + propertyOption.propertyIri + " " + objectNode.id;
-            if (propertyEdgeKeys[propertyEdgeKey]) {
+            var propertyEdgeSignature = subjectNode.id + " " + propertyOption.propertyIri + " " + objectNode.id;
+            if (drawnPropertyEdgeSignatures[propertyEdgeSignature]) {
                 return;
             }
-            propertyEdgeKeys[propertyEdgeKey] = true;
+            drawnPropertyEdgeSignatures[propertyEdgeSignature] = true;
             var property = { source: propertyOption.propertySource };
             var edge = MappingColumnsGraph.getVisjsObjectPropertyEdge(subjectNode.id, objectNode.id, propertyOption.propertyLabel, "arrow", property, propertyOption.propertyIri);
             addEdge(edge);
@@ -925,12 +922,12 @@ var AIMappingBuild = (function () {
     };
 
     self.showBuildReport = function (buildReport) {
-        var reportDiv = $("#aiMappingBuild_report").empty();
+        var reportDiv = $("#semantizer_buildReport").empty();
         var builtText =
             "Mapping built: " + buildReport.nodeCount + " nodes, " + buildReport.edgeCount + " edges, " + buildReport.createdResources.length + " classes and properties created in the source.";
         reportDiv.append($("<div>").text(builtText));
         var reportLists = [
-            { title: "Most probable option taken", lines: buildReport.defaults },
+            { title: "Most probable option taken", lines: buildReport.mostProbableOptionLines },
             { title: "To do by hand in MappingModeler", lines: buildReport.notBuilt },
         ];
         reportLists.forEach(function (reportList) {
@@ -941,11 +938,11 @@ var AIMappingBuild = (function () {
             reportList.lines.forEach((line) => listDetails.append($("<div>").text("- " + line)));
             reportDiv.append(listDetails);
         });
-        var openButton = $("<button type='button' class='slsv-button-1'>").text("Open in MappingModeler");
-        openButton.on("click", function () {
+        var openMappingModelerButton = $("<button type='button' class='slsv-button-1'>").text("Open in MappingModeler");
+        openMappingModelerButton.on("click", function () {
             MainController.onToolSelect("MappingModeler");
         });
-        reportDiv.append(openButton);
+        reportDiv.append(openMappingModelerButton);
     };
 
     return self;

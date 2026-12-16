@@ -141,7 +141,7 @@ var Semantizer_AllProposalsTable = (function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
         var tablesByClassLabel = (decidedSemantizer.events || {}).classTables || {};
-        AIMappingBuild.classStepKeys.forEach(function (stepName) {
+        AIMappingBuild.classStepNames.forEach(function (stepName) {
             var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;

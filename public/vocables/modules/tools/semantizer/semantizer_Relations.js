@@ -1001,7 +1001,7 @@ var Semantizer_Relations = (function () {
     // chosen in step 4 is a trial: the next generation of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
-        AIMappingBuild.classStepKeys.forEach(function (stepName) {
+        AIMappingBuild.classStepNames.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             if (isDecisionApplied || !stepProposals) {
                 return;

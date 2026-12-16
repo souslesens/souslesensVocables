@@ -13,7 +13,7 @@ var Semantizer_RelationCard = (function () {
 
     // a class node focuses its relations, a click on empty space clears them; an edge opens the card of its first
     // relation; a class is decided in its own step
-    self.showRelationCard = function (nodeOrEdge, clickPoint) {
+    self.onRelationGraphClick = function (nodeOrEdge, clickPoint) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         // vis takes an edge only within a few pixels of its line, never on its label
         var clickedNodeOrEdgeId = nodeOrEdge ? nodeOrEdge.id : Semantizer_Relations.getShownRelationEdgeAt(clickPoint);
@@ -146,14 +146,14 @@ var Semantizer_RelationCard = (function () {
         propertyOptionsDiv.append($("<div class='semantizer-cardSectionTitle'>").text("Property"));
         var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(relation, superClassAssumption);
         edgePropertyOptions.forEach(function (propertyOption) {
-            var isSelected = Boolean(relation.decision) && propertyOption.propertyIri == relation.decision.propertyIri;
+            var isDecidedOption = Boolean(relation.decision) && propertyOption.propertyIri == relation.decision.propertyIri;
             var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", propertyOption.probability + "%");
             var probabilityGauge = $("<div class='semantizer-probability'>").append(
                 $("<div class='semantizer-probabilityBar'>").append(probabilityFill),
                 $("<span>").text(propertyOption.probability + "%"),
             );
             var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.inverse ? " (inverse)" : "");
-            var propertyOptionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isSelected);
+            var propertyOptionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isDecidedOption);
             propertyOptionButton.toggleClass("semantizer-pointedOption", propertyOption.propertyIri == pointedPropertyIri);
             propertyOptionButton.append($("<div class='semantizer-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));
             propertyOptionButton.on("click", function () {

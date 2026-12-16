@@ -206,7 +206,7 @@ var Semantizer_Relations = (function () {
         Semantizer.destroyStepGraph();
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
-            onclickFn: Semantizer_RelationCard.showRelationCard,
+            onclickFn: Semantizer_RelationCard.onRelationGraphClick,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);

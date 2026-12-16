@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessImportantClasses } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { guessCoreReferenceData } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -18,26 +18,26 @@ export default function () {
             }
             // the page shows the steps as it shows those of the key detection
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Important classes: " + stepText });
+                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Core reference data: " + stepText });
             };
-            const guessed = await guessImportantClasses(source, databaseId, found.userInfo, tellStep);
+            const guessed = await guessCoreReferenceData(source, databaseId, found.userInfo, tellStep);
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
             res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
         } catch (error) {
-            console.error("semantizer/importantClasses route error:", error);
+            console.error("semantizer/coreReferenceData route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
         }
     }
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the important classes of the business around the master data of a database, step 2 of Semantizer",
+        summary: "Guess the core reference data of the business around the master data of a database, step 2 of Semantizer",
         description:
             "The model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +
             "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as semantizer.aiProposals.coreReferenceData, in place of the classes proposed before and their decisions; the classes the user added stay.",
-        operationId: "semantizerImportantClasses",
+        operationId: "semantizerCoreReferenceData",
         parameters: [
             {
                 name: "body",

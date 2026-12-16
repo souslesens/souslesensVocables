@@ -316,7 +316,7 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
+    const classGuessList = [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess, eventsGuess];
     const { mappedClasses } = getMappedClasses(classGuesses, eventsGuess);
     const links = decidedSemantizer.linksGuess?.links || [];
     const classMappings = mappedClasses.map(function (mappedClass) {

@@ -1,13 +1,12 @@
 // the semantizer of a database, as the mapping stores it (see docs/docs/developpement/codedoc/semantizer.md), and its
 // decided view: the shape the pages, the prompts and the chat read, each step with the user's decisions applied
 
-// the steps by their key in aiProposals and userAdditions; step 2, core reference data, keeps its former name
-// importantClasses everywhere else, the client, the chat and the view, until they are renamed too
-const stepByStepName = { masterData: "masterData", importantClasses: "coreReferenceData", events: "events", links: "links", mapping: "mapping" };
+// the steps by their key in aiProposals and userAdditions, in their order
+const proposalSteps = ["masterData", "coreReferenceData", "events", "links", "mapping"];
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "events"];
-const viewKeyByStep = { masterData: "masterDataGuess", coreReferenceData: "importantClassesGuess", events: "eventsGuess", links: "linksGuess", mapping: "mappingGuess" };
-const entryListNameByStep = { masterData: "masterData", coreReferenceData: "importantClasses", events: "eventClasses" };
+const viewKeyByStep = { masterData: "masterDataGuess", coreReferenceData: "coreReferenceDataGuess", events: "eventsGuess", links: "linksGuess", mapping: "mappingGuess" };
+const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", events: "eventClasses" };
 const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", events: "e" };
 // what the user made, in a list of the AI or of his own
 const userIdPrefix = "u";
@@ -99,9 +98,9 @@ function withoutDecision(proposedItem) {
     return itemWithoutDecision;
 }
 
-// the entries of a step view: the master data of step 1, the important classes of step 2, the event classes of step 3
+// the entries of a step view: the master data of step 1, the core reference data of step 2, the event classes of step 3
 function getGuessEntries(guess) {
-    const guessEntries = guess.masterData || guess.importantClasses || guess.eventClasses;
+    const guessEntries = guess.masterData || guess.coreReferenceData || guess.eventClasses;
     return guessEntries;
 }
 
@@ -381,7 +380,7 @@ function getMappedClasses(classGuesses, eventsGuess) {
         }
         mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
     };
-    [classGuesses.masterDataGuess, classGuesses.importantClassesGuess].forEach(function (guess) {
+    [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess].forEach(function (guess) {
         getGuessEntries(guess).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, guess);
             const tables = eventsGuess.classTables[classLabel] || [];
@@ -509,14 +508,14 @@ function getDecidedSemantizer(storedSemantizer) {
     if (semantizer.aiProposals.links) {
         decidedSemantizer.linksGuess = getDecidedLinksStep(semantizer, classLabelById, eventLabelById);
     }
-    if (semantizer.aiProposals.mapping && eventsView && decidedSemantizer.importantClassesGuess) {
+    if (semantizer.aiProposals.mapping && eventsView && decidedSemantizer.coreReferenceDataGuess) {
         decidedSemantizer.mappingGuess = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);
     }
     return decidedSemantizer;
 }
 
 export {
-    stepByStepName,
+    proposalSteps,
     classSteps,
     viewKeyByStep,
     entryListNameByStep,

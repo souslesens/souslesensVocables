@@ -41,7 +41,7 @@ flowchart TD
     subgraph S1[1. Master data]
         a1[Domain + main objects<br/>and their tables]:::ai --> a2[Readings tested<br/>on the data]:::ai --> a3[Superclass options]:::ai --> a4[Choose reading<br/>and superclass]:::user
     end
-    subgraph S23[2. Important classes, 3. Orchestration classes]
+    subgraph S23[2. Core reference data, 3. Orchestration classes]
         b1[Same pipeline as step 1,<br/>starting from your choices]:::ai --> b2[Choose reading<br/>and superclass]:::user
     end
     subgraph S4[4. Relations]
@@ -250,7 +250,7 @@ flowchart TD
 - **On failure** (ontologies not prepared, model error, classification refused) the step is only logged on the server
   and `masterDataGuess` stays empty; it is asked again at the next opening, after a server restart.
 
-### Step 2: important classes
+### Step 2: core reference data
 
 - **In:** the decided master data, and why you decided them (what you asked in the chat is kept).
 - **The AI:** the other objects of the business around the master data, with the same readings and superclass options.
@@ -414,7 +414,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
 | Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
 | Server  | `semantizerView.js`                            | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied   |
-| Server  | `masterData.js`                                | Steps 1 and 2 (master data, important classes) and every change of a guess, from a card or from the chat                                              |
+| Server  | `masterData.js`                                | Steps 1 and 2 (master data, core reference data) and every change of a guess, from a card or from the chat                                              |
 | Server  | `linksGuess.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
 | Server  | `mappingGuess.js`                              | Step 6: how each row and each column of a table becomes RDF                                                                                           |
 | Server  | `prompts/*.md`                                 | One prompt per question asked to the AI                                                                                                               |
@@ -425,7 +425,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 flowchart TD
     prep[Preparation<br/>upper ontologies, samples] --> keys[Key detection<br/>keys found in the data]
     keys --> s1[1. Master data]
-    s1 --> s2[2. Important classes]
+    s1 --> s2[2. Core reference data]
     s2 --> s3[3. Orchestration classes]
     s3 --> s4[4. Semantic relations]
     s4 --> s5[5. Ontology<br/>written in the source]
@@ -465,7 +465,7 @@ flowchart TD
     mapping -->|decided mappings| s7[Step 7: write the<br/>MappingModeler mapping]
 ```
 
-Steps 1 to 3 differ by their first prompt only (`master_data_guess.md`, `important_classes_guess.md`,
+Steps 1 to 3 differ by their first prompt only (`master_data_guess.md`, `core_reference_data_guess.md`,
 `events_guess.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
 nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
 of each link. A step that runs long reads the semantizer again right before writing its guess, so a change made meanwhile
@@ -520,7 +520,7 @@ flowchart LR
 - **A step guessed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a link
   whose class is gone, which is dropped and said.
 - **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
-  chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterDataGuess`, `importantClassesGuess`,
+  chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterDataGuess`, `coreReferenceDataGuess`,
   `eventsGuess`, `linksGuess`, `mappingGuess`, with the items deleted left out and the additions of the user after
   those of the AI.
 - **Only the server writes it.** The file is read again right before each write and written whole, through a temporary

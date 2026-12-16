@@ -64,9 +64,9 @@ var Semantizer_Relations = (function () {
         var linkKeyDashes = { declared: false, ai: [8, 6], row: [2, 5] };
         // an arrow joining links on several kinds of key is drawn with the first kind of this order among them
         var linkKeyKindOrder = ["declared", "ai", "row"];
-        // the orchestration classes join the other classes: they sit at the center, the master data around them, the important classes
+        // the orchestration classes join the other classes: they sit at the center, the master data around them, the core reference data
         // outside
-        var linkRingOrder = ["eventsGuess", "masterDataGuess", "importantClassesGuess"];
+        var linkRingOrder = ["eventsGuess", "masterDataGuess", "coreReferenceDataGuess"];
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var linkClasses = [];
         self.linkNodeIdByLabel = {};
@@ -74,7 +74,7 @@ var Semantizer_Relations = (function () {
         Semantizer.entryByNodeId = {};
         self.decidedSuperClassByClass = {};
         self.superClassOptionsByClass = {};
-        ["masterDataGuess", "importantClassesGuess", "eventsGuess"].forEach(function (guessKey) {
+        ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"].forEach(function (guessKey) {
             var stepGuess = Semantizer.decidedSemantizer[guessKey];
             if (!stepGuess) {
                 return;

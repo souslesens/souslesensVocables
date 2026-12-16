@@ -60,7 +60,7 @@ export default function () {
                     "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The master data or the important classes are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The master data or the core reference data are not guessed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

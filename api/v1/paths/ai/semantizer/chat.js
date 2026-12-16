@@ -23,7 +23,7 @@ const superClassOptionInputs = {
 const changeGuessTool = {
     name: "change_guess",
     description:
-        "Change a guess of Semantizer as the user asks: the master data of step 1, the important classes of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
+        "Change a guess of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
         "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
@@ -82,7 +82,7 @@ const changeGuessTool = {
                 description:
                     "Why this change, in one or two sentences: what the user asked and the facts that support it, citing the numbers read in the data. Logged with the change for the next steps.",
             },
-            step: { type: "string", enum: ["masterData", "importantClasses", "events", "links", "mapping"], description: "The guess changed, the step the user has open when left out." },
+            step: { type: "string", enum: ["masterData", "coreReferenceData", "events", "links", "mapping"], description: "The guess changed, the step the user has open when left out." },
             entry: {
                 type: "string",
                 description:
@@ -223,8 +223,8 @@ export default function () {
                 readFileSync(workflowChatPromptPath, "utf8") +
                 "\n# Master data guess, step 1\n\n" +
                 JSON.stringify(decidedSemantizer.masterDataGuess) +
-                "\n\n# Important classes guess, step 2\n\n" +
-                JSON.stringify(decidedSemantizer.importantClassesGuess || "not guessed yet") +
+                "\n\n# Core reference data guess, step 2\n\n" +
+                JSON.stringify(decidedSemantizer.coreReferenceDataGuess || "not guessed yet") +
                 "\n\n# Orchestration classes guess, step 3\n\n" +
                 JSON.stringify(decidedSemantizer.eventsGuess || "not guessed yet") +
                 "\n\n# Links guess, step 4\n\n" +
@@ -308,7 +308,7 @@ export default function () {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
         summary: "Answer the questions of the user of Semantizer about the guesses of its steps and the data of the database",
         description:
-            "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and important classes guesses of the database, " +
+            "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and core reference data guesses of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
             "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, decidedSemantizer } for each change of the guess the user asked for, " +
             "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +

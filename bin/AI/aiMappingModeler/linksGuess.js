@@ -31,10 +31,10 @@ const maxClassesToDecideShown = 5;
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were guessed with, then those the model names for the entries of a guess saved without them
-function readClassTables(answeredClassTables, columnsByTable, masterDataGuess, importantClassesGuess) {
+function readClassTables(answeredClassTables, columnsByTable, masterDataGuess, coreReferenceDataGuess) {
     const classTables = {};
     const stepEntries = [];
-    [masterDataGuess, importantClassesGuess].forEach((guess) => getGuessEntries(guess).forEach((entry) => stepEntries.push({ entry: entry, guess: guess })));
+    [masterDataGuess, coreReferenceDataGuess].forEach((guess) => getGuessEntries(guess).forEach((entry) => stepEntries.push({ entry: entry, guess: guess })));
     stepEntries.forEach(function (stepEntry) {
         const classLabel = getDecidedClassLabel(stepEntry.entry, stepEntry.guess);
         const existingTables = classTables[classLabel] || [];
@@ -644,15 +644,15 @@ async function guessLinkProperties(links, classAnchors, domain, preparedSource, 
     return null;
 }
 
-// { masterDataGuess, importantClassesGuess } or { error }: the views of steps 1 and 2 the next steps are built from
+// { masterDataGuess, coreReferenceDataGuess } or { error }: the views of steps 1 and 2 the next steps are built from
 function getClassGuesses(decidedSemantizer) {
     if (!decidedSemantizer?.masterDataGuess) {
         return { error: "the master data of this database are not guessed" };
     }
-    if (!decidedSemantizer.importantClassesGuess) {
-        return { error: "the important classes of this database are not guessed" };
+    if (!decidedSemantizer.coreReferenceDataGuess) {
+        return { error: "the core reference data of this database are not guessed" };
     }
-    return { masterDataGuess: decidedSemantizer.masterDataGuess, importantClassesGuess: decidedSemantizer.importantClassesGuess };
+    return { masterDataGuess: decidedSemantizer.masterDataGuess, coreReferenceDataGuess: decidedSemantizer.coreReferenceDataGuess };
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
@@ -664,24 +664,24 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
     if (classGuesses.error) {
         return classGuesses;
     }
-    const { masterDataGuess, importantClassesGuess } = classGuesses;
+    const { masterDataGuess, coreReferenceDataGuess } = classGuesses;
     const describedMasterData = describeDecidedMasterData(masterDataGuess);
-    const describedImportantClasses = describeDecidedMasterData(importantClassesGuess);
+    const describedCoreReferenceData = describeDecidedMasterData(coreReferenceDataGuess);
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const domain = masterDataGuess.domain;
-    const changeLogLines = describedMasterData.changeLogLines.concat(describedImportantClasses.changeLogLines);
+    const changeLogLines = describedMasterData.changeLogLines.concat(describedCoreReferenceData.changeLogLines);
     const eventsPrompt =
         readFileSync(eventsGuessPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Master data\n\n" +
         describedMasterData.decidedLines.join("\n") +
-        "\n\n# Important classes\n\n" +
-        describedImportantClasses.decidedLines.join("\n") +
+        "\n\n# Core reference data\n\n" +
+        describedCoreReferenceData.decidedLines.join("\n") +
         "\n\n# Why the user decided them\n\n" +
         (changeLogLines.length > 0 ? changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
@@ -691,12 +691,12 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
     if (eventsAnswer.error) {
         return { error: eventsAnswer.error };
     }
-    const classTables = readClassTables(eventsAnswer.answer?.classTables, columnsByTable, masterDataGuess, importantClassesGuess);
+    const classTables = readClassTables(eventsAnswer.answer?.classTables, columnsByTable, masterDataGuess, coreReferenceDataGuess);
     const answeredEvents = Array.isArray(eventsAnswer.answer?.eventClasses) ? eventsAnswer.answer.eventClasses : [];
     const eventClasses = await readGuessedEntries(answeredEvents, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getGuessPhaseStep(tellStep, 2));
     attachEventSupports(eventClasses, answeredEvents, columnsByTable, classTables);
     const tablesByClassId = {};
-    [masterDataGuess, importantClassesGuess].forEach(function (guess) {
+    [masterDataGuess, coreReferenceDataGuess].forEach(function (guess) {
         getGuessEntries(guess).forEach(function (entry) {
             const entryTables = classTables[getDecidedClassLabel(entry, guess)];
             if (entryTables) {
@@ -707,7 +707,7 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
     const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
     if (eventClasses.length > 0) {
         await layOutReadings(eventClasses, domain, connection, databaseModel.getClientDriver(database.driver), getGuessPhaseStep(tellStep, 3));
-        const decidedClasses = describedMasterData.decidedClasses.concat(describedImportantClasses.decidedClasses);
+        const decidedClasses = describedMasterData.decidedClasses.concat(describedCoreReferenceData.decidedClasses);
         const classified = await classifyClasses(source, domain, eventClasses, decidedClasses, preparedSource, getGuessPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
@@ -736,7 +736,7 @@ async function guessLinks(source, databaseId, userInfo, userSources, tellStep) {
         return { error: getNotPreparedError(source) };
     }
     const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
-    const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
+    const classGuessList = [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess, eventsGuess];
     const links = computeLinks(schema, decidedSemantizer, eventsGuess);
     const userContext = { user: userInfo, userSources: userSources };
     const propertiesError = await guessLinkProperties(links, describeClassAnchors(classGuessList, true), classGuesses.masterDataGuess.domain, preparedSource, source, userContext, tellStep);
@@ -785,7 +785,7 @@ async function guessLinksLeftWithoutOption(semantizer, decidedClassLabel, prepar
     if (!decidedSemantizer.linksGuess || !decidedSemantizer.eventsGuess) {
         return null;
     }
-    const classAnchors = describeClassAnchors([decidedSemantizer.masterDataGuess, decidedSemantizer.importantClassesGuess, decidedSemantizer.eventsGuess]);
+    const classAnchors = describeClassAnchors([decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess]);
     // a relation added by hand keeps the options of its user, the model proposes on its own relations only
     const linksWithoutOption = decidedSemantizer.linksGuess.links.filter(
         (link) => !link.isUserAddition && !link.decision && (link.fromClass == decidedClassLabel || link.toClass == decidedClassLabel) && hasNoFittingOption(link, classAnchors.upperClassesByClass),
@@ -837,7 +837,7 @@ async function guessLinksLeftWithoutOption(semantizer, decidedClassLabel, prepar
 
 // { class, superClass } of a superclass the user chose in step 4, null for a decision taken on the card of the class
 function getTrialAssumption(decidedSemantizer, classLabel, classAnchors) {
-    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.importantClassesGuess, decidedSemantizer.eventsGuess];
+    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess];
     let trialAssumption = null;
     classGuesses.forEach(function (guess) {
         (guess ? getGuessEntries(guess) : []).forEach(function (entry) {

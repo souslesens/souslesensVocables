@@ -61,7 +61,7 @@ export default function () {
                     "tablesWithoutIdentifier, rejectedPairs, tableGroups: [{ table, group: definition | computed, reason }], " +
                     "masterDataGuess: { domain, masterData: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ id, parentId, parentLabel, parentSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, guessedAt }, " +
-                    "importantClassesGuess: step 2 of Semantizer, the same entries under importantClasses, eventsGuess, linksGuess, mappingGuess: steps 3, 4 and 6 } " +
+                    "coreReferenceDataGuess: step 2 of Semantizer, the same entries under coreReferenceData, eventsGuess, linksGuess, mappingGuess: steps 3, 4 and 6 } " +
                     "or null, keyDetectionStatus, keyDetectionError }",
             },
             403: { description: "The user may not read this database." },
@@ -93,7 +93,7 @@ export default function () {
         security: [{ restrictLoggedUser: [] }],
         summary: "Delete the keys detected by the AI for a database, and every step of Semantizer on them",
         description:
-            "Removes the semantizer from the mapping of the source (keys, table groups, master data, important classes, events, links and mapping with their decisions, the readings of the tables kept) and the chat conversations of the workflow on the database. " +
+            "Removes the semantizer from the mapping of the source (keys, table groups, master data, core reference data, events, links and mapping with their decisions, the readings of the tables kept) and the chat conversations of the workflow on the database. " +
             "The next opening of the database in the workflow detects them again from scratch.",
         operationId: "deleteAiMappingModelerTableKeys",
         parameters: [

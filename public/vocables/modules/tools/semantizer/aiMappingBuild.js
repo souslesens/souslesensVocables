@@ -31,7 +31,7 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 var AIMappingBuild = (function () {
     var self = {};
 
-    self.classGuessKeys = ["masterDataGuess", "importantClassesGuess", "eventsGuess"];
+    self.classGuessKeys = ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"];
     self.mappedPropertyKinds = ["existingProperty", "newProperty"];
     // the edge MappingModeler draws from a table to its columns
     self.tableEdgeColor = "#8f8a8c";

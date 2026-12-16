@@ -11,7 +11,7 @@ import { readPromptWithSkillRules } from "../skills/skills.js";
 import { changeProposalMapping, mappingChangeNames } from "./mappingGuess.js";
 import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, computeLinks, guessLinksLeftWithoutOption, toStoredLink, toStoredLinkOption, getLinkIdentityKey } from "./linksGuess.js";
 import {
-    stepByStepName,
+    proposalSteps,
     classSteps,
     viewKeyByStep,
     userIdPrefix,
@@ -33,7 +33,7 @@ import {
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const masterDataGuessPromptPath = join(currentDirectory, "prompts/master_data_guess.md");
-const importantClassesGuessPromptPath = join(currentDirectory, "prompts/important_classes_guess.md");
+const coreReferenceDataGuessPromptPath = join(currentDirectory, "prompts/core_reference_data_guess.md");
 const masterDataReadingsPromptPath = join(currentDirectory, "prompts/master_data_readings.md");
 const masterDataClassificationPromptPath = join(currentDirectory, "prompts/master_data_classification.md");
 const columnClassPromptPath = join(currentDirectory, "prompts/column_class_suggestion.md");
@@ -432,7 +432,7 @@ async function readGuessedEntries(answeredEntries, connection, clientDriver, col
         const trimmedTables = answeredTables.map(readText);
         const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
         const guessEntry = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
-        // an important class names the master data it is about
+        // a core reference data names the master data it is about
         if (answeredEntry.aboutMasterData) {
             guessEntry.aboutMasterData = readText(answeredEntry.aboutMasterData);
         }
@@ -572,9 +572,9 @@ function getGuessPhaseStep(tellStep, phaseNumber, phaseCount = guessPhaseCount) 
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }: step 2 of the workflow, run once every master data is decided; the
-// important classes around the decided master data, guessed from the schema, read and classified as the master data are,
+// core reference data around the decided master data, guessed from the schema, read and classified as the master data are,
 // written in the mapping in place of those proposed before, with their decisions
-async function guessImportantClasses(source, databaseId, userInfo, tellStep) {
+async function guessCoreReferenceData(source, databaseId, userInfo, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
     const masterDataView = decidedSemantizer?.masterDataGuess;
     if (!masterDataView) {
@@ -586,8 +586,8 @@ async function guessImportantClasses(source, databaseId, userInfo, tellStep) {
         return { error: getNotPreparedError(source) };
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
-    const importantClassesPrompt =
-        readFileSync(importantClassesGuessPromptPath, "utf8") +
+    const coreReferenceDataPrompt =
+        readFileSync(coreReferenceDataGuessPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         masterDataView.domain +
         "\n\n# Master data\n\n" +
@@ -596,23 +596,23 @@ async function guessImportantClasses(source, databaseId, userInfo, tellStep) {
         (decidedMasterData.changeLogLines.length > 0 ? decidedMasterData.changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
         describeGuessedDatabase(database, schema, columnsByTable, decidedSemantizer);
-    getGuessPhaseStep(tellStep, 1)("the model guesses the important classes around the master data, about a minute");
-    const importantClassesAnswer = await askKeyModel(importantClassesPrompt);
-    if (importantClassesAnswer.error) {
-        return { error: importantClassesAnswer.error };
+    getGuessPhaseStep(tellStep, 1)("the model guesses the core reference data around the master data, about a minute");
+    const coreReferenceDataAnswer = await askKeyModel(coreReferenceDataPrompt);
+    if (coreReferenceDataAnswer.error) {
+        return { error: coreReferenceDataAnswer.error };
     }
-    const answeredClasses = Array.isArray(importantClassesAnswer.answer?.importantClasses) ? importantClassesAnswer.answer.importantClasses : [];
-    const importantClasses = await readGuessedEntries(answeredClasses, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getGuessPhaseStep(tellStep, 2));
-    const importantClassesProposal = { items: importantClasses, classificationByClass: {}, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
-    if (importantClasses.length > 0) {
-        await layOutReadings(importantClasses, masterDataView.domain, connection, databaseModel.getClientDriver(database.driver), getGuessPhaseStep(tellStep, 3));
-        const classified = await classifyClasses(source, masterDataView.domain, importantClasses, decidedMasterData.decidedClasses, preparedSource, getGuessPhaseStep(tellStep, 4));
+    const answeredClasses = Array.isArray(coreReferenceDataAnswer.answer?.coreReferenceData) ? coreReferenceDataAnswer.answer.coreReferenceData : [];
+    const coreReferenceData = await readGuessedEntries(answeredClasses, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getGuessPhaseStep(tellStep, 2));
+    const coreReferenceDataProposal = { items: coreReferenceData, classificationByClass: {}, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    if (coreReferenceData.length > 0) {
+        await layOutReadings(coreReferenceData, masterDataView.domain, connection, databaseModel.getClientDriver(database.driver), getGuessPhaseStep(tellStep, 3));
+        const classified = await classifyClasses(source, masterDataView.domain, coreReferenceData, decidedMasterData.decidedClasses, preparedSource, getGuessPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
         }
-        importantClassesProposal.classificationByClass = classified.classificationByLabel;
+        coreReferenceDataProposal.classificationByClass = classified.classificationByLabel;
     }
-    const proposedAgain = await saveStepProposedAgain(source, databaseId, "coreReferenceData", importantClassesProposal, schema);
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, "coreReferenceData", coreReferenceDataProposal, schema);
     return proposedAgain;
 }
 
@@ -1377,7 +1377,7 @@ function findLinkOption(link, optionReference) {
 // upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
 async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInverse, preparedSource, source, userContext) {
-    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.importantClassesGuess, decidedSemantizer.eventsGuess].filter((classGuess) => classGuess);
+    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess].filter((classGuess) => classGuess);
     const classAnchors = describeClassAnchors(classGuesses);
     const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
     const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
@@ -1483,9 +1483,9 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     if (!rationale) {
         return { error: "give the rationale of the change" };
     }
-    const step = stepByStepName[changeInput.step];
-    if (!step) {
-        return { error: "name the step of the guess to change, one of " + Object.keys(stepByStepName).join(", ") };
+    const step = changeInput.step;
+    if (!proposalSteps.includes(step)) {
+        return { error: "name the step of the guess to change, one of " + proposalSteps.join(", ") };
     }
     const guessKey = viewKeyByStep[step];
     // the links guess holds links, the mapping guess class mappings, the others entries
@@ -1579,7 +1579,7 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
 export {
     runSqlTool,
     guessMasterData,
-    guessImportantClasses,
+    guessCoreReferenceData,
     saveStepProposedAgain,
     getGuessPhaseStep,
     runEvidenceQuery,

@@ -16,7 +16,7 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 
 /**
  * Semantizer module.
- * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI guessed in it, master data then important classes, with their
+ * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI guessed in it, master data then core reference data, with their
  * classes and possible superclasses in the upper ontologies; the left panel explains the graph and holds the decisions.
  * @module Semantizer
  */
@@ -49,14 +49,14 @@ var Semantizer = (function () {
     self.workflowSteps = [
         { label: "Master data", guessKey: "masterDataGuess", chatStep: "masterData", entryLegend: "Master data", entryNoun: "master data", reasonLabel: "Why master data" },
         {
-            label: "Important classes",
-            guessKey: "importantClassesGuess",
-            chatStep: "importantClasses",
-            guessRoute: "importantClasses",
-            runText: "The AI now guesses the important classes of the business around the master data, reads what their rows denote and classifies them: a few minutes.",
-            entryLegend: "Important class",
-            entryNoun: "important classes",
-            reasonLabel: "Why important",
+            label: "Core reference data",
+            guessKey: "coreReferenceDataGuess",
+            chatStep: "coreReferenceData",
+            guessRoute: "coreReferenceData",
+            runText: "The AI now guesses the core reference data of the business around the master data, reads what their rows denote and classifies them: a few minutes.",
+            entryLegend: "Core reference data",
+            entryNoun: "core reference data",
+            reasonLabel: "Why core reference data",
         },
         {
             label: "Orchestration classes",
@@ -148,9 +148,9 @@ var Semantizer = (function () {
         });
     };
 
-    // the entries of a guess: the master data of step 1, the important classes of step 2, the event classes of step 3
+    // the entries of a guess: the master data of step 1, the core reference data of step 2, the event classes of step 3
     self.getGuessEntries = function (guess) {
-        var guessEntries = guess.masterData || guess.importantClasses || guess.eventClasses;
+        var guessEntries = guess.masterData || guess.coreReferenceData || guess.eventClasses;
         return guessEntries;
     };
 
@@ -290,7 +290,7 @@ var Semantizer = (function () {
         var confirmationText =
             "Delete everything the AI found and decided on " +
             databaseName +
-            ": its keys, master data, important classes, orchestration classes, relations, every decision taken and the chat?\nThe AI starts again from scratch, which takes several minutes.";
+            ": its keys, master data, core reference data, orchestration classes, relations, every decision taken and the chat?\nThe AI starts again from scratch, which takes several minutes.";
         if (!confirm(confirmationText)) {
             return;
         }
@@ -496,7 +496,7 @@ var Semantizer = (function () {
         });
     };
 
-    // guess: { masterData | importantClasses | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    // guess: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
     self.showGuess = function (guess) {
         var workflowStep = self.workflowSteps[self.currentStepIndex];
         self.currentGuess = guess;
@@ -510,7 +510,7 @@ var Semantizer = (function () {
         if (self.currentStepIndex > 0) {
             var confirmationText = "Guess the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
             // steps 2 and 3 carry to the next ones, the relations and the mapping carry to none
-            var isCarriedToNextSteps = workflowStep.guessKey == "importantClassesGuess" || workflowStep.guessKey == "eventsGuess";
+            var isCarriedToNextSteps = workflowStep.guessKey == "coreReferenceDataGuess" || workflowStep.guessKey == "eventsGuess";
             if (isCarriedToNextSteps) {
                 confirmationText +=
                     "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 6 is not updated.";

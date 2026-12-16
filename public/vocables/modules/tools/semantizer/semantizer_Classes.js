@@ -19,7 +19,7 @@ var Semantizer_Classes = (function () {
 
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
-    self.classKindColors = { masterDataGuess: "#2a9d8f", importantClassesGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
+    self.classKindColors = { masterDataGuess: "#2a9d8f", coreReferenceDataGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
 
     // the color of a class of steps 1 to 3 by its label, blue for any other class
     self.getClassKindColor = function (classLabel) {
@@ -29,7 +29,7 @@ var Semantizer_Classes = (function () {
 
     // the key of classKindColors of a class by its label
     self.getClassKind = function (classLabel) {
-        var classGuessKey = ["masterDataGuess", "importantClassesGuess", "eventsGuess"].find(function (guessKey) {
+        var classGuessKey = ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"].find(function (guessKey) {
             var guess = Semantizer.decidedSemantizer[guessKey];
             return guess && Semantizer.getGuessEntries(guess).some((guessEntry) => self.getDecidedClassLabel(guessEntry, guess) == classLabel);
         });
@@ -39,7 +39,7 @@ var Semantizer_Classes = (function () {
 
     // every node and edge the graphs of the steps may draw, by legend key, in the order of the legend
     self.getStepLegendItems = function () {
-        var classKindLabels = { masterDataGuess: "Master data", importantClassesGuess: "Important class", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
+        var classKindLabels = { masterDataGuess: "Master data", coreReferenceDataGuess: "Core reference data", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
@@ -52,7 +52,7 @@ var Semantizer_Classes = (function () {
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
             masterDataGuess: { section: "nodes", label: classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
-            importantClassesGuess: { section: "nodes", label: classKindLabels.importantClassesGuess, color: self.classKindColors.importantClassesGuess, swatch: "box" },
+            coreReferenceDataGuess: { section: "nodes", label: classKindLabels.coreReferenceDataGuess, color: self.classKindColors.coreReferenceDataGuess, swatch: "box" },
             eventsGuess: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "box" },
             orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },

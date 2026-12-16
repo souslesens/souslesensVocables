@@ -21,7 +21,7 @@ export default function () {
             if (changed.error) {
                 return res.status(409).json({ error: changed.error });
             }
-            res.status(200).json({ summary: changed.summary, guessKey: changed.guessKey, guess: changed.guess, nextGuesses: changed.nextGuesses });
+            res.status(200).json({ summary: changed.summary, guessKey: changed.guessKey, decidedSemantizer: changed.decidedSemantizer });
         } catch (error) {
             console.error("semantizer/guessChange route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -55,7 +55,7 @@ export default function () {
             },
         ],
         responses: {
-            200: { description: "{ summary, guessKey, guess, nextGuesses }: the guess changed, as saved, and the guesses of the next steps the change was carried to" },
+            200: { description: "{ summary, guessKey, decidedSemantizer }: the step changed by its key in the view, and the semantizer of the database as decided once the change is saved" },
             404: { description: "The source is unknown to the user." },
             409: { description: "The change does not apply to the guess, its message says why." },
         },

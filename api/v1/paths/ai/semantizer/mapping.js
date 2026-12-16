@@ -24,7 +24,7 @@ export default function () {
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ mappingGuess: guessed.mappingGuess });
+            res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
         } catch (error) {
             console.error("semantizer/mapping route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -37,7 +37,7 @@ export default function () {
         description:
             "For each class of steps 1 to 3, how one row of its main table gives one instance (identifier, URI, label), then what each column becomes: an existing or new " +
             "datatype property on a resource of the row, a subclass per value, an implicit class, " +
-            "or left unmapped with its reason, each option with its probability and what the data shows of the column. Written in the mapping as aiKeys.mappingGuess.",
+            "or left unmapped with its reason, each option with its probability and what the data shows of the column. Written in the mapping as semantizer.aiProposals.mapping, the evidences of the columns as semantizer.computed.columnEvidences.",
         operationId: "semantizerMapping",
         parameters: [
             {
@@ -58,9 +58,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ mappingGuess: { classMappings: [{ classLabel, table, otherTables, isImplicit, identifierColumns, rowResources: [{ classLabel, via }], instance: { identifierColumns, uriType, prefixURI, labelColumn, reason }, " +
-                    "columnMappings: [{ columns, reason, evidences, options: [{ kind, propertyIri, propertyLabel, propertySource, newPropertyName, onClass, range, dateFormat, detail, probability, problem }], decision }], " +
-                    "unmappedColumns: [{ column, reason, evidence }], decision, error }], classesWithoutTables, entriesGuessedFrom, model, guessedAt } }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The classes of steps 1 to 3 are not guessed, or the ontologies are not prepared." },

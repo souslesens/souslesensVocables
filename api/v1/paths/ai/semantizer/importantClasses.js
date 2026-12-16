@@ -24,7 +24,7 @@ export default function () {
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ importantClassesGuess: guessed.importantClassesGuess, nextGuesses: guessed.nextGuesses });
+            res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
         } catch (error) {
             console.error("semantizer/importantClasses route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -36,7 +36,7 @@ export default function () {
         summary: "Guess the important classes of the business around the master data of a database, step 2 of Semantizer",
         description:
             "The model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +
-            "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as aiKeys.importantClassesGuess.",
+            "reads what one of their rows denotes and classifies them under the upper ontologies, as step 1 does for the master data. Written in the mapping as semantizer.aiProposals.coreReferenceData, in place of the classes proposed before and their decisions; the classes the user added stay.",
         operationId: "semantizerImportantClasses",
         parameters: [
             {
@@ -57,7 +57,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ importantClassesGuess: { importantClasses: [{ label, definition, reason, aboutMasterData, evidence, readings }], classificationByClass, decisionsByMasterData, model, guessedAt }, nextGuesses: the guesses of the next steps by key, kept up with a guess done again }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The master data are not guessed, the ontologies are not prepared, or the model failed." },

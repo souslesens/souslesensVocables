@@ -7,7 +7,7 @@ import { getFilledSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import csvCrawler from "../../_csvCrawler.js";
 import { databaseModel } from "../../../model/databases.js";
-import { getKnownAiKeys, addAiKeysToSchema, readDatabaseSchema } from "./keyDetection.js";
+import { getKnownDecidedSemantizer, addProposedKeysToSchema, readDatabaseSchema } from "./keyDetection.js";
 
 // a csv file, or a database out of reach, describes its columns and its rows only
 const noSchema = { columns: [], primaryKeys: [], foreignKeys: [], comments: [] };
@@ -98,41 +98,41 @@ function getDatabaseOverview(schema) {
 }
 
 // the database with the keys the AI found in its data beside the declared ones, null for a csv file or a database out of reach
-function getSchemaWithAiKeys(request, preparedSource) {
+function getSchemaWithProposedKeys(request, preparedSource) {
     const databaseSchema = preparedSource.schemasByDatabaseId[request.databaseId];
-    const aiKeys = getKnownAiKeys(request.databaseId);
-    if (!databaseSchema || !aiKeys) {
+    const decidedSemantizer = getKnownDecidedSemantizer(request.databaseId);
+    if (!databaseSchema || !decidedSemantizer) {
         return databaseSchema || null;
     }
-    const schemaAndAiKeys = addAiKeysToSchema(databaseSchema.schema, aiKeys);
-    const databaseSchemaWithAiKeys = { database: databaseSchema.database, schema: schemaAndAiKeys.schema, aiKeys: schemaAndAiKeys.aiKeys };
-    return databaseSchemaWithAiKeys;
+    const schemaAndProposedKeys = addProposedKeysToSchema(databaseSchema.schema, decidedSemantizer);
+    const databaseSchemaWithProposedKeys = { database: databaseSchema.database, schema: schemaAndProposedKeys.schema, proposedKeys: schemaAndProposedKeys.proposedKeys };
+    return databaseSchemaWithProposedKeys;
 }
 
 // the keys of the table that the schema does not declare, so that the model weighs them as found in the data
-function getAiKeysText(table, aiKeys) {
-    if (!aiKeys) {
+function getProposedKeysText(table, proposedKeys) {
+    if (!proposedKeys) {
         return "";
     }
-    const tablePrimaryKey = aiKeys.primaryKeys.find((primaryKey) => primaryKey.table == table);
-    const tableForeignKeys = aiKeys.foreignKeys.filter((foreignKey) => foreignKey.table == table);
+    const tablePrimaryKey = proposedKeys.primaryKeys.find((primaryKey) => primaryKey.table == table);
+    const tableForeignKeys = proposedKeys.foreignKeys.filter((foreignKey) => foreignKey.table == table);
     const keyTexts = tableForeignKeys.map((foreignKey) => "foreign key " + foreignKey.column + " -> " + foreignKey.referencedTable + "." + foreignKey.referencedColumn);
     if (tablePrimaryKey) {
         keyTexts.unshift("primary key (" + tablePrimaryKey.columns.join(", ") + ")");
     }
-    const tableWithoutIdentifier = aiKeys.tablesWithoutIdentifier.find((aiTable) => aiTable.table == table);
-    let aiKeysText = keyTexts.length > 0 ? "Keys found in the data, which the schema does not declare: " + keyTexts.join("; ") + "\n" : "";
+    const tableWithoutIdentifier = proposedKeys.tablesWithoutIdentifier.find((aiTable) => aiTable.table == table);
+    let proposedKeysText = keyTexts.length > 0 ? "Keys found in the data, which the schema does not declare: " + keyTexts.join("; ") + "\n" : "";
     if (tableWithoutIdentifier) {
         const togetherText = tableWithoutIdentifier.columns.length > 0 ? " (the columns " + tableWithoutIdentifier.columns.join(", ") + " identify its rows only together)" : "";
-        aiKeysText += "No column identifies the object of the table, which needs a virtual column" + togetherText + ": " + tableWithoutIdentifier.reason + "\n";
+        proposedKeysText += "No column identifies the object of the table, which needs a virtual column" + togetherText + ": " + tableWithoutIdentifier.reason + "\n";
     }
-    return aiKeysText;
+    return proposedKeysText;
 }
 
 // the tables of the database, then the table of the request with its keys, comments and sample rows
 function getTableDescription(request, preparedSource) {
     const noSchemaDescription = { database: { database: request.dataSourceName, driver: "no schema read" }, schema: noSchema };
-    const databaseSchema = getSchemaWithAiKeys(request, preparedSource) || noSchemaDescription;
+    const databaseSchema = getSchemaWithProposedKeys(request, preparedSource) || noSchemaDescription;
     const schemaColumns = databaseSchema.schema.columns.filter((column) => column.table_name == request.table);
     const nameOnlyColumns = request.columns.map((columnName) => ({ column_name: columnName, data_type: "text", is_nullable: "YES" }));
     const tableColumns = schemaColumns.length > 0 ? schemaColumns : nameOnlyColumns;
@@ -144,7 +144,8 @@ function getTableDescription(request, preparedSource) {
         return keyColumn.table_name + "." + keyColumn.column_name + " -> " + request.table + "." + keyColumn.referenced_column + sharedKeyText;
     });
     const referencingKeysText = referencingKeyLines.length > 0 ? "Foreign keys of other tables to this table:\n" + referencingKeyLines.join("\n") + "\n" : "";
-    const tableDescription = getDatabaseOverview(databaseSchema.schema) + "# Table of the column\n\n" + tableText + getAiKeysText(request.table, databaseSchema.aiKeys) + referencingKeysText;
+    const tableDescription =
+        getDatabaseOverview(databaseSchema.schema) + "# Table of the column\n\n" + tableText + getProposedKeysText(request.table, databaseSchema.proposedKeys) + referencingKeysText;
     return tableDescription;
 }
 
@@ -173,7 +174,7 @@ function getHandedOutKeys(schema, table) {
 
 // none for a csv file or a database out of reach; the referenced key is the one the column points at, when it is a foreign key
 function getTableKeys(request, preparedSource) {
-    const databaseSchema = getSchemaWithAiKeys(request, preparedSource);
+    const databaseSchema = getSchemaWithProposedKeys(request, preparedSource);
     if (!databaseSchema) {
         return { primaryKeyColumns: [], foreignKeyColumns: [], handedOutKeys: [], referencedKey: null, referencedHandedOutKeys: [] };
     }

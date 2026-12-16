@@ -1,17 +1,18 @@
 import { readFileSync } from "fs";
-import { readFile, rename, writeFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import { basename, dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { getSchemaDescription, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
 import SocketManager from "../../socketManager.js";
 import { nonNameCharacterRegex, readDatabaseChecks } from "../ontologyFromDb/ontology/ontologyRuns.js";
-import { getMappingModelerPath, readMappingModelerFile } from "../ontologyFromDb/mappings/mappingRuns.js";
+import { readMappingModelerFile, updateMappingModelerFile } from "../ontologyFromDb/mappings/mappingRuns.js";
 import { modelMaxOutputTokens, createMessage, getAnswerText, getCutAnswerError, jsonBlockRegex } from "../ontologyFromDb/ontology/ontologyAnswer.js";
 import { describeDatabase, getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../ontologyFromDb/databaseReading.js";
 import { readSchemaFile } from "../ontologyFromDb/schemaFile.js";
 import { guessMasterData } from "./masterData.js";
+import { getEmptySemantizer, hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 // per source, the SQL schema files its mapping reads in place of a database, as data/CSV holds its CSV files
@@ -36,31 +37,35 @@ const keyDetectionReasoningEffort = "medium";
 // the socket channel of the steps, read by socketIoProxy.js
 const keyDetectionChannel = "aiKeyDetection";
 
-// per database, its detection, run once per server start: { isRunning, aiKeys, error, clientSocketIds, lastStepText }; the suggestions read its keys
+// per database, its detection, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }; the suggestions read its keys
 const detectionsByDatabaseId = {};
 
-// the keys the mapping of the source holds for the database, written in options.config.databaseSources[databaseId].aiKeys;
+// what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
 // null when the mapping was never saved or holds none
-async function readSavedAiKeys(source, databaseId) {
+async function readSavedSemantizer(source, databaseId) {
     const mapping = await readMappingModelerFile(source);
     const databaseSource = mapping?.options?.config?.databaseSources?.[databaseId];
-    const savedAiKeys = databaseSource?.aiKeys || null;
-    return savedAiKeys;
+    const savedSemantizer = databaseSource?.semantizer || null;
+    return savedSemantizer;
 }
 
-// read again right before the write and written whole at once: a save of the page is never mixed with an older copy;
-// a mapping never saved, or one whose config does not list the database yet, gets the keys from the page at its next save
-async function writeMappingAiKeys(source, databaseId, aiKeys) {
-    const mapping = await readMappingModelerFile(source);
-    const databaseSource = mapping?.options?.config?.databaseSources?.[databaseId];
-    if (!databaseSource) {
-        return;
-    }
-    databaseSource.aiKeys = aiKeys;
-    const mappingPath = getMappingModelerPath(source);
-    const writtenPath = mappingPath + ".aiKeys";
-    await writeFile(writtenPath, JSON.stringify(mapping, null, 2));
-    await rename(writtenPath, mappingPath);
+// written whole on the mapping read right before, but for the readings of the tables, written apart by tableReading.js;
+// a mapping never saved, or one whose config does not list the database yet, gets nothing; undefined clears the semantizer
+function writeMappingSemantizer(source, databaseId, semantizer) {
+    const mappingUpdate = updateMappingModelerFile(source, function (mapping) {
+        const databaseSource = mapping?.options?.config?.databaseSources?.[databaseId];
+        if (!databaseSource) {
+            return false;
+        }
+        const tableReadings = databaseSource.semantizer?.aiProposals?.tableReadings;
+        const writtenSemantizer = semantizer ? structuredClone(semantizer) : tableReadings ? getEmptySemantizer() : undefined;
+        if (writtenSemantizer && tableReadings) {
+            writtenSemantizer.aiProposals.tableReadings = tableReadings;
+        }
+        databaseSource.semantizer = writtenSemantizer;
+        return true;
+    });
+    return mappingUpdate;
 }
 
 // the decisions of the answers, the first answer before the one completing it, entries that are not objects left out
@@ -116,13 +121,15 @@ function getUndecidedPairs(keyDecisions, pairsToDecide) {
 
 // the foreign keys of the first decision of each pair: not declared, one per column, referring to the identifier of its
 // table; every pair not kept, undecided ones included, with the reason of the model or of the check, so that a missing
-// foreign key can be explained; { foreignKeys, rejectedPairs }, both as { table, column, referencedTable, referencedColumn, reason }
+// foreign key can be explained; { foreignKeys, rejectedPairs, checkRejectedPairs }, all as { table, column, referencedTable,
+// referencedColumn, reason }: rejectedPairs the model refused, checkRejectedPairs a check refused or the model left out
 function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, columnsByQualifiedName, missingDecisionsError) {
     const declaredKeyColumns = schema.primaryKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
     const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
     const aiKeyColumns = aiPrimaryKeys.map((primaryKey) => primaryKey.table + "." + primaryKey.columns[0]);
     const foreignKeys = [];
     const rejectedPairs = [];
+    const checkRejectedPairs = [];
     pairsToDecide.forEach(function (pair) {
         const pairDecision = keyDecisions.pairDecisions.find((answeredPair) => answeredPair.pair == pair.id && typeof answeredPair.isForeignKey == "boolean");
         const modelReason = pairDecision ? String(pairDecision.reason || "") : "";
@@ -138,11 +145,13 @@ function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, col
             referencedTable: referencedColumn.table_name,
             referencedColumn: referencedColumn.column_name,
         };
+        if (pairDecision && !pairDecision.isForeignKey) {
+            rejectedPairs.push({ ...candidateForeignKey, reason: modelReason });
+            return;
+        }
         let rejectionReason = null;
         if (!pairDecision) {
             rejectionReason = missingDecisionsError ? "the model did not decide it, asking again failed: " + missingDecisionsError : "the model did not decide it, even when asked again.";
-        } else if (!pairDecision.isForeignKey) {
-            rejectionReason = modelReason;
         } else if (!isReferringColumnInPair) {
             rejectionReason = "the referring column given, " + pairDecision.referringColumn + ", is none of the pair. " + modelReason;
         } else if (!declaredKeyColumns.includes(referencedName) && !aiKeyColumns.includes(referencedName)) {
@@ -151,12 +160,12 @@ function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, col
             rejectionReason = columnName + " already has a foreign key. " + modelReason;
         }
         if (rejectionReason !== null) {
-            rejectedPairs.push({ ...candidateForeignKey, reason: rejectionReason });
+            checkRejectedPairs.push({ ...candidateForeignKey, reason: rejectionReason });
             return;
         }
         foreignKeys.push({ ...candidateForeignKey, reason: modelReason });
     });
-    return { foreignKeys, rejectedPairs };
+    return { foreignKeys, rejectedPairs, checkRejectedPairs };
 }
 
 // { answer } or { error }: the JSON answer of the model the detection relies on
@@ -188,9 +197,9 @@ function readJsonAnswer(answerText) {
     }
 }
 
-// the rows sharing the most repeated values of each identifier: copies of one row keep it, rows that differ give a text for
-// the judgement; [{ table, text }]
-async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, columnsByTable, tableInspections, tellStep) {
+// the rows sharing the most repeated values of each identifier: copies of one row keep it and a read that fails says why,
+// both written in repeatedValueChecks by table; rows that differ give a text for the judgement; [{ table, text }]
+async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, columnsByTable, tableInspections, repeatedValueChecks, tellStep) {
     const repeatTexts = [];
     if (!connection) {
         return repeatTexts;
@@ -208,7 +217,7 @@ async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, co
         try {
             repeatedValues = await getRepeatedValueRows(connection, clientDriver, primaryKey.table, identifierColumn, repeatedValueLimit, repeatedRowLimit);
         } catch (readError) {
-            primaryKey.reason += " Its repeated values could not be read: " + readError.message;
+            repeatedValueChecks[primaryKey.table] = "Its repeated values could not be read: " + readError.message;
             continue;
         }
         let differingRowsText = "";
@@ -221,7 +230,7 @@ async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, co
             }
         });
         if (repeatedValues.length > 0 && !differingRowsText) {
-            primaryKey.reason += " The rows sharing its most repeated values are copies of one row.";
+            repeatedValueChecks[primaryKey.table] = "The rows sharing its most repeated values are copies of one row.";
             continue;
         }
         if (differingRowsText) {
@@ -258,13 +267,14 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
     identifiers.primaryKeys = identifiers.primaryKeys.filter((primaryKey) => !tableNamesWithoutIdentifier.includes(primaryKey.table));
 }
 
-// the schema with the keys the AI found beside the declared ones, and the AI keys kept: { schema, aiKeys }; keys found
-// before the schema declared them are left out
-function addAiKeysToSchema(schema, aiKeys) {
+// the schema with the keys the AI found beside the declared ones, and the keys of the AI kept: { schema, proposedKeys };
+// keys found before the schema declared them are left out. proposedKeys: { primaryKeys, foreignKeys, tablesWithoutIdentifier }
+// as the decided semantizer gives them
+function addProposedKeysToSchema(schema, proposedKeys) {
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
-    const undeclaredPrimaryKeys = aiKeys.primaryKeys.filter((primaryKey) => !declaredKeyTables.includes(primaryKey.table));
-    const undeclaredForeignKeys = aiKeys.foreignKeys.filter((foreignKey) => !declaredForeignKeyColumns.includes(foreignKey.table + "." + foreignKey.column));
+    const undeclaredPrimaryKeys = proposedKeys.primaryKeys.filter((primaryKey) => !declaredKeyTables.includes(primaryKey.table));
+    const undeclaredForeignKeys = proposedKeys.foreignKeys.filter((foreignKey) => !declaredForeignKeyColumns.includes(foreignKey.table + "." + foreignKey.column));
     const aiPrimaryKeys = [];
     undeclaredPrimaryKeys.forEach(function (primaryKey) {
         primaryKey.columns.forEach((columnName) => aiPrimaryKeys.push({ table_name: primaryKey.table, column_name: columnName }));
@@ -277,24 +287,24 @@ function addAiKeysToSchema(schema, aiKeys) {
         referenced_table: foreignKey.referencedTable,
         referenced_column: foreignKey.referencedColumn,
     }));
-    const schemaWithAiKeys = {
+    const schemaWithProposedKeys = {
         ...schema,
         primaryKeys: schema.primaryKeys.concat(aiPrimaryKeys),
         foreignKeys: schema.foreignKeys.concat(aiForeignKeys),
     };
     // keys detected before the tables without identifier were told apart hold none
-    const aiTablesWithoutIdentifier = aiKeys.tablesWithoutIdentifier || [];
+    const aiTablesWithoutIdentifier = proposedKeys.tablesWithoutIdentifier || [];
     const undeclaredTablesWithoutIdentifier = aiTablesWithoutIdentifier.filter((tableWithoutIdentifier) => !declaredKeyTables.includes(tableWithoutIdentifier.table));
-    const keptAiKeys = { primaryKeys: undeclaredPrimaryKeys, tablesWithoutIdentifier: undeclaredTablesWithoutIdentifier, foreignKeys: undeclaredForeignKeys };
-    const schemaAndAiKeys = { schema: schemaWithAiKeys, aiKeys: keptAiKeys };
-    return schemaAndAiKeys;
+    const keptProposedKeys = { primaryKeys: undeclaredPrimaryKeys, tablesWithoutIdentifier: undeclaredTablesWithoutIdentifier, foreignKeys: undeclaredForeignKeys };
+    const schemaAndProposedKeys = { schema: schemaWithProposedKeys, proposedKeys: keptProposedKeys };
+    return schemaAndProposedKeys;
 }
 
 // the database with the AI keys beside the declared ones, the tables pointing at each table and the tables without identifier
-function describeKeyedDatabase(database, schema, columnsByTable, tableInspections, aiKeys) {
-    const { schema: schemaWithAiKeys, aiKeys: keptAiKeys } = addAiKeysToSchema(schema, aiKeys);
+function describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys) {
+    const { schema: schemaWithProposedKeys, proposedKeys: keptProposedKeys } = addProposedKeysToSchema(schema, proposedKeys);
     const referencingTablesByTable = {};
-    schemaWithAiKeys.foreignKeys.forEach(function (keyColumn) {
+    schemaWithProposedKeys.foreignKeys.forEach(function (keyColumn) {
         if (keyColumn.table_name == keyColumn.referenced_table) {
             return;
         }
@@ -304,9 +314,9 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
         referencingTablesByTable[keyColumn.referenced_table].add(keyColumn.table_name);
     });
     const referencingLines = Object.entries(referencingTablesByTable).map(([table, referencingTables]) => table + ": " + [...referencingTables].join(", "));
-    const withoutIdentifierLines = keptAiKeys.tablesWithoutIdentifier.map((tableWithoutIdentifier) => tableWithoutIdentifier.table + ": " + tableWithoutIdentifier.reason);
+    const withoutIdentifierLines = keptProposedKeys.tablesWithoutIdentifier.map((tableWithoutIdentifier) => tableWithoutIdentifier.table + ": " + tableWithoutIdentifier.reason);
     const keyedDatabaseText =
-        describeDatabase(database, schemaWithAiKeys, columnsByTable, tableInspections) +
+        describeDatabase(database, schemaWithProposedKeys, columnsByTable, tableInspections) +
         "\n## Tables pointing at each table\n\n" +
         (referencingLines.length > 0 ? referencingLines.join("\n") : "none") +
         "\n\n## Tables where no column identifies the object\n\n" +
@@ -317,8 +327,8 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
 
 // the definition and computed tables the model names, [{ table, group, reason }], one per known table; null when the model
 // failed: the keys are kept without groups, asked again at the next server start
-async function suggestTableGroups(database, schema, columnsByTable, tableInspections, aiKeys, tellStep) {
-    const tableGroupsPrompt = readFileSync(tableGroupsPromptPath, "utf8") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, aiKeys);
+async function suggestTableGroups(database, schema, columnsByTable, tableInspections, proposedKeys, tellStep) {
+    const tableGroupsPrompt = readFileSync(tableGroupsPromptPath, "utf8") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
     tellStep("AI keys 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askKeyModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
@@ -372,43 +382,45 @@ async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
     return databaseSamples;
 }
 
-function hasEveryAiStep(aiKeys) {
-    const isComplete = Boolean(aiKeys.tableGroups && aiKeys.masterDataGuess);
+function hasEveryAiStep(semantizer) {
+    const isComplete = Boolean(semantizer.aiProposals.tableGroups && semantizer.aiProposals.masterData);
     return isComplete;
 }
 
-// the steps keys saved before them miss, null when none of them got an answer: the groups read the samples, the master
-// data read the groups
-async function completeSavedAiKeys(source, databaseId, userInfo, savedAiKeys, tellStep) {
-    const completedAiKeys = { ...savedAiKeys };
+// the steps a semantizer saved before them misses, null when none of them got an answer: the groups read the samples, the
+// master data read the groups
+async function completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep) {
+    const completedSemantizer = structuredClone(savedSemantizer);
+    const aiProposals = completedSemantizer.aiProposals;
     let isCompleted = false;
-    const databaseReading = savedAiKeys.tableGroups ? await readDatabaseSchema(source, databaseId, userInfo) : await readDatabaseSamples(source, databaseId, userInfo, tellStep);
+    const databaseReading = aiProposals.tableGroups ? await readDatabaseSchema(source, databaseId, userInfo) : await readDatabaseSamples(source, databaseId, userInfo, tellStep);
     const { database, connection, schema, columnsByTable, tableInspections } = databaseReading;
-    if (!savedAiKeys.tableGroups) {
-        const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, savedAiKeys, tellStep);
+    if (!aiProposals.tableGroups) {
+        const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getDecidedSemantizer(completedSemantizer), tellStep);
         if (!tableGroups) {
             return null;
         }
-        completedAiKeys.tableGroups = tableGroups;
+        aiProposals.tableGroups = tableGroups;
         isCompleted = true;
     }
-    const masterDataGuess = await guessMasterData(source, database, connection, schema, columnsByTable, completedAiKeys, tellStep);
-    if (masterDataGuess) {
-        completedAiKeys.masterDataGuess = masterDataGuess;
+    const masterDataProposal = await guessMasterData(source, database, connection, schema, columnsByTable, getDecidedSemantizer(completedSemantizer), tellStep);
+    if (masterDataProposal) {
+        aiProposals.masterData = masterDataProposal;
         isCompleted = true;
     }
-    const completedOrNull = isCompleted ? completedAiKeys : null;
+    const completedOrNull = isCompleted ? completedSemantizer : null;
     return completedOrNull;
 }
 
-function getAiStepsText(aiKeys) {
-    const tableGroupsText = aiKeys.tableGroups ? aiKeys.tableGroups.length + " definition or computed tables" : "tables not grouped";
-    const masterDataText = aiKeys.masterDataGuess ? aiKeys.masterDataGuess.masterData.length + " master data" : "master data not guessed";
+function getAiStepsText(semantizer) {
+    const aiProposals = semantizer.aiProposals;
+    const tableGroupsText = aiProposals.tableGroups ? aiProposals.tableGroups.length + " definition or computed tables" : "tables not grouped";
+    const masterDataText = aiProposals.masterData ? aiProposals.masterData.items.length + " master data" : "master data not guessed";
     const aiStepsText = tableGroupsText + ", " + masterDataText;
     return aiStepsText;
 }
 
-// { aiKeys } or { error }: the readings of the ontology generation, profiles, link candidates and overlaps, kept in the same
+// { semantizer } or { error }: the readings of the ontology generation, profiles, link candidates and overlaps, kept in the same
 // databaseChecks.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
 async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
@@ -507,7 +519,8 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         keyDecisions = readKeyAnswers([keyAnswer.answer, missingAnswer.answer]);
     }
     const identifiers = readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName);
-    const repeatTexts = await readRepeatedIdentifiers(connection, clientDriver, identifiers.primaryKeys, columnsByTable, tableInspections, tellStep);
+    const repeatedValueChecks = {};
+    const repeatTexts = await readRepeatedIdentifiers(connection, clientDriver, identifiers.primaryKeys, columnsByTable, tableInspections, repeatedValueChecks, tellStep);
     if (repeatTexts.length > 0) {
         const repeatTableTexts = repeatTexts.map((repeatText) => repeatText.text);
         const judgementPrompt = readFileSync(repeatJudgementPromptPath, "utf8") + "\n\n# Tables\n\n" + repeatTableTexts.join("\n");
@@ -520,66 +533,68 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         const judgedTables = repeatTexts.map((repeatText) => repeatText.table);
         applyRepeatJudgements(identifiers, judgementAnswer.answer, judgedTables, columnsByQualifiedName);
     }
-    const { foreignKeys, rejectedPairs } = readForeignKeys(keyDecisions, pairsToDecide, identifiers.primaryKeys, schema, columnsByQualifiedName, missingDecisionsError);
-    const aiKeys = {
-        primaryKeys: identifiers.primaryKeys,
-        tablesWithoutIdentifier: identifiers.tablesWithoutIdentifier,
-        undecidedTables: identifiers.undecidedTables,
-        foreignKeys: foreignKeys,
-        rejectedPairs: rejectedPairs,
+    const { foreignKeys, rejectedPairs, checkRejectedPairs } = readForeignKeys(keyDecisions, pairsToDecide, identifiers.primaryKeys, schema, columnsByQualifiedName, missingDecisionsError);
+    const semantizer = getEmptySemantizer();
+    semantizer.computed = { rejectedPairs: checkRejectedPairs, repeatedValueChecks: repeatedValueChecks };
+    semantizer.aiProposals = {
         model: keyDetectionModelId,
         detectedAt: new Date().toISOString(),
+        primaryKeys: identifiers.primaryKeys,
+        tablesWithoutIdentifier: identifiers.tablesWithoutIdentifier,
+        foreignKeys: foreignKeys,
+        rejectedPairs: rejectedPairs,
     };
-    const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, aiKeys, tellStep);
+    const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getDecidedSemantizer(semantizer), tellStep);
     if (!tableGroups) {
-        return { aiKeys: aiKeys };
+        return { semantizer: semantizer };
     }
-    aiKeys.tableGroups = tableGroups;
+    semantizer.aiProposals.tableGroups = tableGroups;
     // the keys found so far are saved whatever happens to the master data
     try {
-        const masterDataGuess = await guessMasterData(source, database, connection, schema, columnsByTable, aiKeys, tellStep);
-        if (masterDataGuess) {
-            aiKeys.masterDataGuess = masterDataGuess;
+        const masterDataProposal = await guessMasterData(source, database, connection, schema, columnsByTable, getDecidedSemantizer(semantizer), tellStep);
+        if (masterDataProposal) {
+            semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (guessError) {
         console.warn("[aiMappingModeler/keyDetection] " + database.database + ": master data not guessed: " + guessError.message);
     }
-    return { aiKeys: aiKeys };
+    return { semantizer: semantizer };
 }
 
-// { aiKeys } or { error }: the keys a mapping already holds, completed by the steps added after they were found,
-// otherwise a detection whose keys go in the mapping
+// { semantizer } or { error }: the semantizer a mapping already holds, completed by the steps added after its keys were
+// found, otherwise a detection whose semantizer goes in the mapping
 async function findDatabaseKeys(source, databaseId, userInfo, tellStep, detection) {
-    const savedAiKeys = await readSavedAiKeys(source, databaseId);
-    if (savedAiKeys && hasEveryAiStep(savedAiKeys)) {
-        return { aiKeys: savedAiKeys };
+    const savedSemantizer = await readSavedSemantizer(source, databaseId);
+    const hasSavedKeys = hasProposedKeys(savedSemantizer);
+    if (hasSavedKeys && hasEveryAiStep(savedSemantizer)) {
+        return { semantizer: savedSemantizer };
     }
-    if (savedAiKeys) {
+    if (hasSavedKeys) {
         // the suggestions read the saved keys while the missing steps run
-        detection.aiKeys = savedAiKeys;
-        let completedAiKeys = null;
+        detection.semantizer = savedSemantizer;
+        let completedSemantizer = null;
         try {
-            completedAiKeys = await completeSavedAiKeys(source, databaseId, userInfo, savedAiKeys, tellStep);
+            completedSemantizer = await completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep);
         } catch (completionError) {
             console.warn("[aiMappingModeler/keyDetection] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
         }
-        if (!completedAiKeys) {
-            tellStep("Saved AI keys not completed: " + getAiStepsText(savedAiKeys));
-            return { aiKeys: savedAiKeys };
+        if (!completedSemantizer) {
+            tellStep("Saved AI keys not completed: " + getAiStepsText(savedSemantizer));
+            return { semantizer: savedSemantizer };
         }
         tellStep("AI keys 6/6: saving in the mapping");
-        await writeMappingAiKeys(source, databaseId, completedAiKeys);
-        tellStep("Saved AI keys completed: " + getAiStepsText(completedAiKeys));
-        return { aiKeys: completedAiKeys };
+        await writeMappingSemantizer(source, databaseId, completedSemantizer);
+        tellStep("Saved AI keys completed: " + getAiStepsText(completedSemantizer));
+        return { semantizer: completedSemantizer };
     }
     const detected = await detectDatabaseKeys(source, databaseId, userInfo, tellStep);
-    if (!detected.aiKeys) {
+    if (!detected.semantizer) {
         return detected;
     }
     tellStep("AI keys 6/6: saving in the mapping");
-    await writeMappingAiKeys(source, databaseId, detected.aiKeys);
-    const { primaryKeys, tablesWithoutIdentifier, foreignKeys } = detected.aiKeys;
-    tellStep("AI keys found: " + primaryKeys.length + " PK, " + tablesWithoutIdentifier.length + " tables without identifier, " + foreignKeys.length + " FK, " + getAiStepsText(detected.aiKeys));
+    await writeMappingSemantizer(source, databaseId, detected.semantizer);
+    const { primaryKeys, tablesWithoutIdentifier, foreignKeys } = detected.semantizer.aiProposals;
+    tellStep("AI keys found: " + primaryKeys.length + " PK, " + tablesWithoutIdentifier.length + " tables without identifier, " + foreignKeys.length + " FK, " + getAiStepsText(detected.semantizer));
     return detected;
 }
 
@@ -590,7 +605,7 @@ function startKeyDetection(source, databaseId, userInfo) {
         return;
     }
     // registered before the first await: a page opening meanwhile joins this detection instead of paying for another one
-    const detection = { isRunning: true, aiKeys: null, error: null, clientSocketIds: new Set(), lastStepText: null };
+    const detection = { isRunning: true, semantizer: null, error: null, clientSocketIds: new Set(), lastStepText: null };
     detectionsByDatabaseId[databaseId] = detection;
     const tellStep = function (stepText) {
         detection.lastStepText = stepText;
@@ -598,7 +613,7 @@ function startKeyDetection(source, databaseId, userInfo) {
     };
     findDatabaseKeys(source, databaseId, userInfo, tellStep, detection)
         .then(function (foundKeys) {
-            detection.aiKeys = foundKeys.aiKeys || null;
+            detection.semantizer = foundKeys.semantizer || null;
             detection.error = foundKeys.error || null;
         })
         .catch(function (detectionError) {
@@ -626,58 +641,61 @@ function followKeyDetection(databaseId, clientSocketId) {
     }
 }
 
-// { status: "done" | "running" | "failed" | "none", aiKeys, error }; keys missing from the mapping of the source, dropped by a
-// save of a page that had not got them yet or never written for this source, are written in it
+// { status: "done" | "running" | "failed" | "none", semantizer, error }, semantizer as stored, null before its keys; keys
+// missing from the mapping of the source, never written for this source or its database, are written in it
 async function getKeyDetection(source, databaseId) {
-    let savedAiKeys = null;
+    let savedSemantizer = null;
     try {
-        savedAiKeys = await readSavedAiKeys(source, databaseId);
+        savedSemantizer = await readSavedSemantizer(source, databaseId);
     } catch (readError) {
         const mappingReadError = "the mapping of " + source + " could not be read: " + readError.message;
-        return { status: "failed", aiKeys: null, error: mappingReadError };
+        return { status: "failed", semantizer: null, error: mappingReadError };
     }
-    if (savedAiKeys && hasEveryAiStep(savedAiKeys)) {
-        return { status: "done", aiKeys: savedAiKeys };
+    if (!hasProposedKeys(savedSemantizer)) {
+        savedSemantizer = null;
+    }
+    if (savedSemantizer && hasEveryAiStep(savedSemantizer)) {
+        return { status: "done", semantizer: savedSemantizer };
     }
     const detection = detectionsByDatabaseId[databaseId];
     // saved keys missing a step: it was never asked, or is asked now, or failed
-    const savedKeysDetection = { status: "done", aiKeys: savedAiKeys };
+    const savedKeysDetection = { status: "done", semantizer: savedSemantizer };
     if (!detection) {
-        const notStartedDetection = savedAiKeys ? savedKeysDetection : { status: "none", aiKeys: null };
+        const notStartedDetection = savedSemantizer ? savedKeysDetection : { status: "none", semantizer: null };
         return notStartedDetection;
     }
     if (detection.isRunning) {
-        return { status: "running", aiKeys: savedAiKeys };
+        return { status: "running", semantizer: savedSemantizer };
     }
     if (detection.error) {
-        const failedDetection = savedAiKeys ? savedKeysDetection : { status: "failed", aiKeys: null, error: detection.error };
+        const failedDetection = savedSemantizer ? savedKeysDetection : { status: "failed", semantizer: null, error: detection.error };
         return failedDetection;
     }
     // the same incomplete keys are not written again at each reading
-    const isSavedBehind = JSON.stringify(detection.aiKeys) != JSON.stringify(savedAiKeys);
+    const isSavedBehind = JSON.stringify(detection.semantizer) != JSON.stringify(savedSemantizer);
     if (isSavedBehind) {
-        await writeMappingAiKeys(source, databaseId, detection.aiKeys);
+        await writeMappingSemantizer(source, databaseId, detection.semantizer);
     }
-    return { status: "done", aiKeys: detection.aiKeys };
+    return { status: "done", semantizer: detection.semantizer };
 }
 
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the
-// server, so that the next opening of the database detects them again from scratch
+// server, so that the next opening of the database detects them again from scratch; the readings of the tables stay
 async function clearKeyDetection(source, databaseId) {
     const detection = detectionsByDatabaseId[databaseId];
     if (detection && detection.isRunning) {
         return { error: "the AI is reading this database, delete when it is done" };
     }
     delete detectionsByDatabaseId[databaseId];
-    await writeMappingAiKeys(source, databaseId, undefined);
+    await writeMappingSemantizer(source, databaseId, undefined);
     return {};
 }
 
-// null before the detection of the database ends
-function getKnownAiKeys(databaseId) {
+// the decided semantizer the detection of the database found, null before it ends: its keys do not change after
+function getKnownDecidedSemantizer(databaseId) {
     const detection = detectionsByDatabaseId[databaseId];
-    const knownAiKeys = detection ? detection.aiKeys : null;
-    return knownAiKeys;
+    const knownDecidedSemantizer = detection ? getDecidedSemantizer(detection.semantizer) : null;
+    return knownDecidedSemantizer;
 }
 
 // the UML multiplicities of each declared foreign key, by "table|constraint", each written next to the table it counts.
@@ -708,13 +726,14 @@ export {
     followKeyDetection,
     getKeyDetection,
     clearKeyDetection,
-    getKnownAiKeys,
-    addAiKeysToSchema,
+    getKnownDecidedSemantizer,
+    addProposedKeysToSchema,
     askKeyModel,
     readJsonAnswer,
     describeKeyedDatabase,
     keyDetectionModelId,
-    writeMappingAiKeys,
+    readSavedSemantizer,
+    writeMappingSemantizer,
     readDatabaseSchema,
     schemaFileDirectory,
     keyDetectionChannel,

@@ -109,15 +109,15 @@ function updateMappingModelerFile(source, changeMapping) {
 function getMappingStatement(mapping) {
     // MappingModeler rewrites lastUpdate at every save, mappingVersion is ours
     const { lastUpdate: _lastUpdate, mappingVersion: _mappingVersion, ...statedConfig } = mapping.options?.config || {};
-    // the keys the AI found in a database and its readings of the tables are written by the server, never by an edit
+    // what the AI proposed on a data source and the user decided is written by the server, never by an edit
     const statedDatabaseSources = {};
     for (const [databaseId, databaseSource] of Object.entries(statedConfig.databaseSources || {})) {
-        const { aiKeys: _aiKeys, tableReadings: _databaseTableReadings, ...statedDatabaseSource } = databaseSource;
+        const { semantizer: _databaseSemantizer, ...statedDatabaseSource } = databaseSource;
         statedDatabaseSources[databaseId] = statedDatabaseSource;
     }
     const statedCsvSources = {};
     for (const [csvFileName, csvSource] of Object.entries(statedConfig.csvSources || {})) {
-        const { tableReadings: _csvTableReadings, ...statedCsvSource } = csvSource;
+        const { semantizer: _csvSemantizer, ...statedCsvSource } = csvSource;
         statedCsvSources[csvFileName] = statedCsvSource;
     }
     const nodeStatements = (mapping.nodes || []).map((node) => JSON.stringify([node.id, node.data]));

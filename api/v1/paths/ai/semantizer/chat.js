@@ -4,6 +4,7 @@ import { dirname, join } from "path";
 import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
 import { runEvidenceQuery, changeGuess, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
@@ -112,8 +113,8 @@ const changeGuessTool = {
             },
             columnChoices: {
                 type: "array",
-                description: "On step 6, the option chosen per column entry: columns as the entry joins them with a comma and a space, optionIndex its index in options.",
-                items: { type: "object", properties: { columns: { type: "string" }, optionIndex: { type: "integer" } }, required: ["columns", "optionIndex"] },
+                description: "On step 6, the option chosen per column entry: columns as the entry joins them with a comma and a space, optionId the id of the option in options.",
+                items: { type: "object", properties: { columns: { type: "string" }, optionId: { type: "string" } }, required: ["columns", "optionId"] },
             },
             reading: { type: "string", description: "Label of one of its readings; leave it out when it has a single one." },
             superClass: { type: "string", description: "Label or IRI of one of the superclass options." },
@@ -204,8 +205,8 @@ export default function () {
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
-            const keyDetection = await getKeyDetection(source, databaseId);
-            if (!keyDetection.aiKeys || !keyDetection.aiKeys.masterDataGuess) {
+            const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+            if (!decidedSemantizer?.masterDataGuess) {
                 return res.status(409).json({ error: "the master data of this database are not guessed yet" });
             }
             // the superclasses the chat proposes are searched in the upper ontologies the guess was classified in, which a
@@ -221,19 +222,19 @@ export default function () {
             const system =
                 readFileSync(workflowChatPromptPath, "utf8") +
                 "\n# Master data guess, step 1\n\n" +
-                JSON.stringify(keyDetection.aiKeys.masterDataGuess) +
+                JSON.stringify(decidedSemantizer.masterDataGuess) +
                 "\n\n# Important classes guess, step 2\n\n" +
-                JSON.stringify(keyDetection.aiKeys.importantClassesGuess || "not guessed yet") +
+                JSON.stringify(decidedSemantizer.importantClassesGuess || "not guessed yet") +
                 "\n\n# Orchestration classes guess, step 3\n\n" +
-                JSON.stringify(keyDetection.aiKeys.eventsGuess || "not guessed yet") +
+                JSON.stringify(decidedSemantizer.eventsGuess || "not guessed yet") +
                 "\n\n# Links guess, step 4\n\n" +
-                JSON.stringify(keyDetection.aiKeys.linksGuess || "not guessed yet") +
+                JSON.stringify(decidedSemantizer.linksGuess || "not guessed yet") +
                 "\n\n# Mapping guess, step 6\n\n" +
-                JSON.stringify(keyDetection.aiKeys.mappingGuess || "not guessed yet") +
+                JSON.stringify(decidedSemantizer.mappingGuess || "not guessed yet") +
                 "\n\n# What the user has open\n\n" +
                 JSON.stringify(screen || {}) +
                 "\n\n# Database\n\n" +
-                describeKeyedDatabase(database, schema, columnsByTable, schemaOnlyInspections, keyDetection.aiKeys);
+                describeKeyedDatabase(database, schema, columnsByTable, schemaOnlyInspections, decidedSemantizer);
 
             const clientDriver = databaseModel.getClientDriver(database.driver);
             // the queries read while answering this question, logged with the changes it makes: the server keeps them, the
@@ -262,7 +263,7 @@ export default function () {
                 if (changed.error) {
                     return { error: changed.error };
                 }
-                sendProgress({ type: "guessChange", summary: changed.summary, guessKey: changed.guessKey, guess: changed.guess, nextGuesses: changed.nextGuesses });
+                sendProgress({ type: "guessChange", summary: changed.summary, guessKey: changed.guessKey, decidedSemantizer: changed.decidedSemantizer });
                 return { summary: changed.summary };
             };
             const toolFunctionsByName = { run_sql: runSql, change_guess: runGuessChange };
@@ -309,7 +310,7 @@ export default function () {
         description:
             "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and important classes guesses of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
-            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, guess, nextGuesses } for each change of the guess the user asked for, " +
+            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, decidedSemantizer } for each change of the guess the user asked for, " +
             "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +
             "the next question sends them back, and the model reads the last " +
             keptToolResultCount +

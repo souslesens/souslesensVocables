@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { readMappingModelerFile, updateMappingModelerFile } from "../ontologyFromDb/mappings/mappingRuns.js";
 import { createMessage, getAnswerText, getCutAnswerError } from "../ontologyFromDb/ontology/ontologyAnswer.js";
 import { getPreparedSource, getNotPreparedError, getTableDescription } from "./sourcePreparation.js";
+import { getEmptySemantizer } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const promptPath = join(currentDirectory, "prompts/table_reading.md");
@@ -32,18 +33,22 @@ function getDataSourceConfig(mapping, request) {
 async function readSavedReading(request) {
     const mapping = await readMappingModelerFile(request.source);
     const dataSourceConfig = getDataSourceConfig(mapping, request);
-    const savedReading = dataSourceConfig?.tableReadings?.[request.table] || null;
+    const savedReading = dataSourceConfig?.semantizer?.aiProposals?.tableReadings?.[request.table] || null;
     return savedReading;
 }
 
-// a data source the mapping does not list yet gets the reading from the page at its next save
+// a data source the mapping does not list yet gets the reading when it is asked again, once the page saved the data source
 function writeMappingReading(request, reading) {
     const mappingUpdate = updateMappingModelerFile(request.source, function (mapping) {
         const dataSourceConfig = getDataSourceConfig(mapping, request);
         if (!dataSourceConfig) {
             return false;
         }
-        dataSourceConfig.tableReadings = { ...dataSourceConfig.tableReadings, [request.table]: reading };
+        if (!dataSourceConfig.semantizer) {
+            dataSourceConfig.semantizer = getEmptySemantizer();
+        }
+        const aiProposals = dataSourceConfig.semantizer.aiProposals;
+        aiProposals.tableReadings = { ...aiProposals.tableReadings, [request.table]: reading };
         return true;
     });
     return mappingUpdate;
@@ -93,7 +98,7 @@ function runTableReading(request, tableReading) {
             if (readingsByTableKey[tableKey] !== tableReading) {
                 return;
             }
-            // the suggestions still get the reading, and the next save of the page writes it
+            // the suggestions still get the reading, a mapping that does not list the data source gets it when asked again
             return writeMappingReading(request, readResult.reading).catch(function (writeError) {
                 console.warn("[aiMappingModeler/tableReading] " + tableKey + ": reading not written in the mapping: " + writeError.message);
             });
@@ -139,7 +144,7 @@ async function getTableReading(request, isReadAgain) {
     if (tableReading.error) {
         return { status: "failed", reading: null, error: tableReading.error };
     }
-    // a save of a page that had not got the reading dropped it from the mapping
+    // the mapping did not list the data source when the reading ended
     const savedReading = await readSavedReading(request);
     if (!savedReading) {
         await writeMappingReading(request, tableReading.reading);

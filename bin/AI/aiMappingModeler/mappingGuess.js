@@ -5,9 +5,10 @@ import async from "async";
 import { databaseModel } from "../../../model/databases.js";
 import { getColumnProfile, getRepeatedValueRows, getSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { askKeyModel, keyDetectionModelId, getKeyDetection, writeMappingAiKeys, readDatabaseSchema } from "./keyDetection.js";
-import { getGuessPhaseStep, getGuessEntries } from "./masterData.js";
-import { getDecidedClassLabel, getEntriesGuessedFrom, getClassGuesses, describeClassAnchors } from "./linksGuess.js";
+import { askKeyModel, keyDetectionModelId, getKeyDetection, readDatabaseSchema } from "./keyDetection.js";
+import { getGuessPhaseStep, saveStepProposedAgain } from "./masterData.js";
+import { getClassGuesses, describeClassAnchors } from "./linksGuess.js";
+import { getDecidedSemantizer, getMappedClasses, getTableOfColumn, getClassIds, getUserId, assignIds, isUserMade } from "./semantizerView.js";
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
 import { getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 
@@ -32,43 +33,6 @@ const mappingChangeNames = ["apply_class_mapping", "undo_class_mapping"];
 function readText(value) {
     const text = typeof value == "string" ? value.trim() : "";
     return text;
-}
-
-// step 3 writes the columns of an implicit association as table.column
-function getTableOfColumn(tableColumn) {
-    const [tableName] = tableColumn.split(".");
-    return tableName;
-}
-
-// the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
-// association has no table, its row is the table of its columns. A class several entries take is mapped once
-function getMappedClasses(classGuesses, eventsGuess) {
-    const mappedClasses = [];
-    const classesWithoutTables = [];
-    const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
-        if (mappedClasses.some((mappedClass) => mappedClass.classLabel == classLabel)) {
-            return;
-        }
-        if (!rowTable) {
-            classesWithoutTables.push(classLabel);
-            return;
-        }
-        mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
-    };
-    [classGuesses.masterDataGuess, classGuesses.importantClassesGuess].forEach(function (guess) {
-        getGuessEntries(guess).forEach(function (entry) {
-            const classLabel = getDecidedClassLabel(entry, guess);
-            const tables = eventsGuess.classTables[classLabel] || [];
-            addMappedClass(classLabel, tables, tables[0], false);
-        });
-    });
-    eventsGuess.eventClasses.forEach(function (eventClass) {
-        const classLabel = getDecidedClassLabel(eventClass, eventsGuess);
-        const tables = eventClass.tables || [];
-        const implicitRowTable = eventClass.columns?.length > 0 ? getTableOfColumn(eventClass.columns[0]) : null;
-        addMappedClass(classLabel, tables, tables[0] || implicitRowTable, tables.length == 0);
-    });
-    return { mappedClasses, classesWithoutTables };
 }
 
 // the other classes one row of the table gives: a class sharing the table, the target of a foreign key of the table, an
@@ -258,13 +222,8 @@ function readClassMapping(answer, classMapping, columnEvidences, propertyByIri) 
         columns.forEach((column) => givenColumns.add(column));
         const evidences = columns.map((column) => evidenceByColumn[column]);
         const options = answeredOptions.map((answeredOption) => readMappingOption(answeredOption, classMapping, evidences, propertyByIri));
-        classMapping.columnMappings.push({
-            columns: columns,
-            reason: readText(answeredColumn.reason),
-            evidences: evidences,
-            options: options,
-            decision: null,
-        });
+        // the evidences are kept once per table, in computed.columnEvidences
+        classMapping.columnMappings.push({ columns: columns, reason: readText(answeredColumn.reason), options: options });
     });
     const answeredUnmapped = Array.isArray(answer?.unmapped) ? answer.unmapped : [];
     answeredUnmapped.forEach(function (unmappedColumn) {
@@ -273,11 +232,11 @@ function readClassMapping(answer, classMapping, columnEvidences, propertyByIri) 
             return;
         }
         givenColumns.add(column);
-        classMapping.unmappedColumns.push({ column: column, reason: readText(unmappedColumn.reason), evidence: evidenceByColumn[column] });
+        classMapping.unmappedColumns.push({ column: column, reason: readText(unmappedColumn.reason) });
     });
     columnNames.forEach(function (column) {
         if (!givenColumns.has(column)) {
-            classMapping.unmappedColumns.push({ column: column, reason: "not answered by the model", evidence: evidenceByColumn[column] });
+            classMapping.unmappedColumns.push({ column: column, reason: "not answered by the model" });
         }
     });
 }
@@ -309,16 +268,45 @@ async function guessClassMapping(classMapping, classAnchorText, domain, columnEv
     readClassMapping(answer.answer, classMapping, columnEvidences, propertyByIri);
 }
 
-// { mappingGuess } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one row of its table gives
-// one instance, then what each column becomes, among the kinds of mapping_guess.md, rested on what the data shows. An
-// implicit association gets no model call: one blank node per row of its table, no column of its own
+// a mapping option as stored: the class it is on by id, its label kept when it names no class of steps 1 to 3
+function toStoredMappingOption(option, classIdByLabel) {
+    const onClassId = classIdByLabel[option.onClass];
+    if (!onClassId) {
+        return option;
+    }
+    const { onClass: _onClass, ...optionFields } = option;
+    const storedOption = { ...optionFields, onClassId: onClassId };
+    return storedOption;
+}
+
+// a class mapping the view names by class labels as aiProposals.mapping stores it: its class and the classes of its row
+// by id, its options with an id
+function toStoredClassMapping(classMapping, classIdByLabel) {
+    const { classLabel, ...mappingFields } = classMapping;
+    const columnMappings = classMapping.columnMappings.map(function (columnMapping) {
+        const options = columnMapping.options.map((option) => toStoredMappingOption(option, classIdByLabel));
+        assignIds(options, "o");
+        return { ...columnMapping, options: options };
+    });
+    const storedMapping = {
+        classId: classIdByLabel[classLabel],
+        ...mappingFields,
+        rowResources: classMapping.rowResources.map((rowResource) => ({ classId: classIdByLabel[rowResource.classLabel], via: rowResource.via })),
+        columnMappings: columnMappings,
+    };
+    return storedMapping;
+}
+
+// { decidedSemantizer, droppedLinksText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
+// row of its table gives one instance, then what each column becomes, among the kinds of mapping_guess.md, rested on what
+// the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function guessMapping(source, databaseId, userInfo, userSources, tellStep) {
-    const aiKeys = (await getKeyDetection(source, databaseId)).aiKeys;
-    const classGuesses = getClassGuesses(aiKeys);
+    const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+    const classGuesses = getClassGuesses(decidedSemantizer);
     if (classGuesses.error) {
         return classGuesses;
     }
-    const eventsGuess = aiKeys.eventsGuess;
+    const eventsGuess = decidedSemantizer.eventsGuess;
     if (!eventsGuess) {
         return { error: "the associations of this database are not guessed" };
     }
@@ -326,13 +314,13 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const { database, connection, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
+    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const classGuessList = [classGuesses.masterDataGuess, classGuesses.importantClassesGuess, eventsGuess];
-    const { mappedClasses, classesWithoutTables } = getMappedClasses(classGuesses, eventsGuess);
-    const links = aiKeys.linksGuess?.links || [];
+    const { mappedClasses } = getMappedClasses(classGuesses, eventsGuess);
+    const links = decidedSemantizer.linksGuess?.links || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
-        const primaryKey = (aiKeys.primaryKeys || []).find((candidateKey) => candidateKey.table == mappedClass.table);
+        const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
         const classMapping = {
             classLabel: mappedClass.classLabel,
             table: mappedClass.table,
@@ -343,7 +331,6 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
             instance: null,
             columnMappings: [],
             unmappedColumns: [],
-            decision: null,
         };
         if (mappedClass.isImplicit) {
             classMapping.instance = { identifierColumns: [], uriType: "blankNode", prefixURI: "", labelColumn: null, reason: "an implicit association: one per row of " + mappedClass.table };
@@ -387,33 +374,24 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
         answeredCount++;
         tellModelStep("the model mapped " + answeredCount + "/" + modelledMappings.length + " classes, the last " + classMapping.classLabel);
     });
-    const mappingGuess = {
-        classMappings: classMappings,
-        classesWithoutTables: classesWithoutTables,
-        entriesGuessedFrom: getEntriesGuessedFrom(classGuessList),
-        model: keyDetectionModelId,
-        guessedAt: new Date().toISOString(),
-    };
-    // read again: decisions taken while the model worked are kept
-    const savedAiKeys = (await getKeyDetection(source, databaseId)).aiKeys;
-    if (!savedAiKeys) {
-        return { error: "the keys of this database were deleted while the model worked" };
-    }
-    savedAiKeys.mappingGuess = mappingGuess;
-    await writeMappingAiKeys(source, databaseId, savedAiKeys);
-    return { mappingGuess };
+    const classIdByLabel = getClassIds(decidedSemantizer).classIdByLabel;
+    const storedClassMappings = classMappings.map((classMapping) => toStoredClassMapping(classMapping, classIdByLabel));
+    const mappingProposal = { classMappings: storedClassMappings, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, "mapping", mappingProposal, schema, { columnEvidences: columnEvidencesByTable });
+    return proposedAgain;
 }
 
-// the option a column choice names: one of the AI by optionIndex, or one given by the user, checked as an option of the
-// model is; { columnMapping, unmappedColumn, option, optionIndex } or { error }
+// the option a column choice names in the view: one already there by optionId, or one given by the user, checked as an
+// option of the model is; { columnMapping, unmappedColumn, option, optionId } or { error }
 function readColumnChoice(classMapping, columnChoice, propertyByIri) {
     const columnMapping = classMapping.columnMappings.find((candidateMapping) => candidateMapping.columns.join(", ") == columnChoice.columns);
     if (!columnChoice.option) {
-        if (!columnMapping || !columnMapping.options[columnChoice.optionIndex]) {
-            const noOptionError = "no option " + columnChoice.optionIndex + " for the columns " + JSON.stringify(columnChoice.columns) + " of " + classMapping.classLabel;
+        const isOptionFound = columnMapping && columnMapping.options.some((option) => option.id == columnChoice.optionId);
+        if (!isOptionFound) {
+            const noOptionError = "no option " + columnChoice.optionId + " for the columns " + JSON.stringify(columnChoice.columns) + " of " + classMapping.classLabel;
             return { error: noOptionError };
         }
-        return { columnMapping: columnMapping, optionIndex: columnChoice.optionIndex };
+        return { columnMapping: columnMapping, optionId: columnChoice.optionId };
     }
     // a column the model left out can be mapped by the user
     const unmappedColumn = columnMapping ? null : classMapping.unmappedColumns.find((candidateColumn) => candidateColumn.column == columnChoice.columns);
@@ -436,30 +414,22 @@ function readColumnChoice(classMapping, columnChoice, propertyByIri) {
 }
 
 // a class mapping applied with the instance and the option chosen for each column on its card, or undone; { summary,
-// entryLabel } or { error }
-async function changeGuessMapping(guess, changeName, changeInput, preparedSource, userContext) {
+// entryLabel } or { error }. The class mapping is found in the view, the change written in the decision of the stored one:
+// the options and the columns the user mapped there too, gone with an undo
+async function changeProposalMapping(semantizer, mappingView, changeName, changeInput, preparedSource, userContext) {
     const classLabel = readText(changeInput.classLabel);
-    const classMapping = guess.classMappings.find((candidateMapping) => candidateMapping.classLabel == classLabel);
+    const classMapping = mappingView.classMappings.find((candidateMapping) => candidateMapping.classLabel == classLabel);
     if (!classMapping) {
         const noClassError = "no class " + JSON.stringify(classLabel) + " in the mapping guess, name it as the guess does";
         return { error: noClassError };
     }
+    const storedMapping = semantizer.aiProposals.mapping.classMappings.find((candidateMapping) => candidateMapping.classId == classMapping.classId);
     if (changeName == "undo_class_mapping") {
         if (!classMapping.decision) {
             const notAppliedError = "the mapping of " + classLabel + " is not applied";
             return { error: notAppliedError };
         }
-        classMapping.decision = null;
-        // what the user added goes: the options made by hand, the columns mapped from the unmapped ones go back there
-        classMapping.columnMappings.forEach(function (columnMapping) {
-            columnMapping.decision = null;
-            columnMapping.options = columnMapping.options.filter((option) => option.probability !== null);
-        });
-        const columnsMappedByHand = classMapping.columnMappings.filter((columnMapping) => columnMapping.unmappedReason !== undefined);
-        columnsMappedByHand.forEach(function (columnMapping) {
-            classMapping.unmappedColumns.push({ column: columnMapping.columns[0], reason: columnMapping.unmappedReason, evidence: columnMapping.evidences[0] });
-        });
-        classMapping.columnMappings = classMapping.columnMappings.filter((columnMapping) => columnMapping.unmappedReason === undefined);
+        delete storedMapping.decision;
         const undoneSummary = "mapping of " + classLabel + " undone";
         return { summary: undoneSummary, entryLabel: classLabel };
     }
@@ -497,43 +467,56 @@ async function changeGuessMapping(guess, changeName, changeInput, preparedSource
     if (wrongChoice) {
         return { error: wrongChoice.error };
     }
+    const classIdByLabel = getClassIds(getDecidedSemantizer(semantizer)).classIdByLabel;
+    const decision = storedMapping.decision || {};
+    const addedColumnOptions = decision.addedColumnOptions || {};
+    const addedColumnMappings = decision.addedColumnMappings || [];
+    const optionIdByColumns = { ...decision.retained?.optionIdByColumns };
     readChoices.forEach(function (readChoice) {
         let columnMapping = readChoice.columnMapping;
         if (readChoice.unmappedColumn) {
-            columnMapping = {
-                columns: [readChoice.unmappedColumn.column],
-                reason: "",
-                evidences: [readChoice.unmappedColumn.evidence],
-                options: [],
-                decision: null,
-                unmappedReason: readChoice.unmappedColumn.reason,
-            };
-            classMapping.columnMappings.push(columnMapping);
-            classMapping.unmappedColumns = classMapping.unmappedColumns.filter((unmappedColumn) => unmappedColumn != readChoice.unmappedColumn);
+            columnMapping = { columns: [readChoice.unmappedColumn.column], reason: "", options: [], unmappedReason: readChoice.unmappedColumn.reason };
+            addedColumnMappings.push(columnMapping);
         }
-        let optionIndex = readChoice.optionIndex;
+        const columnsKey = columnMapping.columns.join(", ");
+        let optionId = readChoice.optionId;
         if (readChoice.option) {
             // the same choice made again takes the option it added before
             const optionFields = ["kind", "propertyIri", "newPropertyName", "onClass", "range", "dateFormat"];
-            optionIndex = columnMapping.options.findIndex((existingOption) => optionFields.every((optionField) => existingOption[optionField] == readChoice.option[optionField]));
-            if (optionIndex < 0) {
-                columnMapping.options.push(readChoice.option);
-                optionIndex = columnMapping.options.length - 1;
+            const sameOption = columnMapping.options.find((existingOption) => optionFields.every((optionField) => existingOption[optionField] == readChoice.option[optionField]));
+            optionId = sameOption ? sameOption.id : getUserId([columnMapping.options]);
+            const storedOption = toStoredMappingOption({ id: optionId, ...readChoice.option }, classIdByLabel);
+            if (!sameOption && readChoice.unmappedColumn) {
+                columnMapping.options.push(storedOption);
+            } else if (!sameOption) {
+                addedColumnOptions[columnsKey] = (addedColumnOptions[columnsKey] || []).concat([storedOption]);
             }
         }
-        columnMapping.decision = { optionIndex: optionIndex };
+        optionIdByColumns[columnsKey] = optionId;
     });
-    classMapping.decision = {
-        instance: {
-            identifierColumns: identifierColumns,
-            uriType: instance.uriType,
-            prefixURI: readText(instance.prefixURI),
-            suffixURI: readText(instance.suffixURI),
-            labelColumn: instance.labelColumn || null,
+    const chosenOptionIds = Object.values(optionIdByColumns);
+    const isUserChoice = chosenOptionIds.some((chosenOptionId) => isUserMade({ id: chosenOptionId }));
+    storedMapping.decision = {
+        status: isUserChoice ? "replaced" : "retained",
+        retained: {
+            instance: {
+                identifierColumns: identifierColumns,
+                uriType: instance.uriType,
+                prefixURI: readText(instance.prefixURI),
+                suffixURI: readText(instance.suffixURI),
+                labelColumn: instance.labelColumn || null,
+            },
+            optionIdByColumns: optionIdByColumns,
         },
     };
+    if (Object.keys(addedColumnOptions).length > 0) {
+        storedMapping.decision.addedColumnOptions = addedColumnOptions;
+    }
+    if (addedColumnMappings.length > 0) {
+        storedMapping.decision.addedColumnMappings = addedColumnMappings;
+    }
     const appliedSummary = "mapping of " + classLabel + " applied";
     return { summary: appliedSummary, entryLabel: classLabel };
 }
 
-export { guessMapping, changeGuessMapping, mappingChangeNames, readAvailableProperties };
+export { guessMapping, changeProposalMapping, mappingChangeNames, readAvailableProperties };

@@ -24,7 +24,7 @@ export default function () {
             if (guessed.error) {
                 return res.status(409).json({ error: guessed.error });
             }
-            res.status(200).json({ linksGuess: guessed.linksGuess });
+            res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
         } catch (error) {
             console.error("semantizer/links route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -36,7 +36,7 @@ export default function () {
         summary: "Guess the links between the classes of a database, step 4 of Semantizer",
         description:
             "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
-            "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as aiKeys.linksGuess.",
+            "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as semantizer.aiProposals.links, in place of the links proposed before and their decisions; the links the user added stay.",
         operationId: "semantizerLinks",
         parameters: [
             {
@@ -57,7 +57,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ linksGuess: { links: [{ id, fromClass, toClass, viaEvent, foreignKey, rowColumns, sameRowTable, propertyOptions: [{ propertyIri, propertyLabel, probability, inverse, reason, assumes }], hasNoAllowedProperty, fittingPropertiesByClassPair, cardinality, inverseCardinality, decision }], decisionsByClass, model, guessedAt } }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },

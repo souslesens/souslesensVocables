@@ -73,16 +73,14 @@ var Semantizer_AllProposalsTable = (function () {
         if (findingTarget.link) {
             self.showLinkFindingCard(findingTarget.link, suggestionChip ? suggestionChip.option : null);
         } else {
-            // the proposals may have been read again since the table was drawn: the entry is found by its label
-            var entryNodeIds = Object.keys(Semantizer.entryByNodeId);
-            var entryNodeId = entryNodeIds.find((nodeId) => Semantizer.entryByNodeId[nodeId].label == findingTarget.proposalItem.label);
-            if (!entryNodeId) {
+            var proposalNodes = Semantizer.stepGraph.data.nodes.get({ filter: (node) => node.data && node.data.proposalId == findingTarget.proposalItem.id });
+            if (proposalNodes.length == 0) {
                 return UI.message(findingTarget.proposalItem.label + " is no longer in the proposals");
             }
-            Semantizer_Classes.showEntryCard({ id: entryNodeId });
+            Semantizer_Classes.showEntryCard(proposalNodes[0]);
             if (suggestionChip) {
-                Semantizer.entryCard.superClassId = suggestionChip.parentId;
-                Semantizer.entryCard.pointedSuperClassId = suggestionChip.parentId;
+                Semantizer_Classes.currentClassCard.superClassId = suggestionChip.parentId;
+                Semantizer_Classes.currentClassCard.pointedSuperClassId = suggestionChip.parentId;
                 Semantizer_Classes.renderEntryCard();
             }
         }
@@ -110,8 +108,8 @@ var Semantizer_AllProposalsTable = (function () {
         }
         Semantizer_Relations.highlightLinkClass(Semantizer_Relations.linkClassNodeIdByNodeId[linkArrow.from]);
         Semantizer_RelationCard.showLinksCard({ id: linkArrow.id });
-        Semantizer.currentLinkCard.link = Semantizer_Relations.linksByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
-        Semantizer.currentLinkCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
+        Semantizer_RelationCard.currentLinkCard.link = Semantizer_Relations.linksByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
+        Semantizer_RelationCard.currentLinkCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
         Semantizer_RelationCard.renderLinkCard();
     };
 

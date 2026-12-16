@@ -39,10 +39,6 @@ var Semantizer = (function () {
     // the proposals of the step shown
     self.currentStepProposals = null;
     self.stepGraph = null;
-    // per node of the graph, the proposal item it draws
-    self.entryByNodeId = {};
-    // the decisions on the entry whose card is shown: { entry, readings, readingIndex, superClassId }
-    self.entryCard = null;
     // the steps of the workflow, in their order, each one reached once the one before has its proposals, decided or not;
     // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer
     // and for the change_proposal tool of the chat, generationRoute the route generating them, generationText what the run
@@ -94,8 +90,6 @@ var Semantizer = (function () {
         { label: "Build", isBuildStep: true },
     ];
     self.currentStepIndex = 0;
-    // step 4: the link open on the card
-    self.currentLinkCard = null;
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
@@ -250,7 +244,7 @@ var Semantizer = (function () {
             step: self.getStepAiProposalsKey(self.currentStepIndex),
             openCard: null,
         };
-        var card = self.entryCard;
+        var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
             var classification = Semantizer_Classes.getClassification(card.entry, card.readingIndex);
             var parentOptions = classification.parentOptions || [];
@@ -262,11 +256,11 @@ var Semantizer = (function () {
                 decisionSaved: card.entry.decision || null,
             };
         }
-        if (self.currentLinkCard && $("#semantizer_card").children().length > 0) {
-            var decisionPropertyIri = self.currentLinkCard.link.decision ? self.currentLinkCard.link.decision.propertyIri : null;
-            var decidedOption = self.currentLinkCard.link.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
+        if (Semantizer_RelationCard.currentLinkCard && $("#semantizer_card").children().length > 0) {
+            var decisionPropertyIri = Semantizer_RelationCard.currentLinkCard.link.decision ? Semantizer_RelationCard.currentLinkCard.link.decision.propertyIri : null;
+            var decidedOption = Semantizer_RelationCard.currentLinkCard.link.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
-                link: self.currentLinkCard.link.fromClass + " -> " + self.currentLinkCard.link.toClass,
+                link: Semantizer_RelationCard.currentLinkCard.link.fromClass + " -> " + Semantizer_RelationCard.currentLinkCard.link.toClass,
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
@@ -306,7 +300,7 @@ var Semantizer = (function () {
                 Semantizer_DataInput.openDatabase(databaseId);
                 self.showAiWaitStep("Everything deleted on " + databaseName + ", the AI starts again");
             },
-            "DELETE"
+            "DELETE",
         );
     };
 
@@ -431,8 +425,8 @@ var Semantizer = (function () {
     // the proposals of a step, or the button generating them for a step without proposals yet
     self.showStep = function (stepIndex) {
         self.currentStepIndex = stepIndex;
-        self.entryCard = null;
-        self.currentLinkCard = null;
+        Semantizer_Classes.currentClassCard = null;
+        Semantizer_RelationCard.currentLinkCard = null;
         Semantizer_MappingCard.currentMappingCard = null;
         self.closeCard();
         self.drawWorkflowTabs();
@@ -581,16 +575,16 @@ var Semantizer = (function () {
             Semantizer_MappingCard.currentMappingCard = Semantizer_MappingCard.getMappingCardState(savedClassMapping);
             return Semantizer_MappingCard.renderMappingCard();
         }
-        if (self.currentLinkCard) {
-            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == self.currentLinkCard.link.id);
+        if (Semantizer_RelationCard.currentLinkCard) {
+            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == Semantizer_RelationCard.currentLinkCard.link.id);
             if (!savedLink) {
                 return self.closeCard();
             }
             var arrowLinks = Object.values(Semantizer_Relations.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
-            self.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: self.currentLinkCard.assumption };
+            Semantizer_RelationCard.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: Semantizer_RelationCard.currentLinkCard.assumption };
             return Semantizer_RelationCard.renderLinkCard();
         }
-        var card = self.entryCard;
+        var card = Semantizer_Classes.currentClassCard;
         if (!card) {
             return;
         }
@@ -602,7 +596,7 @@ var Semantizer = (function () {
         var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
         var readingIndex = changedEntry.decision ? Semantizer_Classes.getDecidedReadingIndex(changedEntry) : card.readingIndex;
         var superClassId = changedEntry.decision ? changedEntry.decision.superClassId : pickedSuperClassId;
-        self.entryCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, superClassId: superClassId };
+        Semantizer_Classes.currentClassCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, superClassId: superClassId };
         Semantizer_Classes.renderEntryCard();
     };
 

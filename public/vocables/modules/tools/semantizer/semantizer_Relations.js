@@ -71,7 +71,6 @@ var Semantizer_Relations = (function () {
         var linkClasses = [];
         self.linkNodeIdByLabel = {};
         self.linksByEdgeId = {};
-        Semantizer.entryByNodeId = {};
         self.decidedSuperClassByClass = {};
         self.superClassOptionsByClass = {};
         ["masterData", "coreReferenceData", "events"].forEach(function (aiProposalsKey) {
@@ -630,8 +629,8 @@ var Semantizer_Relations = (function () {
                 var optionButton = $("<button type='button' class='masterData-arrowPopupOption'>").text(optionText);
                 optionButton.on("click", function () {
                     self.hideLinkArrowPopup();
-                    Semantizer.entryCard = null;
-                    Semantizer.currentLinkCard = null;
+                    Semantizer_Classes.currentClassCard = null;
+                    Semantizer_RelationCard.currentLinkCard = null;
                     Semantizer.closeCard();
                     self.chooseLinkOption(link, option);
                 });
@@ -673,13 +672,13 @@ var Semantizer_Relations = (function () {
         if (!openAssumption) {
             return Semantizer_RelationCard.applyLinkDecision(link, { propertyIri: option.propertyIri });
         }
-        var linkCard = Semantizer.currentLinkCard;
+        var linkCard = Semantizer_RelationCard.currentLinkCard;
         self.applySuperClassDecision(openAssumption, function (error) {
             if (error) {
                 return MainController.errorAlert(error);
             }
             // the step drawn again after the superclass closed the card
-            Semantizer.currentLinkCard = linkCard;
+            Semantizer_RelationCard.currentLinkCard = linkCard;
             Semantizer_RelationCard.applyLinkDecision(link, { propertyIri: option.propertyIri });
         });
     };

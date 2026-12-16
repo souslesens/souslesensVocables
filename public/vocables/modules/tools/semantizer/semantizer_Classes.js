@@ -10,6 +10,9 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Classes = (function () {
     var self = {};
 
+    // the decisions on the entry whose card is shown: { entry, readings, readingIndex, superClassId }
+    self.currentClassCard = null;
+
     // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
     // found in none of the upper ontologies keeps its bare label
     self.getClassLabel = function (source, label) {
@@ -163,7 +166,6 @@ var Semantizer_Classes = (function () {
         var legendKeys = new Set(["entry"]);
         // the left edge of the next tree
         var treeX = 0;
-        Semantizer.entryByNodeId = {};
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
             var classification = self.getClassification(proposalItem, self.getDecidedReadingIndex(proposalItem));
@@ -179,7 +181,6 @@ var Semantizer_Classes = (function () {
             var treeCenterX = treeX + treeWidth / 2;
             treeX += treeWidth;
             var entryNodeId = "entry|" + proposalItem.label;
-            Semantizer.entryByNodeId[entryNodeId] = proposalItem;
             var entryDataNames = self.getEntryDataNames(proposalItem);
             nodes.push({
                 id: entryNodeId,
@@ -190,7 +191,7 @@ var Semantizer_Classes = (function () {
                 y: 200,
                 // an entry the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { id: entryNodeId, label: proposalItem.label, type: "Column" },
+                data: { id: entryNodeId, label: proposalItem.label, type: "Column", proposalId: proposalItem.id },
                 title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + entryDataNames.join(", ")]),
             });
             if (isUnclassified) {
@@ -203,7 +204,6 @@ var Semantizer_Classes = (function () {
                 ? self.getClassLabel(classification.classSource, classification.classLabel)
                 : self.getClassLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
             var classNodeId = entryNodeId + "|class";
-            Semantizer.entryByNodeId[classNodeId] = proposalItem;
             nodes.push({
                 id: classNodeId,
                 label: classLabel,
@@ -212,7 +212,7 @@ var Semantizer_Classes = (function () {
                 x: treeCenterX,
                 y: 0,
                 borderWidth: isImportedClass ? 3 : 1,
-                data: { id: isImportedClass ? classification.classId : classNodeId, label: classLabel, type: "Class" },
+                data: { id: isImportedClass ? classification.classId : classNodeId, label: classLabel, type: "Class", proposalId: proposalItem.id },
             });
             edges.push(AIMappingColumnsGraph.getClassEdge(entryNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
@@ -318,23 +318,33 @@ var Semantizer_Classes = (function () {
         return classLabel;
     };
 
+    // the proposal item an entry or a class node draws, null for any other node or edge, or one no longer in the proposals
+    self.getNodeProposalItem = function (nodeOrEdge) {
+        if (!nodeOrEdge || !nodeOrEdge.data || !nodeOrEdge.data.proposalId) {
+            return null;
+        }
+        var stepItems = Semantizer.getStepItems(Semantizer.currentStepProposals);
+        var proposalItem = stepItems.find((stepItem) => stepItem.id == nodeOrEdge.data.proposalId);
+        return proposalItem || null;
+    };
+
     self.showEntryCard = function (node) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = node && Semantizer.entryByNodeId[node.id];
+        var proposalItem = self.getNodeProposalItem(node);
         // a superclass, an edge or the blank canvas
         if (!proposalItem) {
             return;
         }
         var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
-        Semantizer.currentLinkCard = null;
-        Semantizer.entryCard = { entry: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), superClassId: superClassId };
+        Semantizer_RelationCard.currentLinkCard = null;
+        self.currentClassCard = { entry: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), superClassId: superClassId };
         self.renderEntryCard();
     };
 
     // the card of one entry: what one of its rows denotes, laid out from the data its evidence query read, then the
     // superclass of its class under the reading chosen
     self.renderEntryCard = function () {
-        var card = Semantizer.entryCard;
+        var card = self.currentClassCard;
         var entry = card.entry;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
@@ -530,8 +540,8 @@ var Semantizer_Classes = (function () {
 
     // the reading a change acts on: the one picked on the card of the entry, else the one decided, else the first
     self.getEntryReadingIndex = function (proposalItem) {
-        var isCardOfEntry = Boolean(Semantizer.entryCard) && Semantizer.entryCard.entry.label == proposalItem.label;
-        var readingIndex = isCardOfEntry ? Semantizer.entryCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
+        var isCardOfEntry = Boolean(self.currentClassCard) && self.currentClassCard.entry.label == proposalItem.label;
+        var readingIndex = isCardOfEntry ? self.currentClassCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
         return readingIndex;
     };
 

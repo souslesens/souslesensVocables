@@ -11,10 +11,10 @@ var Semantizer_GraphPopupMenu = (function () {
 
     // the right click on an entry of the graph, or on a link of step 4: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
-        self.popupMenuEntry = nodeOrEdge ? Semantizer.entryByNodeId[nodeOrEdge.id] || null : null;
+        self.popupMenuEntry = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an arrow drawing several links, the one open on the card, else the first
         var edgeLinks = nodeOrEdge ? Semantizer_Relations.linksByEdgeId[nodeOrEdge.id] || [] : [];
-        var cardLink = Semantizer.currentLinkCard ? Semantizer.currentLinkCard.link : null;
+        var cardLink = Semantizer_RelationCard.currentLinkCard ? Semantizer_RelationCard.currentLinkCard.link : null;
         self.popupMenuLink = edgeLinks.indexOf(cardLink) > -1 ? cardLink : edgeLinks[0] || null;
         self.popupMenuArrowId = nodeOrEdge ? nodeOrEdge.id : null;
         var aiProposalsKey = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
@@ -51,8 +51,8 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showLinkPropertyDetails = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var linkArrow = Semantizer_Relations.linkArrows.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
-        Semantizer.entryCard = null;
-        Semantizer.currentLinkCard = { link: self.popupMenuLink, edgeLinks: Semantizer_Relations.linksByEdgeId[linkArrow.id], assumption: linkArrow.assumption };
+        Semantizer_Classes.currentClassCard = null;
+        Semantizer_RelationCard.currentLinkCard = { link: self.popupMenuLink, edgeLinks: Semantizer_Relations.linksByEdgeId[linkArrow.id], assumption: linkArrow.assumption };
         Semantizer_RelationCard.renderLinkCard();
     };
 

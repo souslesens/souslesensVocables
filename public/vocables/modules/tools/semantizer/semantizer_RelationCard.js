@@ -8,6 +8,9 @@ import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js"
 var Semantizer_RelationCard = (function () {
     var self = {};
 
+    // step 4: the link open on the card
+    self.currentLinkCard = null;
+
     // a class shows its links, a click outside them all; a link opens the card of its property, the first of the
     // links its arrow draws; a class is decided in its own step
     self.showLinksCard = function (nodeOrEdge, clickPoint) {
@@ -28,13 +31,13 @@ var Semantizer_RelationCard = (function () {
             return;
         }
         var clickedArrow = Semantizer_Relations.linkArrows.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
-        Semantizer.entryCard = null;
-        Semantizer.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.assumption };
+        Semantizer_Classes.currentClassCard = null;
+        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.assumption };
         // a click on an arrow both of whose classes are decided chooses its property, its card on the right click
         var isChosenOnClick =
             Boolean(clickPoint) && !clickedArrow.assumption && !clickedArrow.isVague && Boolean(clickedArrow.bestOption) && edgeLinks.length == 1 && !Semantizer_Relations.getOpenClass(edgeLinks[0]);
         if (isChosenOnClick) {
-            Semantizer.currentLinkCard = null;
+            self.currentLinkCard = null;
             Semantizer.closeCard();
             return Semantizer_Relations.chooseLinkOption(edgeLinks[0], clickedArrow.bestOption);
         }
@@ -46,8 +49,8 @@ var Semantizer_RelationCard = (function () {
     self.renderLinkCard = function () {
         // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
         var cardinalitySymbols = { one: "1", several: "0..*" };
-        var link = Semantizer.currentLinkCard.link;
-        var arrowAssumption = Semantizer.currentLinkCard.assumption;
+        var link = self.currentLinkCard.link;
+        var arrowAssumption = self.currentLinkCard.assumption;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
@@ -85,7 +88,7 @@ var Semantizer_RelationCard = (function () {
             keyPanel.text(Semantizer_Relations.getLinkKeyText(link));
         }
         // an arrow drawing several links, one per key: each has its own card
-        var edgeLinks = Semantizer.currentLinkCard.edgeLinks || [link];
+        var edgeLinks = self.currentLinkCard.edgeLinks || [link];
         var keysDiv = $("<div>");
         edgeLinks.forEach(function (edgeLink) {
             if (edgeLinks.length == 1) {
@@ -95,7 +98,7 @@ var Semantizer_RelationCard = (function () {
                 .toggleClass("masterData-selected", edgeLink == link)
                 .text(Semantizer_Relations.getLinkTablesText(edgeLink));
             keyButton.on("click", function () {
-                Semantizer.currentLinkCard = { link: edgeLink, edgeLinks: edgeLinks, assumption: Semantizer.currentLinkCard.assumption };
+                self.currentLinkCard = { link: edgeLink, edgeLinks: edgeLinks, assumption: self.currentLinkCard.assumption };
                 self.renderLinkCard();
             });
             keysDiv.append(keyButton);
@@ -119,7 +122,7 @@ var Semantizer_RelationCard = (function () {
             var probability = $("<div class='masterData-probability'>").append($("<div class='masterData-probabilityBar'>").append(probabilityFill), $("<span>").text(option.probability + "%"));
             var optionTitle = Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            optionButton.toggleClass("masterData-pointed", option.propertyIri == Semantizer.currentLinkCard.pointedPropertyIri);
+            optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
                 var openAssumption = Semantizer_Relations.getOpenAssumption(option);

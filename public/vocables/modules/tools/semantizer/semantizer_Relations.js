@@ -154,7 +154,13 @@ var Semantizer_Relations = (function () {
             }
             var edgeOptions = self.getRelationEdgeOptions(relation);
             edgeOptions.forEach((edgeOption) =>
-                self.addRelationToEdge(relationEdgeIndex, { relation: relation, propertyOption: edgeOption.option, superClassAssumption: edgeOption.assumption, isDecided: false, isVague: false }),
+                self.addRelationToEdge(relationEdgeIndex, {
+                    relation: relation,
+                    propertyOption: edgeOption.propertyOption,
+                    superClassAssumption: edgeOption.superClassAssumption,
+                    isDecided: false,
+                    isVague: false,
+                }),
             );
         });
         self.relationEdges = Object.values(relationEdgeIndex.relationEdgeById);
@@ -168,11 +174,11 @@ var Semantizer_Relations = (function () {
         });
         self.relationEdges.forEach(function (relationEdge) {
             var edgeRelations = self.relationsByEdgeId[relationEdge.id];
-            var labelOption = relationEdge.decidedOption || relationEdge.bestPropertyOption;
-            var probabilityText = labelOption && !relationEdge.decidedOption ? " " + labelOption.probability + "%" : "";
+            var labelOption = relationEdge.decidedPropertyOption || relationEdge.bestPropertyOption;
+            var probabilityText = labelOption && !relationEdge.decidedPropertyOption ? " " + labelOption.probability + "%" : "";
             var noPropertyText = relationEdge.isVague ? "related to" : "no proposal";
             // a superclass still open names its edge, its properties listed on hover
-            var isOpenSuperClassEdge = Boolean(relationEdge.superClassAssumption) && !relationEdge.decidedOption;
+            var isOpenSuperClassEdge = Boolean(relationEdge.superClassAssumption) && !relationEdge.decidedPropertyOption;
             var propertyText = labelOption ? labelOption.propertyLabel + probabilityText : noPropertyText;
             if (isOpenSuperClassEdge) {
                 propertyText = relationEdge.superClassAssumption.superClass;
@@ -270,7 +276,7 @@ var Semantizer_Relations = (function () {
                 classPairEdgeIds: relationEdgeIndex.edgeIdsByClassPair[classPairId],
                 isVague: isVague,
                 joinKinds: [],
-                decidedOption: null,
+                decidedPropertyOption: null,
                 bestPropertyOption: null,
                 isEveryRelationDecided: true,
             };
@@ -285,7 +291,7 @@ var Semantizer_Relations = (function () {
             relationEdge.isEveryRelationDecided = false;
         }
         if (propertyOption && isDecided) {
-            relationEdge.decidedOption = propertyOption;
+            relationEdge.decidedPropertyOption = propertyOption;
         }
         if (propertyOption && !isDecided && (!relationEdge.bestPropertyOption || propertyOption.probability > relationEdge.bestPropertyOption.probability)) {
             relationEdge.bestPropertyOption = propertyOption;
@@ -464,14 +470,14 @@ var Semantizer_Relations = (function () {
                 }
                 self.superClassOptionsByClassLabel[openClass].forEach(function (parentOption) {
                     var assumption = { class: openClass, superClass: parentOption.parentLabel };
-                    var assumptionKey = self.getSuperClassAssumptionId(assumption);
-                    if (colorBySuperClassAssumptionId[assumptionKey]) {
+                    var superClassAssumptionId = self.getSuperClassAssumptionId(assumption);
+                    if (colorBySuperClassAssumptionId[superClassAssumptionId]) {
                         return;
                     }
                     var colorRank = superClassAssumptionLegendItems.length % superClassAssumptionColors.length;
-                    colorBySuperClassAssumptionId[assumptionKey] = superClassAssumptionColors[colorRank];
+                    colorBySuperClassAssumptionId[superClassAssumptionId] = superClassAssumptionColors[colorRank];
                     var legendText = self.getSuperClassProbabilityText(assumption) + " (" + assumption.class + ")";
-                    superClassAssumptionLegendItems.push({ label: legendText, color: colorBySuperClassAssumptionId[assumptionKey], swatch: "line", cat: assumptionKey });
+                    superClassAssumptionLegendItems.push({ label: legendText, color: colorBySuperClassAssumptionId[superClassAssumptionId], swatch: "line", cat: superClassAssumptionId });
                 });
             });
         });
@@ -841,8 +847,8 @@ var Semantizer_Relations = (function () {
     };
 
     self.getSuperClassAssumptionId = function (assumption) {
-        var assumptionKey = assumption.class + "|" + assumption.superClass;
-        return assumptionKey;
+        var superClassAssumptionId = assumption.class + "|" + assumption.superClass;
+        return superClassAssumptionId;
     };
 
     // the drawn options of a relation grouped by the superclass of its undecided end they assume, best first, in the order of
@@ -874,8 +880,8 @@ var Semantizer_Relations = (function () {
         var maxEdgesPerRelation = 3;
         var propertyOptionsBySuperClassAssumption = self.getPropertyOptionsBySuperClassAssumption(relation);
         var edgeOptions = propertyOptionsBySuperClassAssumption.map((superClassAssumptionGroup) => ({
-            option: superClassAssumptionGroup.options[0] || null,
-            assumption: superClassAssumptionGroup.assumption,
+            propertyOption: superClassAssumptionGroup.options[0] || null,
+            superClassAssumption: superClassAssumptionGroup.assumption,
         }));
         var longestOptionCount = Math.max(...propertyOptionsBySuperClassAssumption.map((superClassAssumptionGroup) => superClassAssumptionGroup.options.length));
         for (var optionRank = 1; optionRank < longestOptionCount; optionRank++) {
@@ -883,7 +889,7 @@ var Semantizer_Relations = (function () {
                 (superClassAssumptionGroup) => !superClassAssumptionGroup.assumption && superClassAssumptionGroup.options[optionRank],
             );
             rankedAssumptionGroups.forEach((superClassAssumptionGroup) =>
-                edgeOptions.push({ option: superClassAssumptionGroup.options[optionRank], assumption: superClassAssumptionGroup.assumption }),
+                edgeOptions.push({ propertyOption: superClassAssumptionGroup.options[optionRank], superClassAssumption: superClassAssumptionGroup.assumption }),
             );
         }
         var cappedEdgeOptions = edgeOptions.slice(0, maxEdgesPerRelation);

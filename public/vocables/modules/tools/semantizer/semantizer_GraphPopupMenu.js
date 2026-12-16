@@ -209,7 +209,7 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // another reading of what one row of the entry denotes; its superclass is chosen after, as for any class
+    // another reading of what one row of the proposal denotes; its superclass is chosen after, as for any class
     self.showAddReadingDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.popupMenuProposalItem;
@@ -235,7 +235,7 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // a local class of the ontology between an upper class and entries, as a client above reseller and individual customer:
+    // a local class of the ontology between an upper class and proposals, as a client above reseller and individual customer:
     // its label, then its superclass in the tree of the upper ontologies
     self.showAddLocalClassDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");

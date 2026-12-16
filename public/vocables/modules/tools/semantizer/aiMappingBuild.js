@@ -316,7 +316,7 @@ var AIMappingBuild = (function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var source = Semantizer.currentSource;
         if (!decidedSemantizer.mapping) {
-            return callback("Generate the mapping of step 6 first");
+            return callback("Propose the mapping of step 6 first");
         }
         var buildReport = { createdResources: [], defaults: [], notBuilt: [] };
         var classPlan = self.getClassPlan(decidedSemantizer, buildReport);

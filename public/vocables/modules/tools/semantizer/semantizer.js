@@ -181,7 +181,7 @@ var Semantizer = (function () {
             stepTab.toggleClass("semantizer-selectedTab", stepIndex == self.currentStepIndex);
             if (!self.isStepReached(stepIndex)) {
                 var lastProposedStep = self.getLastProposedStepBefore(stepIndex);
-                var notReachedText = lastProposedStep ? "Generate the " + lastProposedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
+                var notReachedText = lastProposedStep ? "Propose the " + lastProposedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
                 stepTab.prop("disabled", true).attr("title", notReachedText);
             }
             stepTab.on("click", function () {
@@ -353,7 +353,7 @@ var Semantizer = (function () {
     self.readProposals = function (databaseId) {
         self.requestProposals(databaseId, function (error, proposals) {
             if (error) {
-                return self.showHelpMessage("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
+                return self.showHelpMessage("Proposals of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
             }
             // another database was opened meanwhile
             if (self.currentDatabaseId != databaseId) {

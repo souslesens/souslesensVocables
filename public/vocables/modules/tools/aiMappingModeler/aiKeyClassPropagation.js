@@ -78,11 +78,11 @@ var AIKeyClassPropagation = (function () {
     // the key group of a column holding a foreign key, or a primary key other columns refer to:
     // { referencedKey: { table, column, primaryKey }, referringKeys }, null outside every key
     self.getKeyGroup = function (table, column) {
-        var tableKeys = AIDataSourceManager.currentConfig.currentDataSource ? AIDataSourceManager.currentConfig.currentDataSource.proposals : null;
-        if (!tableKeys) {
+        var proposals = AIDataSourceManager.currentConfig.currentDataSource ? AIDataSourceManager.currentConfig.currentDataSource.proposals : null;
+        if (!proposals) {
             return null;
         }
-        var foreignKeys = self.getForeignKeys(tableKeys);
+        var foreignKeys = self.getForeignKeys(proposals);
         var columnForeignKey = foreignKeys.find(function (foreignKey) {
             return foreignKey.table == table && foreignKey.column == column;
         });
@@ -93,7 +93,7 @@ var AIKeyClassPropagation = (function () {
         if (referringKeys.length == 0) {
             return null;
         }
-        referencedKey.primaryKey = self.getPrimaryKey(tableKeys, referencedKey.table, referencedKey.column);
+        referencedKey.primaryKey = self.getPrimaryKey(proposals, referencedKey.table, referencedKey.column);
         var keyGroup = { referencedKey: referencedKey, referringKeys: referringKeys };
         return keyGroup;
     };

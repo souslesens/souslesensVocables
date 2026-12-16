@@ -23,7 +23,7 @@ var Semantizer_OntologyBuild = (function () {
     // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
-        var ontologyReport = { createdResources: [], createdRestrictions: [], mostProbableOptionLines: [], notBuilt: [], noProposalRelations: [] };
+        var ontologyReport = { mostProbableOptionLines: [], notBuilt: [] };
         var classPlan = Semantizer_MappingBuild.getClassPlan(decidedSemantizer, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='semantizer-panel'>");
@@ -43,27 +43,27 @@ var Semantizer_OntologyBuild = (function () {
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
         var writtenText = $("<div>");
         // a relation with no property under the superclasses taken would be written without it
-        var noProposalRelationCount = ontologyReport.noProposalRelations.length;
+        var noProposalEdges = ontologyGraph.edges.filter((edge) => edge.data.hasNoProposal);
+        var noProposalRelationCount = noProposalEdges.length;
         if (noProposalRelationCount > 0) {
             writeButton.prop("disabled", true);
             writtenText.text(noProposalRelationCount + " relation(s) with no proposal: right click each one to choose its property or remove it.");
         }
         writeButton.on("click", function () {
             writeButton.prop("disabled", true);
-            ontologyReport.createdResources = [];
-            ontologyReport.createdRestrictions = [];
+            var writeReport = { createdResources: [], createdRestrictions: [] };
             var source = Semantizer.currentSource;
             var resourceIriByLabel = {};
             async.series(
                 [
                     function (callbackSeries) {
-                        Semantizer_MappingBuild.writeNewResources(source, classPlan, null, ontologyReport, function (error, iriByLabel) {
+                        Semantizer_MappingBuild.writeNewResources(source, classPlan, null, writeReport, function (error, iriByLabel) {
                             resourceIriByLabel = iriByLabel;
                             callbackSeries(error);
                         });
                     },
                     function (callbackSeries) {
-                        self.writeRestrictions(source, ontologyGraph, classPlan, resourceIriByLabel, ontologyReport, callbackSeries);
+                        self.writeRestrictions(source, ontologyGraph, classPlan, resourceIriByLabel, writeReport, callbackSeries);
                     },
                 ],
                 function (error) {
@@ -71,8 +71,8 @@ var Semantizer_OntologyBuild = (function () {
                     if (error) {
                         return MainController.errorAlert(error);
                     }
-                    var createdClasses = ontologyReport.createdResources;
-                    var createdRestrictions = ontologyReport.createdRestrictions;
+                    var createdClasses = writeReport.createdResources;
+                    var createdRestrictions = writeReport.createdRestrictions;
                     var classesText = createdClasses.length > 0 ? "Classes created in the source: " + createdClasses.join(", ") + "." : "Every class was already in the source.";
                     var restrictionsText =
                         createdRestrictions.length > 0 ? "Restrictions created in the source: " + createdRestrictions.join(", ") + "." : "Every restriction was already in the source.";
@@ -109,8 +109,8 @@ var Semantizer_OntologyBuild = (function () {
             return;
         }
         var html = "";
-        if (nodeOrEdge.data.noProposalRelationId) {
-            var relationIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.data.noProposalRelationId);
+        if (nodeOrEdge.data.hasNoProposal) {
+            var relationIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.id);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
             // a class not written yet has nothing to describe in the source
@@ -179,7 +179,6 @@ var Semantizer_OntologyBuild = (function () {
             var propertyChoice = Semantizer_MappingBuild.getRelationPropertyChoice(relation, classPlan);
             var relationText = Semantizer_Relations.getRelationLabel(relation);
             if (!propertyChoice) {
-                ontologyReport.noProposalRelations.push(relation);
                 ontologyGraph.edges.push({
                     id: relation.id,
                     from: relation.fromClass,
@@ -189,7 +188,7 @@ var Semantizer_OntologyBuild = (function () {
                     color: Semantizer_Relations.relationEdgeStyle.vagueColor,
                     dashes: true,
                     arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
-                    data: { noProposalRelationId: relation.id },
+                    data: { hasNoProposal: true },
                 });
                 return;
             }
@@ -210,7 +209,7 @@ var Semantizer_OntologyBuild = (function () {
                 width: Lineage_whiteboard.restrictionEdgeWidth,
                 dashes: true,
                 arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
-                data: { propertyId: propertyOption.propertyIri, propertyLabel: propertyOption.propertyLabel },
+                data: { propertyId: propertyOption.propertyIri },
             });
         });
         return ontologyGraph;
@@ -235,7 +234,8 @@ var Semantizer_OntologyBuild = (function () {
     // one restriction per relation edge of the ontology graph, written and cached as Lineage does without its dialog; a
     // restriction the source or its imports hold on the same classes and property is reused, so a write run again creates
     // none twice
-    self.writeRestrictions = function (source, ontologyGraph, classPlan, resourceIriByLabel, ontologyReport, callback) {
+    // writeReport: { createdResources, createdRestrictions } of the write button
+    self.writeRestrictions = function (source, ontologyGraph, classPlan, resourceIriByLabel, writeReport, callback) {
         var restrictionEdges = ontologyGraph.edges.filter((edge) => edge.data.propertyId);
         // no subject would read every restriction of the source
         if (restrictionEdges.length == 0) {
@@ -280,7 +280,9 @@ var Semantizer_OntologyBuild = (function () {
                     null,
                     propertyIri,
                 );
-                var metaDataOptions = { domainSourceLabel: classPlan[edge.from].classSource || source, rangeSourceLabel: classPlan[edge.to].classSource || source };
+                var domainNode = ontologyGraph.nodes.find((node) => node.id == edge.from);
+                var rangeNode = ontologyGraph.nodes.find((node) => node.id == edge.to);
+                var metaDataOptions = { domainSourceLabel: domainNode.data.source, rangeSourceLabel: rangeNode.data.source };
                 var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "Semantizer", "candidate", metaDataOptions);
                 newRestrictionTriples = newRestrictionTriples.concat(restrictionTriples, metaDataTriples);
                 if (!addedModelRestrictions.restrictions[propertyIri]) {
@@ -295,7 +297,7 @@ var Semantizer_OntologyBuild = (function () {
                     constraintTypeLabel: Sparql_common.getLabelFromURI(restrictionConstraintType),
                     blankNodeId: restrictionTriples.blankNode,
                 });
-                createdRestrictionTexts.push(edge.from + " " + edge.data.propertyLabel + " " + edge.to);
+                createdRestrictionTexts.push(edge.from + " " + edge.label + " " + edge.to);
             });
             if (newRestrictionTriples.length == 0) {
                 return callback();
@@ -304,7 +306,7 @@ var Semantizer_OntologyBuild = (function () {
                 if (error) {
                     return callback(error);
                 }
-                ontologyReport.createdRestrictions = createdRestrictionTexts;
+                writeReport.createdRestrictions = createdRestrictionTexts;
                 // updateModel appends only to a property the model already lists
                 var modelRestrictions = Config.ontologiesVocabularyModels[source].restrictions;
                 Object.keys(addedModelRestrictions.restrictions).forEach(function (propertyIri) {

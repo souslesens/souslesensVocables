@@ -179,7 +179,7 @@ var Semantizer_OntologyBuild = (function () {
                 data: { type: "rdfs:subClassOf" },
             });
         });
-        var relations = (decidedSemantizer.links || {}).links || [];
+        var relations = Semantizer_Relations.getRelations(decidedSemantizer);
         relations.forEach(function (relation) {
             if (!classPlan[relation.fromClass] || !classPlan[relation.toClass]) {
                 return;
@@ -188,6 +188,7 @@ var Semantizer_OntologyBuild = (function () {
             var relationText = Semantizer_Relations.getRelationLabel(relation);
             if (!propertyChoice) {
                 ontologyGraph.edges.push({
+                    // read back as the relation id by the popup menu
                     id: relation.id,
                     from: relation.fromClass,
                     to: relation.toClass,

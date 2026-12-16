@@ -159,13 +159,13 @@ var Semantizer = (function () {
         return stepItems;
     };
 
-    // a step is reached once the step before it has its proposals: an undecided class goes on with its alternatives
     // a database added without a name shows its id
     self.getDatabaseName = function (databaseId) {
         var databaseName = self.databaseSources[databaseId].name || databaseId;
         return databaseName;
     };
 
+    // a step is reached once the step before it has its proposals: an undecided class goes on with its alternatives
     self.isStepReached = function (stepIndex) {
         // the keys of the database are still read
         if (!self.decidedSemantizer) {

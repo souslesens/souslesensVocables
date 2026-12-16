@@ -35,7 +35,7 @@ var Semantizer_GraphPopupMenu = (function () {
         } else if (menuRelation) {
             var edgeIdArgument = self.getOnclickArgument(nodeOrEdge.id);
             var relationIdArgument = self.getOnclickArgument(menuRelation.id);
-            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRelationCard(' + edgeIdArgument + ", " + relationIdArgument + ')">Property details</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.openRelationCardFromMenu(' + edgeIdArgument + ", " + relationIdArgument + ')">Property details</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
         } else if (stepName == "links") {
@@ -60,13 +60,13 @@ var Semantizer_GraphPopupMenu = (function () {
         return onclickArgument;
     };
 
-    self.showRelationCard = function (edgeId, relationId) {
+    self.openRelationCardFromMenu = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relationEdge = Semantizer_Relations.getRelationEdges().find((shownEdge) => shownEdge.id == edgeId);
-        if (!relationEdge || !Semantizer_Relations.getRelation(relationId)) {
+        var relationVisEdge = Semantizer.stepGraph.data.edges.get(edgeId);
+        if (!relationVisEdge || !Semantizer_Relations.getRelation(relationId)) {
             return;
         }
-        Semantizer_RelationCard.openRelationCard(relationId, relationEdge, null);
+        Semantizer_RelationCard.openRelationCard(relationId, relationVisEdge.data, null);
     };
 
     self.removeRelation = function (relationId) {
@@ -289,13 +289,13 @@ var Semantizer_GraphPopupMenu = (function () {
     // both; its property is chosen after, as for any relation
     self.showAddRelationDialog = function (isOnSameRow) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
+        var classNodes = Semantizer.stepGraph.data.nodes.get({ filter: (node) => Boolean(node.data && node.data.classLabel) });
+        var classLabels = classNodes.map((classNode) => classNode.data.classLabel);
+        classLabels.sort();
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var classNodes = Semantizer.stepGraph.data.nodes.get({ filter: (node) => Boolean(node.data && node.data.classLabel) });
-            var classLabels = classNodes.map((classNode) => classNode.data.classLabel);
-            classLabels.sort();
             var tableNames = Object.keys(columnsByTable).sort();
             var fields = [
                 { name: "fromClass", label: "From the class", kind: "select", options: classLabels },

@@ -210,10 +210,10 @@ var Semantizer_MappingBuild = (function () {
                 }
                 var decision = proposalItem.decision || {};
                 var reading = Semantizer_Classes.getDecidedReading(proposalItem);
-                var superClassOptions = classification.parentOptions || [];
-                var superClassOption = decision.superClassId ? superClassOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
+                var parentOptions = classification.parentOptions || [];
+                var superClassOption = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassOption) {
-                    superClassOption = self.getMostProbableOption(superClassOptions, (parentOption) => parentOption.parentId);
+                    superClassOption = self.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
                     if (!superClassOption) {
                         stepReport.notBuiltLines.push(classLabel + ": no superclass");
                         return;
@@ -332,7 +332,7 @@ var Semantizer_MappingBuild = (function () {
         });
     };
 
-    // ends the step of writeNewResources, the label of the resource leading the error
+    // ends the eachSeries step of writeNewResources: the IRI kept for the next resources, the label reported or leading the error
     self.registerWrittenResource = function (error, createdIri, plannedResource, resourceIriByLabel, buildReport, callbackEach) {
         if (error) {
             return callbackEach(plannedResource.label + ": " + AIColumnClassSuggestion.getErrorText(error));
@@ -466,7 +466,7 @@ var Semantizer_MappingBuild = (function () {
             });
         });
 
-        var relations = decidedSemantizer.links ? decidedSemantizer.links.links : [];
+        var relations = Semantizer_Relations.getRelations(decidedSemantizer);
         relations.forEach(function (relation) {
             var relationText = Semantizer_Relations.getRelationLabel(relation);
             var propertyChoice = self.getRelationPropertyChoice(relation, classPlan);

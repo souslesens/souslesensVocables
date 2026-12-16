@@ -160,7 +160,7 @@ var Semantizer_AllProposalsTable = (function () {
             });
         });
         var relationsStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == "links");
-        ((decidedSemantizer.links || {}).links || []).forEach(function (relation) {
+        Semantizer_Relations.getRelations(decidedSemantizer).forEach(function (relation) {
             var relationTables = relation.foreignKey ? [relation.foreignKey.table, relation.foreignKey.referencedTable] : [relation.sameRowTable].filter(Boolean);
             var tableChips = relationTables.map((table) => ({ label: table }));
             var propertyOptions = relation.propertyOptions || [];

@@ -42,7 +42,7 @@ var Semantizer_Classes = (function () {
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         // every node and edge the graphs of the steps may draw, in the order of the legend
         var stepLegendItems = {
-            proposalTables: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
+            proposalTablesOrColumns: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
             unclassifiedProposal: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
             newClass: { section: "nodes", label: "Proposed class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "box" },
             existingClass: { section: "nodes", label: "Existing class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "frame" },
@@ -117,7 +117,8 @@ var Semantizer_Classes = (function () {
     // class with its superclass options, read in the step holding the proposal item; unclassified when the model gave none
     self.getReadingClassification = function (proposalItem, readingId) {
         var reading = readingId ? self.getReading(proposalItem, readingId) : self.getDecidedReading(proposalItem);
-        var classificationByClass = Semantizer.decidedSemantizer[self.getItemStepName(proposalItem.id)].classificationByClass;
+        var itemStepName = self.getItemStepName(proposalItem.id);
+        var classificationByClass = Semantizer.decidedSemantizer[itemStepName].classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
@@ -150,7 +151,7 @@ var Semantizer_Classes = (function () {
         var columnLegendItem = self.getMappingGraphLegendItem("Column");
         var nodes = [];
         var edges = [];
-        var legendKeys = new Set(["proposalTables"]);
+        var legendKeys = new Set(["proposalTablesOrColumns"]);
         var nextTreeLeftX = 0;
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
@@ -166,10 +167,10 @@ var Semantizer_Classes = (function () {
             var treeWidth = Math.max(1, parentOptions.length) * Semantizer.superClassSpacing;
             var treeCenterX = nextTreeLeftX + treeWidth / 2;
             nextTreeLeftX += treeWidth;
-            var proposalTablesNodeId = "proposalTables|" + proposalItem.label;
+            var proposalTablesOrColumnsNodeId = "proposalTablesOrColumns|" + proposalItem.label;
             var proposalTablesOrColumns = self.getProposalTablesOrColumns(proposalItem);
             nodes.push({
-                id: proposalTablesNodeId,
+                id: proposalTablesOrColumnsNodeId,
                 label: proposalTablesOrColumns[0],
                 shape: columnLegendItem.shape,
                 color: columnLegendItem.color,
@@ -189,7 +190,7 @@ var Semantizer_Classes = (function () {
             var classNodeLabel = isExistingClass
                 ? self.getSourcePrefixedLabel(classification.classSource, classification.classLabel)
                 : self.getSourcePrefixedLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
-            var classNodeId = proposalTablesNodeId + "|class";
+            var classNodeId = proposalTablesOrColumnsNodeId + "|class";
             nodes.push({
                 id: classNodeId,
                 label: classNodeLabel,
@@ -200,7 +201,7 @@ var Semantizer_Classes = (function () {
                 borderWidth: isExistingClass ? 3 : 1,
                 data: { label: classNodeLabel, proposalId: proposalItem.id },
             });
-            edges.push(AIMappingColumnsGraph.getClassEdge(proposalTablesNodeId, classNodeId, "", "rdf:type"));
+            edges.push(AIMappingColumnsGraph.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
             parentOptions.forEach(function (parentOption, parentOptionIndex) {
                 var superClassNodeId = classNodeId + "|" + parentOption.parentId;
@@ -245,7 +246,7 @@ var Semantizer_Classes = (function () {
         Semantizer.destroyStepGraph();
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
-            onclickFn: self.showClassCard,
+            onclickFn: self.onClassGraphClick,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
@@ -307,7 +308,7 @@ var Semantizer_Classes = (function () {
         return proposalItem;
     };
 
-    self.showClassCard = function (clickedNodeOrEdge) {
+    self.onClassGraphClick = function (clickedNodeOrEdge) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.getNodeProposalItem(clickedNodeOrEdge);
         // a superclass, an edge or the blank canvas

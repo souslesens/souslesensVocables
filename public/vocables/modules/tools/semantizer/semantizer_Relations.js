@@ -89,7 +89,7 @@ var Semantizer_Relations = (function () {
             });
         });
         var drawnClassLabels = graphClasses.map((graphClass) => graphClass.classLabel);
-        var stepRelations = (Semantizer.decidedSemantizer.links || {}).links || [];
+        var stepRelations = self.getRelations(Semantizer.decidedSemantizer);
         var relations = stepRelations.filter((relation) => drawnClassLabels.indexOf(relation.fromClass) > -1 && drawnClassLabels.indexOf(relation.toClass) > -1);
         var ringPositionByClassLabel = self.placeClassesOnRings(graphClasses, relations);
 
@@ -215,7 +215,7 @@ var Semantizer_Relations = (function () {
             // vis hovers an edge only on its line, never on its label
             $(stepGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
                 var hoveredEdgeId = self.getShownRelationEdgeAt({ x: event.offsetX, y: event.offsetY });
-                var hoveredEdge = self.getRelationEdges().find((relationEdge) => relationEdge.id == hoveredEdgeId);
+                var hoveredEdge = Semantizer.stepGraph.data.edges.get(hoveredEdgeId).data;
                 // a green edge, both classes decided, is chosen by a click
                 if (!hoveredEdge || !hoveredEdge.superClassAssumption) {
                     return self.scheduleRelationEdgePopupHide();
@@ -691,9 +691,15 @@ var Semantizer_Relations = (function () {
         return relationLabel;
     };
 
+    // the relations of step 4, none before the step is proposed
+    self.getRelations = function (decidedSemantizer) {
+        var relations = (decidedSemantizer.links || {}).links || [];
+        return relations;
+    };
+
     // a relation of step 4, null once it is no longer in the proposals
     self.getRelation = function (relationId) {
-        var relations = (Semantizer.decidedSemantizer.links || {}).links || [];
+        var relations = self.getRelations(Semantizer.decidedSemantizer);
         var relation = relations.find((candidateRelation) => candidateRelation.id == relationId) || null;
         return relation;
     };

@@ -86,7 +86,7 @@ var Semantizer_Mapping = (function () {
         var classMapping = Semantizer_MappingCard.getClassMapping(mappingCard.classId);
         var mappingTables = [];
         var ownMappingTable = self.getOrAddMappingTable(mappingTables, classMapping.table);
-        // a copy: the columns of kind other another class of this table points here join the Id shown, never the instance applied
+        // a copy: addOtherClassesColumnsAndJoinColumns pushes the join columns of other classes into it, never into the card instance
         ownMappingTable.identifierColumns = mappingCard.instance.identifierColumns.slice();
         var otherKindColumnCount = 0;
         // { columnsText, columnMapping }, columnMapping null for a column the model left unmapped
@@ -245,8 +245,8 @@ var Semantizer_Mapping = (function () {
         var nodes = [];
         var edges = [];
         var tableNodeXs = [];
-        var classStep = Semantizer_Classes.getItemStepName(classMapping.classId) || "upperClass";
-        var legendKeys = new Set(["rdfType", classStep]);
+        var classColorKey = Semantizer_Classes.getItemStepName(classMapping.classId) || "upperClass";
+        var legendKeys = new Set(["rdfType", classColorKey]);
         var classNodeId = "class|" + classMapping.classLabel;
         var nextX = 0;
         var columnNodeCount = 0;
@@ -356,7 +356,7 @@ var Semantizer_Mapping = (function () {
             id: classNodeId,
             label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
             shape: Semantizer_Classes.getMappingGraphLegendItem("Class").shape,
-            color: Semantizer_Classes.classColorByStep[classStep],
+            color: Semantizer_Classes.classColorByStep[classColorKey],
             x: classX,
             y: layout.classY,
         });

@@ -14,7 +14,7 @@ var Semantizer_GraphPopupMenu = (function () {
         self.popupMenuEntry = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an arrow drawing several links, the one open on the card, else the first
         var edgeLinks = nodeOrEdge ? Semantizer_Relations.relationsByEdgeId[nodeOrEdge.id] || [] : [];
-        var cardLink = Semantizer_RelationCard.currentLinkCard ? Semantizer_RelationCard.currentLinkCard.link : null;
+        var cardLink = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
         self.popupMenuLink = edgeLinks.indexOf(cardLink) > -1 ? cardLink : edgeLinks[0] || null;
         self.popupMenuArrowId = nodeOrEdge ? nodeOrEdge.id : null;
         var aiProposalsKey = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
@@ -52,8 +52,12 @@ var Semantizer_GraphPopupMenu = (function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var linkArrow = Semantizer_Relations.relationEdges.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
         Semantizer_Classes.currentClassCard = null;
-        Semantizer_RelationCard.currentLinkCard = { link: self.popupMenuLink, edgeLinks: Semantizer_Relations.relationsByEdgeId[linkArrow.id], assumption: linkArrow.superClassAssumption };
-        Semantizer_RelationCard.renderLinkCard();
+        Semantizer_RelationCard.currentRelationCard = {
+            relation: self.popupMenuLink,
+            edgeRelations: Semantizer_Relations.relationsByEdgeId[linkArrow.id],
+            superClassAssumption: linkArrow.superClassAssumption,
+        };
+        Semantizer_RelationCard.renderRelationCard();
     };
 
     self.removeLink = function () {

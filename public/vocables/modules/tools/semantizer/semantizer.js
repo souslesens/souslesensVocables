@@ -256,11 +256,11 @@ var Semantizer = (function () {
                 decisionSaved: card.proposalItem.decision || null,
             };
         }
-        if (Semantizer_RelationCard.currentLinkCard && $("#semantizer_card").children().length > 0) {
-            var decisionPropertyIri = Semantizer_RelationCard.currentLinkCard.link.decision ? Semantizer_RelationCard.currentLinkCard.link.decision.propertyIri : null;
-            var decidedOption = Semantizer_RelationCard.currentLinkCard.link.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
+        if (Semantizer_RelationCard.currentRelationCard && $("#semantizer_card").children().length > 0) {
+            var decisionPropertyIri = Semantizer_RelationCard.currentRelationCard.relation.decision ? Semantizer_RelationCard.currentRelationCard.relation.decision.propertyIri : null;
+            var decidedOption = Semantizer_RelationCard.currentRelationCard.relation.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
-                link: Semantizer_RelationCard.currentLinkCard.link.fromClass + " -> " + Semantizer_RelationCard.currentLinkCard.link.toClass,
+                link: Semantizer_RelationCard.currentRelationCard.relation.fromClass + " -> " + Semantizer_RelationCard.currentRelationCard.relation.toClass,
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
@@ -426,7 +426,7 @@ var Semantizer = (function () {
     self.showStep = function (stepIndex) {
         self.currentStepIndex = stepIndex;
         Semantizer_Classes.currentClassCard = null;
-        Semantizer_RelationCard.currentLinkCard = null;
+        Semantizer_RelationCard.currentRelationCard = null;
         Semantizer_MappingCard.currentMappingCard = null;
         self.closeCard();
         self.drawWorkflowTabs();
@@ -575,14 +575,14 @@ var Semantizer = (function () {
             Semantizer_MappingCard.currentMappingCard = Semantizer_MappingCard.getMappingCardState(savedClassMapping);
             return Semantizer_MappingCard.renderMappingCard();
         }
-        if (Semantizer_RelationCard.currentLinkCard) {
-            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == Semantizer_RelationCard.currentLinkCard.link.id);
+        if (Semantizer_RelationCard.currentRelationCard) {
+            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == Semantizer_RelationCard.currentRelationCard.relation.id);
             if (!savedLink) {
                 return self.closeCard();
             }
             var arrowLinks = Object.values(Semantizer_Relations.relationsByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
-            Semantizer_RelationCard.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: Semantizer_RelationCard.currentLinkCard.assumption };
-            return Semantizer_RelationCard.renderLinkCard();
+            Semantizer_RelationCard.currentRelationCard = { relation: savedLink, edgeRelations: arrowLinks, superClassAssumption: Semantizer_RelationCard.currentRelationCard.superClassAssumption };
+            return Semantizer_RelationCard.renderRelationCard();
         }
         var card = Semantizer_Classes.currentClassCard;
         if (!card) {

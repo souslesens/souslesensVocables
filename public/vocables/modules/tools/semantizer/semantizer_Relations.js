@@ -210,7 +210,7 @@ var Semantizer_Relations = (function () {
         }
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
-            onclickFn: Semantizer_RelationCard.showLinksCard,
+            onclickFn: Semantizer_RelationCard.showRelationCard,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
@@ -635,7 +635,7 @@ var Semantizer_Relations = (function () {
                 optionButton.on("click", function () {
                     self.hideRelationEdgePopup();
                     Semantizer_Classes.currentClassCard = null;
-                    Semantizer_RelationCard.currentLinkCard = null;
+                    Semantizer_RelationCard.currentRelationCard = null;
                     Semantizer.closeCard();
                     self.chooseRelationPropertyOption(relation, propertyOption);
                 });
@@ -671,20 +671,25 @@ var Semantizer_Relations = (function () {
         $("#semantizer_relationEdgePopup").css("display", "none");
     };
 
+    // the decision of a relation goes through the server as the changes of the chat do
+    self.applyRelationDecision = function (relation, decision) {
+        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: decision.propertyIri });
+    };
+
     // an option assuming a superclass still undecided decides it first, then the property
     self.chooseRelationPropertyOption = function (relation, propertyOption) {
         var openAssumption = self.getOpenSuperClassAssumption(propertyOption);
         if (!openAssumption) {
-            return Semantizer_RelationCard.applyLinkDecision(relation, { propertyIri: propertyOption.propertyIri });
+            return self.applyRelationDecision(relation, { propertyIri: propertyOption.propertyIri });
         }
-        var relationCard = Semantizer_RelationCard.currentLinkCard;
+        var relationCard = Semantizer_RelationCard.currentRelationCard;
         self.applySuperClassDecision(openAssumption, function (error) {
             if (error) {
                 return MainController.errorAlert(error);
             }
             // the step drawn again after the superclass closed the card
-            Semantizer_RelationCard.currentLinkCard = relationCard;
-            Semantizer_RelationCard.applyLinkDecision(relation, { propertyIri: propertyOption.propertyIri });
+            Semantizer_RelationCard.currentRelationCard = relationCard;
+            self.applyRelationDecision(relation, { propertyIri: propertyOption.propertyIri });
         });
     };
 

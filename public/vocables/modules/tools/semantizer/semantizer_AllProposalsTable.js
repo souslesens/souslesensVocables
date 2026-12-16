@@ -107,10 +107,10 @@ var Semantizer_AllProposalsTable = (function () {
             return UI.message(link.fromClass + " -> " + link.toClass + " is no longer in the proposals");
         }
         Semantizer_Relations.focusClassRelations(Semantizer_Relations.classNodeIdByNodeId[linkArrow.from]);
-        Semantizer_RelationCard.showLinksCard({ id: linkArrow.id });
-        Semantizer_RelationCard.currentLinkCard.link = Semantizer_Relations.relationsByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
-        Semantizer_RelationCard.currentLinkCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
-        Semantizer_RelationCard.renderLinkCard();
+        Semantizer_RelationCard.showRelationCard({ id: linkArrow.id });
+        Semantizer_RelationCard.currentRelationCard.relation = Semantizer_Relations.relationsByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
+        Semantizer_RelationCard.currentRelationCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
+        Semantizer_RelationCard.renderRelationCard();
     };
 
     // [{ label, probability, isDecided }] as chips; the CSV strips the html of the display, the hidden separators keep

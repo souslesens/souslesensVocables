@@ -2,20 +2,19 @@ import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
 
 /**
- * Step 4 of Semantizer: the card of one relation and the save of its property.
+ * Step 4 of Semantizer: the card of one relation and the choice of its property.
  * @module Semantizer_RelationCard
  */
 var Semantizer_RelationCard = (function () {
     var self = {};
 
-    // step 4: the link open on the card
-    self.currentLinkCard = null;
+    self.currentRelationCard = null;
 
-    // a class shows its links, a click outside them all; a link opens the card of its property, the first of the
-    // links its arrow draws; a class is decided in its own step
-    self.showLinksCard = function (nodeOrEdge, clickPoint) {
+    // a class node focuses its relations, a click on empty space clears them; an edge opens the card of its first
+    // relation; a class is decided in its own step
+    self.showRelationCard = function (nodeOrEdge, clickPoint) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        // vis takes a link only within a few pixels of its line, never on its label
+        // vis takes an edge only within a few pixels of its line, never on its label
         var clickedNodeOrEdgeId = nodeOrEdge ? nodeOrEdge.id : Semantizer_Relations.getShownRelationEdgeAt(clickPoint);
         if (!clickedNodeOrEdgeId) {
             Semantizer_Relations.focusClassRelations(null);
@@ -26,46 +25,46 @@ var Semantizer_RelationCard = (function () {
             Semantizer_Relations.focusClassRelations(clickedClassNodeId);
             return;
         }
-        var edgeLinks = Semantizer_Relations.relationsByEdgeId[clickedNodeOrEdgeId];
-        if (!edgeLinks) {
+        var edgeRelations = Semantizer_Relations.relationsByEdgeId[clickedNodeOrEdgeId];
+        if (!edgeRelations) {
             return;
         }
-        var clickedArrow = Semantizer_Relations.relationEdges.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
+        var clickedRelationEdge = Semantizer_Relations.relationEdges.find((relationEdge) => relationEdge.id == clickedNodeOrEdgeId);
         Semantizer_Classes.currentClassCard = null;
-        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.superClassAssumption };
-        // a click on an arrow both of whose classes are decided chooses its property, its card on the right click
-        var isChosenOnClick =
+        self.currentRelationCard = { relation: edgeRelations[0], edgeRelations: edgeRelations, superClassAssumption: clickedRelationEdge.superClassAssumption };
+        // a click on an edge both of whose classes are decided chooses its property, its card on the right click
+        var isPropertyChosenOnClick =
             Boolean(clickPoint) &&
-            !clickedArrow.superClassAssumption &&
-            !clickedArrow.isVague &&
-            Boolean(clickedArrow.bestPropertyOption) &&
-            edgeLinks.length == 1 &&
-            !Semantizer_Relations.getClassWithOpenSuperClass(edgeLinks[0]);
-        if (isChosenOnClick) {
-            self.currentLinkCard = null;
+            !clickedRelationEdge.superClassAssumption &&
+            !clickedRelationEdge.isVague &&
+            Boolean(clickedRelationEdge.bestPropertyOption) &&
+            edgeRelations.length == 1 &&
+            !Semantizer_Relations.getClassWithOpenSuperClass(edgeRelations[0]);
+        if (isPropertyChosenOnClick) {
+            self.currentRelationCard = null;
             Semantizer.closeCard();
-            return Semantizer_Relations.chooseRelationPropertyOption(edgeLinks[0], clickedArrow.bestPropertyOption);
+            return Semantizer_Relations.chooseRelationPropertyOption(edgeRelations[0], clickedRelationEdge.bestPropertyOption);
         }
-        self.renderLinkCard();
+        self.renderRelationCard();
     };
 
-    // the card of one link: the link as a sentence, its cardinality both ways, what carries it in the database, and the
+    // the card of one relation: the relation as a sentence, its cardinality both ways, what carries it in the database, and the
     // property options of the upper ontologies, under each superclass of a class still undecided
-    self.renderLinkCard = function () {
+    self.renderRelationCard = function () {
         // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
-        var cardinalitySymbols = { one: "1", several: "0..*" };
-        var link = self.currentLinkCard.link;
-        var arrowAssumption = self.currentLinkCard.assumption;
+        var multiplicityByCardinality = { one: "1", several: "0..*" };
+        var relation = self.currentRelationCard.relation;
+        var superClassAssumption = self.currentRelationCard.superClassAssumption;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
-        var foreignKey = link.foreignKey;
-        var keyPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
+        var foreignKey = relation.foreignKey;
+        var joinPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
         if (foreignKey) {
-            var keyOriginText = foreignKey.foundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
+            var foreignKeyOriginText = foreignKey.foundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
             var tableChipStyle = "flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:3px 8px;border-radius:4px;background:#eef1f4;color:#333;font-size:0.85em;font-weight:600";
-            var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : cardinalitySymbols[link.inverseCardinality] || "";
-            var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : cardinalitySymbols[link.cardinality] || "";
+            var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : multiplicityByCardinality[relation.inverseCardinality] || "";
+            var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : multiplicityByCardinality[relation.cardinality] || "";
             var multiplicityStyle = "position:absolute;top:26px;color:#444;font-size:0.85em;font-weight:700;line-height:1";
             // an unbroken line with its arrowhead, the join columns above its middle and setting its width, a multiplicity under each end
             var joinLine = $("<div style='flex:1 0 auto;min-width:60px;position:relative;margin:0 6px;padding:0 22px 18px;text-align:center'>").append(
@@ -81,8 +80,8 @@ var Semantizer_RelationCard = (function () {
                     AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
                 joinLine.attr("title", multiplicityText);
             }
-            keyPanel.append(
-                $("<div style='font-size:0.75em;color:#777;margin-bottom:6px'>").text(keyOriginText),
+            joinPanel.append(
+                $("<div style='font-size:0.75em;color:#777;margin-bottom:6px'>").text(foreignKeyOriginText),
                 $("<div style='display:flex;align-items:center'>").append(
                     $("<span style='" + tableChipStyle + "'>").text(foreignKey.table),
                     joinLine,
@@ -90,96 +89,101 @@ var Semantizer_RelationCard = (function () {
                 ),
             );
         } else {
-            keyPanel.text(Semantizer_Relations.getRelationJoinText(link));
+            joinPanel.text(Semantizer_Relations.getRelationJoinText(relation));
         }
-        // an arrow drawing several links, one per key: each has its own card
-        var edgeLinks = self.currentLinkCard.edgeLinks || [link];
-        var keysDiv = $("<div>");
-        edgeLinks.forEach(function (edgeLink) {
-            if (edgeLinks.length == 1) {
+        // an edge drawing several relations, one per foreign key: each has its own card
+        var edgeRelations = self.currentRelationCard.edgeRelations || [relation];
+        var edgeRelationButtonsDiv = $("<div>");
+        edgeRelations.forEach(function (edgeRelation) {
+            if (edgeRelations.length == 1) {
                 return;
             }
-            var keyButton = $("<button type='button' class='masterData-option'>")
-                .toggleClass("masterData-selected", edgeLink == link)
-                .text(Semantizer_Relations.getRelationTablesText(edgeLink));
-            keyButton.on("click", function () {
-                self.currentLinkCard = { link: edgeLink, edgeLinks: edgeLinks, assumption: self.currentLinkCard.assumption };
-                self.renderLinkCard();
+            var edgeRelationButton = $("<button type='button' class='masterData-option'>")
+                .toggleClass("masterData-selected", edgeRelation == relation)
+                .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
+            edgeRelationButton.on("click", function () {
+                self.currentRelationCard = { relation: edgeRelation, edgeRelations: edgeRelations, superClassAssumption: self.currentRelationCard.superClassAssumption };
+                self.renderRelationCard();
             });
-            keysDiv.append(keyButton);
+            edgeRelationButtonsDiv.append(edgeRelationButton);
         });
         headerPanel.append(
             $("<div class='masterData-optionTitle'>").append(
-                self.getLinkClassChip(link.fromClass, arrowAssumption),
+                self.getRelationClassChip(relation.fromClass, superClassAssumption),
                 $("<span style='margin:0 8px'>").text("→"),
-                self.getLinkClassChip(link.toClass, arrowAssumption),
+                self.getRelationClassChip(relation.toClass, superClassAssumption),
             ),
-            keysDiv,
-            keyPanel,
+            edgeRelationButtonsDiv,
+            joinPanel,
         );
         cardDiv.append(headerPanel);
-        var optionsDiv = $("<div class='masterData-stepContent'>");
-        optionsDiv.append($("<div class='masterData-step'>").text("Property"));
-        var visibleOptions = Semantizer_Relations.getEdgePropertyOptions(link, arrowAssumption);
-        visibleOptions.forEach(function (option) {
-            var isSelected = Boolean(link.decision) && option.propertyIri == link.decision.propertyIri;
-            var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", option.probability + "%");
-            var probability = $("<div class='masterData-probability'>").append($("<div class='masterData-probabilityBar'>").append(probabilityFill), $("<span>").text(option.probability + "%"));
-            var optionTitle = Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
-            var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
-            optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
-            optionButton.on("click", function () {
-                var openAssumption = Semantizer_Relations.getOpenSuperClassAssumption(option);
-                var confirmationText = openAssumption
-                    ? "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + Semantizer_Relations.getRelationTripleText(link, option)
+        var propertyOptionsDiv = $("<div class='masterData-stepContent'>");
+        propertyOptionsDiv.append($("<div class='masterData-step'>").text("Property"));
+        var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(relation, superClassAssumption);
+        edgePropertyOptions.forEach(function (propertyOption) {
+            var isSelected = Boolean(relation.decision) && propertyOption.propertyIri == relation.decision.propertyIri;
+            var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", propertyOption.probability + "%");
+            var probabilityGauge = $("<div class='masterData-probability'>").append(
+                $("<div class='masterData-probabilityBar'>").append(probabilityFill),
+                $("<span>").text(propertyOption.probability + "%"),
+            );
+            var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.inverse ? " (inverse)" : "");
+            var propertyOptionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
+            propertyOptionButton.toggleClass("masterData-pointed", propertyOption.propertyIri == self.currentRelationCard.pointedPropertyIri);
+            propertyOptionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));
+            propertyOptionButton.on("click", function () {
+                var openSuperClassAssumption = Semantizer_Relations.getOpenSuperClassAssumption(propertyOption);
+                var confirmationText = openSuperClassAssumption
+                    ? "Validate both choices?\n- " +
+                      openSuperClassAssumption.class +
+                      " is a " +
+                      openSuperClassAssumption.superClass +
+                      "\n- " +
+                      Semantizer_Relations.getRelationTripleText(relation, propertyOption)
                     : "";
-                if (openAssumption && !confirm(confirmationText)) {
+                if (openSuperClassAssumption && !confirm(confirmationText)) {
                     return;
                 }
-                Semantizer_Relations.chooseRelationPropertyOption(link, option);
+                Semantizer_Relations.chooseRelationPropertyOption(relation, propertyOption);
             });
-            var moreDetails = $("<details>").append(
+            var propertyOptionDetails = $("<details>").append(
                 $("<summary>").text("More details"),
                 Semantizer_Relations.getFieldsTable([
-                    ["Reason", option.reason],
-                    ["Definition", option.definition],
+                    ["Reason", propertyOption.reason],
+                    ["Definition", propertyOption.definition],
                 ]),
             );
-            optionsDiv.append($("<div class='masterData-readingBox'>").append(optionButton, moreDetails));
+            propertyOptionsDiv.append($("<div class='masterData-readingBox'>").append(propertyOptionButton, propertyOptionDetails));
         });
-        if (Semantizer_Relations.hasTwoOpenSuperClasses(link)) {
-            optionsDiv.append($("<div class='masterData-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
-        } else if (visibleOptions.length == 0) {
-            var noOptionText = link.hasNoAllowedProperty
+        if (Semantizer_Relations.hasTwoOpenSuperClasses(relation)) {
+            propertyOptionsDiv.append($("<div class='masterData-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
+        } else if (edgePropertyOptions.length == 0) {
+            var noPropertyOptionText = relation.hasNoAllowedProperty
                 ? "No property of the upper ontologies has a domain and a range fitting these two classes: the superclass of one of them is likely wrong."
                 : "No property of the upper ontologies was proposed: right click the relation to choose one, or ask the chat.";
-            optionsDiv.append($("<div class='masterData-note'>").text(noOptionText));
+            propertyOptionsDiv.append($("<div class='masterData-note'>").text(noPropertyOptionText));
         }
-        cardDiv.append(optionsDiv);
+        cardDiv.append(propertyOptionsDiv);
         var footer = $("<div class='masterData-footer'>");
-        // the choice may be an option of another arrow of the link, under another superclass
-        var decidedOption = link.decision ? Semantizer_Relations.getPossiblePropertyOptions(link).find((option) => option.propertyIri == link.decision.propertyIri) : null;
-        var writtenText = decidedOption ? Semantizer_Relations.getRelationTripleText(link, decidedOption) : "nothing chosen yet";
-        var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
-        undoButton.prop("disabled", !link.decision);
-        undoButton.on("click", function () {
-            Semantizer.changeProposalByHand("undo_link_decision", { link: link.id });
+        // the choice may be an option of another edge of the relation, under another superclass
+        var decidedPropertyOption = relation.decision
+            ? Semantizer_Relations.getPossiblePropertyOptions(relation).find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri)
+            : null;
+        var writtenTripleText = decidedPropertyOption ? Semantizer_Relations.getRelationTripleText(relation, decidedPropertyOption) : "nothing chosen yet";
+        var undoDecisionButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
+        undoDecisionButton.prop("disabled", !relation.decision);
+        undoDecisionButton.on("click", function () {
+            Semantizer.changeProposalByHand("undo_link_decision", { link: relation.id });
         });
-        footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenText)), undoButton);
+        footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenTripleText)), undoDecisionButton);
         cardDiv.append(footer);
-        Semantizer.openCard(link.fromClass + " -> " + link.toClass);
+        Semantizer.openCard(relation.fromClass + " -> " + relation.toClass);
     };
 
-    self.getLinkClassChip = function (classLabel, arrowAssumption) {
-        var isAssumedClass = arrowAssumption && arrowAssumption.class == classLabel;
-        var classText = classLabel + (isAssumedClass ? " as " + arrowAssumption.superClass : "");
+    self.getRelationClassChip = function (classLabel, superClassAssumption) {
+        var isAssumedClass = superClassAssumption && superClassAssumption.class == classLabel;
+        var classText = classLabel + (isAssumedClass ? " as " + superClassAssumption.superClass : "");
         return $("<span class='masterData-class'>").text(classText);
-    };
-
-    // the decision of a link goes through the server as the changes of the chat do
-    self.applyLinkDecision = function (link, decision) {
-        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: link.id, property: decision.propertyIri });
     };
 
     return self;

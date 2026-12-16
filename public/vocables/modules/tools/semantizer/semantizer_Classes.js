@@ -334,7 +334,7 @@ var Semantizer_Classes = (function () {
             return;
         }
         var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
-        Semantizer_RelationCard.currentLinkCard = null;
+        Semantizer_RelationCard.currentRelationCard = null;
         self.currentClassCard = { proposalItem: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), pickedSuperClassId: superClassId };
         self.renderClassCard();
     };

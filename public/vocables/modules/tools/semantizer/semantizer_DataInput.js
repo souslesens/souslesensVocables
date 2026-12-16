@@ -322,7 +322,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);
-        Semantizer.endProgress("");
+        Semantizer.endAiWait("");
         Semantizer.closeCard();
         Semantizer.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
         Semantizer.clearGuessGraph();

@@ -24,10 +24,8 @@ var Semantizer = (function () {
     var self = {};
 
     self.graphDivId = "semantizer_graphDiv";
-    // the operation under way, told beside the message line: its last step, its start, the timer of its elapsed time
-    self.progressStepText = "";
-    self.progressStartTime = null;
-    self.progressTimer = null;
+    // the AI operation under way, told in the message line with its elapsed time
+    self.aiWaitMessage = { stepText: "", startTime: null, elapsedTimeTimer: null };
     // the trees of the graph, one per entry, in canvas pixels: one superclass slot per option, wider than the longest
     // superclass label
     self.superClassSpacing = 280;
@@ -200,7 +198,7 @@ var Semantizer = (function () {
     };
 
     self.unload = function () {
-        self.endProgress("");
+        self.endAiWait("");
         self.currentDatabaseId = null;
         SemantizerChat.unmount();
         $("#semantizer_card").dialog("destroy").remove();
@@ -302,7 +300,7 @@ var Semantizer = (function () {
             dataType: "json",
             success: function () {
                 Semantizer_DataInput.openDatabase(databaseId);
-                self.showProgressStep("Everything deleted on " + databaseName + ", the AI starts again");
+                self.showAiWaitStep("Everything deleted on " + databaseName + ", the AI starts again");
             },
             error: function (error) {
                 MainController.errorAlert(AIColumnClassSuggestion.getErrorText(error));
@@ -323,7 +321,7 @@ var Semantizer = (function () {
             success: function (result) {
                 var schemaError = result.databaseErrors[databaseId] || null;
                 if (schemaError) {
-                    self.endProgress("Schema not read: " + schemaError);
+                    self.endAiWait("Schema not read: " + schemaError);
                 }
                 if (callback) {
                     callback(schemaError);
@@ -331,7 +329,7 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 var preparationError = AIColumnClassSuggestion.getErrorText(error);
-                self.endProgress("Preparation failed: " + preparationError);
+                self.endAiWait("Preparation failed: " + preparationError);
                 if (callback) {
                     callback(preparationError);
                 }
@@ -357,7 +355,7 @@ var Semantizer = (function () {
                     return;
                 }
                 if (tableKeys.aiKeysStatus == "failed") {
-                    self.endProgress("");
+                    self.endAiWait("");
                     return self.showExplanation("The AI found no keys in this database: " + tableKeys.aiKeysError);
                 }
                 var masterDataGuess = tableKeys.aiKeys ? tableKeys.aiKeys.masterDataGuess : null;
@@ -366,7 +364,7 @@ var Semantizer = (function () {
                     return self.showStep(0);
                 }
                 if (tableKeys.aiKeysStatus == "done") {
-                    self.endProgress("");
+                    self.endAiWait("");
                     return self.showExplanation("The AI found the keys of this database but guessed no master data: open it again to retry the guess.");
                 }
                 // running, or not started yet while the preparation is on its way: the end of the detection comes by socket, see showKeyDetectionStep
@@ -385,35 +383,35 @@ var Semantizer = (function () {
         if (keyDetectionStep.isFinished) {
             return self.readTableKeys(keyDetectionStep.databaseId);
         }
-        self.showProgressStep(keyDetectionStep.message);
+        self.showAiWaitStep(keyDetectionStep.message);
     };
 
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
     // done when the step tells its number, running otherwise, with the elapsed time
-    self.showProgressStep = function (stepText) {
+    self.showAiWaitStep = function (stepText) {
         // "AI keys 5/6: ..." or "Events: 2/4 ...": the step reached out of the steps of the operation
         var stepNumbersRegex = /(\d+)\/(\d+)/;
-        if (!self.progressStartTime) {
-            self.progressStartTime = Date.now();
-            self.progressTimer = setInterval(self.showProgressMessage, 1000);
+        if (!self.aiWaitMessage.startTime) {
+            self.aiWaitMessage.startTime = Date.now();
+            self.aiWaitMessage.elapsedTimeTimer = setInterval(self.showAiWaitMessage, 1000);
         }
-        self.progressStepText = stepText;
+        self.aiWaitMessage.stepText = stepText;
         var stepNumbers = stepText.match(stepNumbersRegex);
         var percent = stepNumbers ? Math.round(((stepNumbers[1] - 1) / stepNumbers[2]) * 100) : null;
         UI.showProgressBar(percent);
-        self.showProgressMessage();
+        self.showAiWaitMessage();
     };
 
-    self.showProgressMessage = function () {
-        var elapsedTime = AIMappingModeler.formatDuration(Date.now() - self.progressStartTime);
-        UI.message(CommonBotFunctions.escapeHtml(self.progressStepText + ", elapsed time " + elapsedTime));
+    self.showAiWaitMessage = function () {
+        var elapsedTime = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
+        UI.message(CommonBotFunctions.escapeHtml(self.aiWaitMessage.stepText + ", elapsed time " + elapsedTime));
     };
 
     // the bar goes, the message line tells how the operation ended
-    self.endProgress = function (endText) {
-        clearInterval(self.progressTimer);
-        self.progressTimer = null;
-        self.progressStartTime = null;
+    self.endAiWait = function (endText) {
+        clearInterval(self.aiWaitMessage.elapsedTimeTimer);
+        self.aiWaitMessage.elapsedTimeTimer = null;
+        self.aiWaitMessage.startTime = null;
         UI.hideProgressBar();
         UI.message(CommonBotFunctions.escapeHtml(endText), true);
     };
@@ -472,8 +470,8 @@ var Semantizer = (function () {
     self.guessStep = function (stepIndex) {
         var workflowStep = self.workflowSteps[stepIndex];
         var databaseId = self.currentDatabaseId;
-        self.endProgress("");
-        self.showProgressStep("Guessing the " + workflowStep.entryNoun);
+        self.endAiWait("");
+        self.showAiWaitStep("Guessing the " + workflowStep.entryNoun);
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
@@ -491,7 +489,7 @@ var Semantizer = (function () {
                 self.showStep(stepIndex);
             },
             error: function (error) {
-                self.endProgress("");
+                self.endAiWait("");
                 self.showExplanation("The " + workflowStep.entryNoun + " are not guessed: " + AIColumnClassSuggestion.getErrorText(error));
             },
         });
@@ -502,9 +500,9 @@ var Semantizer = (function () {
         var workflowStep = self.workflowSteps[self.currentStepIndex];
         self.currentGuess = guess;
         // a guess drawn at the end of an operation, not on a change of step
-        if (self.progressStartTime) {
-            var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.progressStartTime);
-            self.endProgress(workflowStep.label + " guessed in " + totalDuration);
+        if (self.aiWaitMessage.startTime) {
+            var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
+            self.endAiWait(workflowStep.label + " guessed in " + totalDuration);
         }
         var explanation = $("<div class='masterData-panel'>");
         // step 1 has no route of its own: the master data come with the key detection, run again by the reset

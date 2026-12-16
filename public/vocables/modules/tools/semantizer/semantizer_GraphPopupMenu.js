@@ -421,7 +421,7 @@ var Semantizer_GraphPopupMenu = (function () {
             return;
         }
         var reading = Semantizer_Classes.getReadingToChange(proposalItem);
-        var classification = Semantizer_Classes.getReadingClassification(proposalItem, reading.id);
+        var classification = Semantizer_Classes.getSuperClassProposals(proposalItem, reading.id);
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var aiProposalTreeNodes = [];
         if (classification.classKind == "existingClass") {

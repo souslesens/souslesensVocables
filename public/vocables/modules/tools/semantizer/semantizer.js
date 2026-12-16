@@ -251,7 +251,7 @@ var Semantizer = (function () {
         var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
             var cardProposalItem = Semantizer_Classes.getProposalItem(card.proposalId);
-            var classification = Semantizer_Classes.getReadingClassification(cardProposalItem, card.currentSelectedReadingId);
+            var classification = Semantizer_Classes.getSuperClassProposals(cardProposalItem, card.currentSelectedReadingId);
             var parentOptions = classification.parentOptions || [];
             var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.currentSelectedSuperClassId);
             screen.openCard = {

@@ -137,10 +137,10 @@ var Semantizer_AllProposalsTable = (function () {
             }
             var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == stepName);
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 var classTables = proposalItem.tables || tablesByClassLabel[classLabel] || [];
                 var tableChips = classTables.map((table) => ({ label: table }));
-                var superClassOptions = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals).parentOptions || [];
+                var superClassOptions = Semantizer_Classes.getSuperClassProposals(proposalItem).parentOptions || [];
                 var decidedSuperClassOption = proposalItem.decision ? superClassOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
                 var superClassChips = superClassOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,

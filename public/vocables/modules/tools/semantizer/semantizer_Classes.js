@@ -27,7 +27,7 @@ var Semantizer_Classes = (function () {
     self.getClassStep = function (classLabel) {
         var classStep = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
-            return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem, stepProposals) == classLabel);
+            return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem) == classLabel);
         });
         var classKind = classStep || "upperClass";
         return classKind;
@@ -122,10 +122,15 @@ var Semantizer_Classes = (function () {
         return localClass;
     };
 
-    // the classification of the reading chosen, the one the data point to most until a choice is applied
-    self.getReadingClassification = function (proposalItem, readingId) {
-        var reading = self.getReading(proposalItem, readingId);
-        var classificationByClass = Semantizer.currentStepProposals.classificationByClass;
+    // the class of a reading of a proposal item, of its decided reading when no reading is given: an existing class, or a new
+    // class with its superclass options, read in the step holding the proposal item; unclassified when the model gave none
+    self.getSuperClassProposals = function (proposalItem, readingId) {
+        var reading = readingId ? self.getReading(proposalItem, readingId) : self.getDecidedReading(proposalItem);
+        var itemStepName = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
+            var stepProposals = Semantizer.decidedSemantizer[stepName];
+            return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItem.id);
+        });
+        var classificationByClass = Semantizer.decidedSemantizer[itemStepName].classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
@@ -136,7 +141,7 @@ var Semantizer_Classes = (function () {
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
     // them; a proposal saved without tables takes those step 3 found for its class, else the proposal label
     self.getProposalDataNames = function (proposalItem) {
-        var eventsStepTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem, Semantizer.currentStepProposals)];
+        var eventsStepTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
         var dataNames = [proposalItem.tables, proposalItem.columns, eventsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
         return dataNames || [proposalItem.label];
     };
@@ -162,7 +167,7 @@ var Semantizer_Classes = (function () {
         var nextTreeLeftX = 0;
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
-            var classification = self.getReadingClassification(proposalItem, self.getDecidedReading(proposalItem).id);
+            var classification = self.getSuperClassProposals(proposalItem);
             var isExistingClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
@@ -293,20 +298,9 @@ var Semantizer_Classes = (function () {
         });
     };
 
-    // the classification decided for one proposal item of steps 1 to 3, read in its own step: the relations graph shows the proposals of step 4
-    self.getDecidedClassification = function (proposalItem, stepProposals) {
-        var reading = proposalItem.readings ? self.getDecidedReading(proposalItem) : null;
-        // a proposal saved before the readings: its class is the proposal item itself, as the server reads it
-        if (!reading) {
-            return {};
-        }
-        var classification = (stepProposals.classificationByClass && stepProposals.classificationByClass[reading.classKey]) || proposalItem.classification || {};
-        return classification;
-    };
-
     // the label the relations of the server name the class of a proposal item by: its class, or the proposal item itself while unclassified
-    self.getDecidedClassLabel = function (proposalItem, stepProposals) {
-        var classification = self.getDecidedClassification(proposalItem, stepProposals);
+    self.getDecidedClassLabel = function (proposalItem) {
+        var classification = self.getSuperClassProposals(proposalItem);
         var isClassNamed = classification.classKind == "newClass" || classification.classKind == "existingClass";
         var classLabel = isClassNamed ? classification.classLabel : proposalItem.label;
         return classLabel;
@@ -380,7 +374,7 @@ var Semantizer_Classes = (function () {
         var readings = self.getReadings(proposalItem);
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
-        var classification = self.getReadingClassification(proposalItem, classCard.currentSelectedReadingId);
+        var classification = self.getSuperClassProposals(proposalItem, classCard.currentSelectedReadingId);
         var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || proposalItem.label;
         var classLabel = self.getSourcePrefixedLabel(Semantizer.currentSource, bareClassLabel);
         var headerPanel = $("<div class='semantizer-panel'>");
@@ -583,7 +577,7 @@ var Semantizer_Classes = (function () {
             return;
         }
         var reading = self.getReadingToChange(proposalItem);
-        var classification = self.getReadingClassification(proposalItem, reading.id);
+        var classification = self.getSuperClassProposals(proposalItem, reading.id);
         var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
         if (!newLabel) {
             return;

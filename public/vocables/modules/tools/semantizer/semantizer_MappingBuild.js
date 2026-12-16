@@ -427,8 +427,8 @@ var Semantizer_MappingBuild = (function () {
                 };
             });
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
+                var classification = Semantizer_Classes.getSuperClassProposals(proposalItem);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 if (classPlan[classLabel]) {
                     return;
                 }

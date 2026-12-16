@@ -66,8 +66,8 @@ var Semantizer_Relations = (function () {
                 return;
             }
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
+                var classification = Semantizer_Classes.getSuperClassProposals(proposalItem);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 // several proposal items may be taken as the same class: one node
                 if (self.classNodeIdByClassLabel[classLabel]) {
                     return;
@@ -1017,11 +1017,11 @@ var Semantizer_Relations = (function () {
             if (isDecisionApplied || !stepProposals) {
                 return;
             }
-            var assumedClassProposalItem = Semantizer.getStepItems(stepProposals).find((proposalItem) => Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals) == assumption.class);
+            var assumedClassProposalItem = Semantizer.getStepItems(stepProposals).find((proposalItem) => Semantizer_Classes.getDecidedClassLabel(proposalItem) == assumption.class);
             if (!assumedClassProposalItem) {
                 return;
             }
-            var parentOptions = Semantizer_Classes.getDecidedClassification(assumedClassProposalItem, stepProposals).parentOptions || [];
+            var parentOptions = Semantizer_Classes.getSuperClassProposals(assumedClassProposalItem).parentOptions || [];
             var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
             if (assumption.superClass && !assumedParent) {
                 return;

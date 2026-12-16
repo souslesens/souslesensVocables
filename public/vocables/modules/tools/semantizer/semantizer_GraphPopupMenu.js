@@ -458,8 +458,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     // classChoice: { proposalItem, reading, classification, parentOptions } of showClassChoiceDialog
     self.applyClassChoice = function (classChoice, superClassId) {
-        var classDecisionInput = { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, superClass: superClassId };
-        Semantizer.changeProposalByHand("apply_decision", classDecisionInput, self.closeSmallDialog);
+        Semantizer.applyClassDecision(classChoice.proposalItem, { readingId: classChoice.reading.id, superClassId: superClassId }, null, self.closeSmallDialog);
     };
 
     self.chooseExistingClass = function (classChoice, classIri) {

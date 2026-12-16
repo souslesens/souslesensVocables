@@ -9,133 +9,134 @@ import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion
 var Semantizer_GraphPopupMenu = (function () {
     var self = {};
 
-    // the right click on an entry of the graph, or on a link of step 4: the changes the user makes by hand
+    // the right click on a class of the graph, or on a relation of step 4: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
-        self.popupMenuEntry = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
-        // on an arrow drawing several links, the one open on the card, else the first
-        var edgeLinks = nodeOrEdge ? Semantizer_Relations.relationsByEdgeId[nodeOrEdge.id] || [] : [];
-        var cardLink = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
-        self.popupMenuLink = edgeLinks.indexOf(cardLink) > -1 ? cardLink : edgeLinks[0] || null;
-        self.popupMenuArrowId = nodeOrEdge ? nodeOrEdge.id : null;
-        var aiProposalsKey = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
-        var html = "";
-        if (self.popupMenuEntry) {
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassChoiceDialog()">Choose the class</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameClass()">Rename</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showDefinitionDialog()">Definition</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showEntryTablesDialog()">Tables</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog()">Add a reading</span>';
-            if (Semantizer_Classes.getReadings(self.popupMenuEntry).length > 1) {
-                html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog()">Remove a reading</span>';
+        self.popupMenuProposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
+        // on an edge drawing several relations, the one open on the card, else the first
+        var edgeRelations = nodeOrEdge ? Semantizer_Relations.relationsByEdgeId[nodeOrEdge.id] || [] : [];
+        var cardRelation = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
+        self.popupMenuRelation = edgeRelations.indexOf(cardRelation) > -1 ? cardRelation : edgeRelations[0] || null;
+        self.popupMenuEdgeId = nodeOrEdge ? nodeOrEdge.id : null;
+        var stepName = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
+        var popupMenuHtml = "";
+        if (self.popupMenuProposalItem) {
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassChoiceDialog()">Choose the class</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameClass()">Rename</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassDefinitionDialog()">Definition</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassTablesDialog()">Tables</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog()">Add a reading</span>';
+            if (Semantizer_Classes.getReadings(self.popupMenuProposalItem).length > 1) {
+                popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog()">Remove a reading</span>';
             }
-            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem()">Remove</span>';
-        } else if (self.popupMenuLink) {
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showLinkPropertyDetails()">Property details</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeLink()">Remove</span>';
-        } else if (aiProposalsKey == "links") {
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddLinkDialog(false)">Add a relation on a key</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddLinkDialog(true)">Add a relation on a row</span>';
-        } else if (aiProposalsKey != "mapping") {
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddEntryDialog()">Add ' + (aiProposalsKey == "events" ? "an orchestration class" : "a class") + "</span>";
-            html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddLocalClassDialog()">Add a local class above classes</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem()">Remove</span>';
+        } else if (self.popupMenuRelation) {
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRelationPropertyDetails()">Property details</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation()">Remove</span>';
+        } else if (stepName == "links") {
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(false)">Add a relation on a key</span>';
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(true)">Add a relation on a row</span>';
+        } else if (stepName != "mapping") {
+            popupMenuHtml +=
+                '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddClassDialog()">Add ' + (stepName == "events" ? "an orchestration class" : "a class") + "</span>";
+            popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddLocalClassDialog()">Add a local class above classes</span>';
         } else {
             return;
         }
-        $("#popupMenuWidgetDiv").html(html);
+        $("#popupMenuWidgetDiv").html(popupMenuHtml);
         point.x = event.x;
         point.y = event.y;
         PopupMenuWidget.showPopup(point, "popupMenuWidgetDiv");
     };
 
-    self.showLinkPropertyDetails = function () {
+    self.showRelationPropertyDetails = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var linkArrow = Semantizer_Relations.relationEdges.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
+        var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == self.popupMenuEdgeId);
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = {
-            relation: self.popupMenuLink,
-            edgeRelations: Semantizer_Relations.relationsByEdgeId[linkArrow.id],
-            superClassAssumption: linkArrow.superClassAssumption,
+            relation: self.popupMenuRelation,
+            edgeRelations: Semantizer_Relations.relationsByEdgeId[relationEdge.id],
+            superClassAssumption: relationEdge.superClassAssumption,
         };
         Semantizer_RelationCard.renderRelationCard();
     };
 
-    self.removeLink = function () {
+    self.removeRelation = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var link = self.popupMenuLink;
-        if (!confirm("Remove the relation " + link.fromClass + " -> " + link.toClass + " from the proposals?")) {
+        var relation = self.popupMenuRelation;
+        if (!confirm("Remove the relation " + relation.fromClass + " -> " + relation.toClass + " from the proposals?")) {
             return;
         }
-        Semantizer.changeProposalByHand("remove_link", { link: link.id });
+        Semantizer.changeProposalByHand("remove_link", { link: relation.id });
     };
 
     // a form in the small dialog, its values given to onValidate by field name. A field is { name, label, kind, value,
-    // options }: kind "text", "textarea", "select" (options, or getOptions(values) read again when another select
+    // options }: kind "text", "textarea", "select" (options, or getOptions(formValues) read again when another select
     // changes), or "tables", an ordered list of tables, the main one first
     self.showFormDialog = function (title, fields, onValidate) {
-        var form = $("<div style='display: flex; flex-direction: column; gap: 8px; min-width: 420px'>");
-        var formState = { fields: fields, tablesByField: {}, inputsByName: {} };
+        var formDiv = $("<div style='display: flex; flex-direction: column; gap: 8px; min-width: 420px'>");
+        var formInputs = { fields: fields, tablesByFieldName: {}, inputsByFieldName: {} };
         fields.forEach(function (field) {
-            var row = $("<label style='display: flex; flex-direction: column'>").append($("<span>").text(field.label));
+            var fieldLabel = $("<label style='display: flex; flex-direction: column'>").append($("<span>").text(field.label));
             if (field.kind == "tables") {
-                formState.tablesByField[field.name] = (field.value || []).slice();
+                formInputs.tablesByFieldName[field.name] = (field.value || []).slice();
                 var tablesList = $("<div>");
                 var tableSelect = $("<select>");
                 field.options.forEach((option) => tableSelect.append($("<option>").val(option).text(option)));
-                var addButton = $("<button type='button' class='slsv-button-1'>").text("Add the table");
-                addButton.on("click", function () {
-                    if (formState.tablesByField[field.name].indexOf(tableSelect.val()) < 0) {
-                        formState.tablesByField[field.name].push(tableSelect.val());
+                var addTableButton = $("<button type='button' class='slsv-button-1'>").text("Add the table");
+                addTableButton.on("click", function () {
+                    if (formInputs.tablesByFieldName[field.name].indexOf(tableSelect.val()) < 0) {
+                        formInputs.tablesByFieldName[field.name].push(tableSelect.val());
                     }
-                    self.drawFormTables(tablesList, formState.tablesByField[field.name]);
+                    self.drawFormTables(tablesList, formInputs.tablesByFieldName[field.name]);
                 });
-                self.drawFormTables(tablesList, formState.tablesByField[field.name]);
-                row.append(tablesList, $("<div style='display: flex; gap: 4px'>").append(tableSelect, addButton));
+                self.drawFormTables(tablesList, formInputs.tablesByFieldName[field.name]);
+                fieldLabel.append(tablesList, $("<div style='display: flex; gap: 4px'>").append(tableSelect, addTableButton));
             } else if (field.kind == "select") {
-                formState.inputsByName[field.name] = $("<select>");
-                row.append(formState.inputsByName[field.name]);
+                formInputs.inputsByFieldName[field.name] = $("<select>");
+                fieldLabel.append(formInputs.inputsByFieldName[field.name]);
             } else {
-                formState.inputsByName[field.name] = field.kind == "textarea" ? $("<textarea rows='4'>") : $("<input type='text'>");
-                formState.inputsByName[field.name].val(field.value || "");
-                row.append(formState.inputsByName[field.name]);
+                formInputs.inputsByFieldName[field.name] = field.kind == "textarea" ? $("<textarea rows='4'>") : $("<input type='text'>");
+                formInputs.inputsByFieldName[field.name].val(field.value || "");
+                fieldLabel.append(formInputs.inputsByFieldName[field.name]);
             }
-            form.append(row);
+            formDiv.append(fieldLabel);
         });
         var selectFields = fields.filter((field) => field.kind == "select");
-        selectFields.forEach((field) => self.fillFormSelect(formState, field, self.readFormValues(formState)));
+        selectFields.forEach((field) => self.fillFormSelect(formInputs, field, self.readFormValues(formInputs)));
         // a select depending on another one follows its change
         selectFields.forEach(function (field) {
-            formState.inputsByName[field.name].on("change", function () {
+            formInputs.inputsByFieldName[field.name].on("change", function () {
                 selectFields.forEach(function (otherField) {
                     if (otherField != field && otherField.getOptions) {
-                        self.fillFormSelect(formState, otherField, self.readFormValues(formState));
+                        self.fillFormSelect(formInputs, otherField, self.readFormValues(formInputs));
                     }
                 });
             });
         });
         var validateButton = $("<button type='button' class='slsv-button-1'>").text("OK");
         validateButton.on("click", function () {
-            onValidate(self.readFormValues(formState));
+            onValidate(self.readFormValues(formInputs));
         });
-        form.append(validateButton);
-        $("#smallDialogDiv").empty().append(form);
+        formDiv.append(validateButton);
+        $("#smallDialogDiv").empty().append(formDiv);
         UI.openDialog("smallDialogDiv", { title: title });
         UI.clampAndCenterDialog("smallDialogDiv");
     };
 
-    // formState: { fields, tablesByField, inputsByName } of showFormDialog
-    self.readFormValues = function (formState) {
-        var values = {};
-        formState.fields.forEach(function (field) {
-            values[field.name] = field.kind == "tables" ? formState.tablesByField[field.name].slice() : formState.inputsByName[field.name].val();
+    // formInputs: { fields, tablesByFieldName, inputsByFieldName } of showFormDialog
+    self.readFormValues = function (formInputs) {
+        var formValues = {};
+        formInputs.fields.forEach(function (field) {
+            formValues[field.name] = field.kind == "tables" ? formInputs.tablesByFieldName[field.name].slice() : formInputs.inputsByFieldName[field.name].val();
         });
-        return values;
+        return formValues;
     };
 
-    self.fillFormSelect = function (formState, field, values) {
-        var select = formState.inputsByName[field.name];
+    self.fillFormSelect = function (formInputs, field, formValues) {
+        var select = formInputs.inputsByFieldName[field.name];
         var selectedValue = select.val() || field.value;
-        var options = field.getOptions ? field.getOptions(values) : field.options;
+        var options = field.getOptions ? field.getOptions(formValues) : field.options;
         select.empty();
         options.forEach((option) => select.append($("<option>").val(option).text(option)));
         select.val(options.indexOf(selectedValue) > -1 ? selectedValue : options[0]);
@@ -155,8 +156,8 @@ var Semantizer_GraphPopupMenu = (function () {
     };
 
     // a class of steps 1 and 2 or an orchestration class of step 3 the AI missed, with its tables; its superclass is chosen after,
-    // as for any entry
-    self.showAddEntryDialog = function () {
+    // as for any class
+    self.showAddClassDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
@@ -168,16 +169,16 @@ var Semantizer_GraphPopupMenu = (function () {
                 { name: "definition", label: "Definition", kind: "textarea" },
                 { name: "tables", label: "Tables holding its rows, the main one first", kind: "tables", options: tableNames },
             ];
-            self.showFormDialog("Add " + Semantizer.workflowSteps[Semantizer.currentStepIndex].entryLegend.toLowerCase(), fields, function (values) {
-                Semantizer.changeProposalByHand("add_entry", values, self.closeChoiceDialog);
+            self.showFormDialog("Add " + Semantizer.workflowSteps[Semantizer.currentStepIndex].entryLegend.toLowerCase(), fields, function (formValues) {
+                Semantizer.changeProposalByHand("add_entry", formValues, self.closeSmallDialog);
             });
         });
     };
 
-    // the tables of an entry: changed on step 3, the links of step 4 are computed again from them
-    self.showEntryTablesDialog = function () {
+    // the tables of a class: changed on step 3, the relations of step 4 are computed again from them
+    self.showClassTablesDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuEntry;
+        var proposalItem = self.popupMenuProposalItem;
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
@@ -192,45 +193,45 @@ var Semantizer_GraphPopupMenu = (function () {
                     options: Object.keys(columnsByTable).sort(),
                 },
             ];
-            self.showFormDialog("Tables of " + proposalItem.label, fields, function (values) {
-                Semantizer.changeProposalByHand("set_entry_tables", { entry: proposalItem.label, tables: values.tables }, self.closeChoiceDialog);
+            self.showFormDialog("Tables of " + proposalItem.label, fields, function (formValues) {
+                Semantizer.changeProposalByHand("set_entry_tables", { entry: proposalItem.label, tables: formValues.tables }, self.closeSmallDialog);
             });
         });
     };
 
-    self.showDefinitionDialog = function () {
+    self.showClassDefinitionDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuEntry;
+        var proposalItem = self.popupMenuProposalItem;
         var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getReadingIndexToChange(proposalItem)];
         var fields = [{ name: "definition", label: "Definition of the class of " + proposalItem.label, kind: "textarea", value: reading.definition || proposalItem.definition }];
-        self.showFormDialog("Definition of " + proposalItem.label, fields, function (values) {
-            Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, definition: values.definition }, self.closeChoiceDialog);
+        self.showFormDialog("Definition of " + proposalItem.label, fields, function (formValues) {
+            Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, definition: formValues.definition }, self.closeSmallDialog);
         });
     };
 
     // another reading of what one row of the entry denotes; its superclass is chosen after, as for any class
     self.showAddReadingDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuEntry;
+        var proposalItem = self.popupMenuProposalItem;
         var fields = [
             { name: "newLabel", label: "Label of the reading", kind: "text" },
             { name: "rowIs", label: "What one row is under this reading", kind: "textarea" },
             { name: "inData", label: "What in the data points to it", kind: "textarea" },
             { name: "definition", label: "Definition of its class", kind: "textarea" },
         ];
-        self.showFormDialog("Add a reading to " + proposalItem.label, fields, function (values) {
-            values.entry = proposalItem.label;
-            Semantizer.changeProposalByHand("add_reading", values, self.closeChoiceDialog);
+        self.showFormDialog("Add a reading to " + proposalItem.label, fields, function (formValues) {
+            formValues.entry = proposalItem.label;
+            Semantizer.changeProposalByHand("add_reading", formValues, self.closeSmallDialog);
         });
     };
 
     self.showRemoveReadingDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuEntry;
+        var proposalItem = self.popupMenuProposalItem;
         var readingLabels = Semantizer_Classes.getReadings(proposalItem).map((reading) => reading.label);
         var fields = [{ name: "reading", label: "Reading to remove", kind: "select", options: readingLabels }];
-        self.showFormDialog("Remove a reading of " + proposalItem.label, fields, function (values) {
-            Semantizer.changeProposalByHand("remove_reading", { entry: proposalItem.label, reading: values.reading }, self.closeChoiceDialog);
+        self.showFormDialog("Remove a reading of " + proposalItem.label, fields, function (formValues) {
+            Semantizer.changeProposalByHand("remove_reading", { entry: proposalItem.label, reading: formValues.reading }, self.closeSmallDialog);
         });
     };
 
@@ -242,29 +243,29 @@ var Semantizer_GraphPopupMenu = (function () {
             { name: "newLabel", label: "Label", kind: "text" },
             { name: "definition", label: "Definition", kind: "textarea" },
         ];
-        self.showFormDialog("Add a local class", fields, function (values) {
+        self.showFormDialog("Add a local class", fields, function (formValues) {
             var treeOptions = {
-                selectTreeNodeFn: function (event, selected) {
-                    self.selectLocalClassSuperClass(values, selected);
+                selectTreeNodeFn: function (event, jstreeSelection) {
+                    self.addLocalClassUnderSelectedSuperClass(formValues, jstreeSelection);
                 },
             };
-            self.showChoiceDialog("Superclass of " + values.newLabel, [], "classes", "Classes", treeOptions);
+            self.showTermChoiceDialog("Superclass of " + formValues.newLabel, [], "classes", "Classes", treeOptions);
         });
     };
 
-    // values: the label and definition of the local class, from the form of showAddLocalClassDialog
-    self.selectLocalClassSuperClass = function (values, selected) {
-        var nodeData = selected.node.data || {};
-        if (!nodeData.termIri) {
+    // localClassFormValues: the label and definition of the local class, from the form of showAddLocalClassDialog
+    self.addLocalClassUnderSelectedSuperClass = function (localClassFormValues, jstreeSelection) {
+        var treeNodeData = jstreeSelection.node.data || {};
+        if (!treeNodeData.termIri) {
             return;
         }
-        values.superClassIri = nodeData.termIri;
-        Semantizer.changeProposalByHand("add_local_class", values, self.closeChoiceDialog);
+        localClassFormValues.superClassIri = treeNodeData.termIri;
+        Semantizer.changeProposalByHand("add_local_class", localClassFormValues, self.closeSmallDialog);
     };
 
-    // a link the AI missed between two classes of the graph, on a foreign key checked in the data or on a row holding both;
-    // its property is chosen after, as for any link
-    self.showAddLinkDialog = function (isOnRow) {
+    // a relation the AI missed between two classes of the graph, on a foreign key checked in the data or on a row holding
+    // both; its property is chosen after, as for any relation
+    self.showAddRelationDialog = function (isOnSameRow) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
@@ -276,27 +277,27 @@ var Semantizer_GraphPopupMenu = (function () {
                 { name: "fromClass", label: "From the class", kind: "select", options: classLabels },
                 { name: "toClass", label: "To the class", kind: "select", options: classLabels },
             ];
-            if (isOnRow) {
+            if (isOnSameRow) {
                 fields.push({ name: "sameRowTable", label: "Table whose rows hold both", kind: "select", options: tableNames });
             } else {
                 fields.push(
                     { name: "table", label: "Table of the key", kind: "select", options: tableNames },
-                    { name: "column", label: "Its column", kind: "select", getOptions: (values) => columnsByTable[values.table] || [] },
+                    { name: "column", label: "Its column", kind: "select", getOptions: (formValues) => columnsByTable[formValues.table] || [] },
                     { name: "referencedTable", label: "Table it points at", kind: "select", options: tableNames },
-                    { name: "referencedColumn", label: "Column it points at", kind: "select", getOptions: (values) => columnsByTable[values.referencedTable] || [] },
+                    { name: "referencedColumn", label: "Column it points at", kind: "select", getOptions: (formValues) => columnsByTable[formValues.referencedTable] || [] },
                 );
             }
-            self.showFormDialog("Add a relation", fields, function (values) {
-                var linkInput = { fromClass: values.fromClass, toClass: values.toClass };
-                if (isOnRow) {
-                    linkInput.sameRowTable = values.sameRowTable;
+            self.showFormDialog("Add a relation", fields, function (formValues) {
+                var relationInput = { fromClass: formValues.fromClass, toClass: formValues.toClass };
+                if (isOnSameRow) {
+                    relationInput.sameRowTable = formValues.sameRowTable;
                 } else {
-                    linkInput.table = values.table;
-                    linkInput.columns = [values.column];
-                    linkInput.referencedTable = values.referencedTable;
-                    linkInput.referencedColumns = [values.referencedColumn];
+                    relationInput.table = formValues.table;
+                    relationInput.columns = [formValues.column];
+                    relationInput.referencedTable = formValues.referencedTable;
+                    relationInput.referencedColumns = [formValues.referencedColumn];
                 }
-                Semantizer.changeProposalByHand("add_link", linkInput, self.closeChoiceDialog);
+                Semantizer.changeProposalByHand("add_link", relationInput, self.closeSmallDialog);
             });
         });
     };
@@ -314,38 +315,38 @@ var Semantizer_GraphPopupMenu = (function () {
         return upperOntologies;
     };
 
-    // the tree of the Classes or Properties choice of the AI Mapping Modeler, in a dialog: the AI proposal with its
-    // probabilities first, then the terms of each upper ontology, filtered by the search field
-    self.showChoiceDialog = function (title, proposalNodes, termsKey, rootLabel, treeOptions) {
+    // a tree in a dialog: the AI proposal with its probabilities first, then the terms of each upper ontology, filtered
+    // by the search field
+    self.showTermChoiceDialog = function (title, aiProposalTreeNodes, termKind, rootLabel, treeOptions) {
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
-        var jstreeData = [{ id: "aiProposal", parent: "#", text: self.getChoiceRootText("AI proposal", classColor), data: {} }];
-        jstreeData = jstreeData.concat(proposalNodes);
-        jstreeData.push({ id: "terms", parent: "#", text: self.getChoiceRootText(rootLabel, classColor), data: {} });
+        var jstreeNodes = [{ id: "aiProposal", parent: "#", text: self.getTermChoiceRootHtml("AI proposal", classColor), data: {} }];
+        jstreeNodes = jstreeNodes.concat(aiProposalTreeNodes);
+        jstreeNodes.push({ id: "terms", parent: "#", text: self.getTermChoiceRootHtml(rootLabel, classColor), data: {} });
         var upperOntologies = self.getUpperOntologies();
         // the page of the workflow loads no ontology model of its own
         OntologyModels.registerSourcesModel(upperOntologies, null, function (error) {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            self.openChoiceTree(title, jstreeData, upperOntologies, termsKey, treeOptions);
+            self.openTermChoiceTree(title, jstreeNodes, upperOntologies, termKind, treeOptions);
         });
     };
 
-    self.getChoiceRootText = function (label, classColor) {
+    self.getTermChoiceRootHtml = function (label, classColor) {
         var rootSpan = $("<span>").css({ "font-weight": "bold", color: classColor }).text(label);
         return rootSpan[0].outerHTML;
     };
 
-    self.openChoiceTree = function (title, jstreeData, upperOntologies, termsKey, treeOptions) {
+    self.openTermChoiceTree = function (title, jstreeNodes, upperOntologies, termKind, treeOptions) {
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
         upperOntologies.forEach(function (upperOntology) {
-            jstreeData.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, classColor), data: {} });
+            jstreeNodes.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, classColor), data: {} });
             var ontologyModel = Config.ontologiesVocabularyModels[upperOntology];
-            var termsByIri = ontologyModel && ontologyModel[termsKey] ? ontologyModel[termsKey] : {};
+            var termsByIri = ontologyModel && ontologyModel[termKind] ? ontologyModel[termKind] : {};
             var terms = Object.values(termsByIri);
             terms.sort((term, otherTerm) => String(term.label).localeCompare(String(otherTerm.label)));
             terms.forEach(function (term) {
-                jstreeData.push({
+                jstreeNodes.push({
                     // one IRI may be listed by several upper ontologies
                     id: upperOntology + "|" + term.id,
                     parent: upperOntology,
@@ -354,7 +355,7 @@ var Semantizer_GraphPopupMenu = (function () {
                 });
             });
         });
-        var treeDivId = "semantizer_choiceJstreeDiv";
+        var treeDivId = "semantizer_termChoiceTreeDiv";
         // the search bar of the Mapping Modeler class tree
         var searchInput = $("<input style='width: 280px; height: 33.5px; border-bottom-left-radius: 14px; border-top-left-radius: 14px'>");
         var searchButton = $("<button class='search-icon slsv-invisible-button' style='margin-top: 4px; height: 20px; width: 20px'></button>");
@@ -367,198 +368,210 @@ var Semantizer_GraphPopupMenu = (function () {
         treeOptions.openAll = true;
         treeOptions.searchPlugin = { show_only_matches: true };
         // opened once the tree is drawn, or it is centered on its empty size
-        JstreeWidget.loadJsTree(treeDivId, jstreeData, treeOptions, function () {
+        JstreeWidget.loadJsTree(treeDivId, jstreeNodes, treeOptions, function () {
             UI.openDialog("smallDialogDiv", { title: title });
             UI.clampAndCenterDialog("smallDialogDiv");
         });
         searchInput.on("keyup", function () {
-            self.searchChoiceTree(treeDivId, searchInput);
+            self.searchTermChoiceTree(treeDivId, searchInput);
         });
         searchButton.on("click", function () {
-            self.searchChoiceTree(treeDivId, searchInput);
+            self.searchTermChoiceTree(treeDivId, searchInput);
         });
     };
 
-    self.searchChoiceTree = function (treeDivId, searchInput) {
+    self.searchTermChoiceTree = function (treeDivId, searchInput) {
         $("#" + treeDivId)
             .jstree(true)
             .search(searchInput.val());
     };
 
-    self.closeChoiceDialog = function () {
+    self.closeSmallDialog = function () {
         $("#smallDialogDiv").dialog("close");
     };
 
-    // the class of an entry, chosen in the AI proposal or among the classes of the upper ontologies: a class of the upper
+    // the class of a proposal item, chosen in the AI proposal or among the classes of the upper ontologies: a class of the upper
     // ontologies is a superclass of the new class, or the class itself from the context menu
     self.showClassChoiceDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.popupMenuEntry;
+        var proposalItem = self.popupMenuProposalItem;
         var readingIndex = Semantizer_Classes.getReadingIndexToChange(proposalItem);
         var reading = Semantizer_Classes.getReadings(proposalItem)[readingIndex];
         var classification = Semantizer_Classes.getReadingClassification(proposalItem, readingIndex);
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
-        var proposalNodes = [];
+        var aiProposalTreeNodes = [];
         if (classification.classKind == "existingClass") {
             var existingClassText = "is " + Semantizer_Classes.getSourcePrefixedLabel(classification.classSource, classification.classLabel);
-            proposalNodes.push({ id: "aiProposal|existingClass", parent: "aiProposal", text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, classColor), data: { isExistingClass: true } });
+            aiProposalTreeNodes.push({
+                id: "aiProposal|existingClass",
+                parent: "aiProposal",
+                text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, classColor),
+                data: { isExistingClass: true },
+            });
         }
         var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
-        parentOptions.forEach(function (parentOption, parentIndex) {
-            var parentText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
-            proposalNodes.push({
-                id: "aiProposal|" + parentIndex,
+        parentOptions.forEach(function (parentOption, parentOptionIndex) {
+            var parentOptionText =
+                "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
+            aiProposalTreeNodes.push({
+                id: "aiProposal|" + parentOptionIndex,
                 parent: "aiProposal",
-                text: AIColumnClassSuggestion.getTreeNodeText(parentText, classColor, parentOption.definition),
+                text: AIColumnClassSuggestion.getTreeNodeText(parentOptionText, classColor, parentOption.definition),
                 data: { superClassId: parentOption.parentId },
             });
         });
         var classChoice = { proposalItem: proposalItem, reading: reading, classification: classification, parentOptions: parentOptions };
         var treeOptions = {
-            selectTreeNodeFn: function (event, selected) {
-                self.selectClassChoice(classChoice, selected);
+            selectTreeNodeFn: function (event, jstreeSelection) {
+                self.applyClassTreeSelection(classChoice, jstreeSelection);
             },
             contextMenu: function (treeNode) {
-                return self.getClassChoiceContextMenu(classChoice, treeNode);
+                return self.getClassTreeContextMenu(classChoice, treeNode);
             },
         };
-        self.showChoiceDialog("Class of " + proposalItem.label, proposalNodes, "classes", "Classes", treeOptions);
+        self.showTermChoiceDialog("Class of " + proposalItem.label, aiProposalTreeNodes, "classes", "Classes", treeOptions);
     };
 
     // classChoice: { proposalItem, reading, classification, parentOptions } of showClassChoiceDialog
     self.applyClassChoice = function (classChoice, superClassId) {
-        var decideInput = { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, superClass: superClassId };
-        Semantizer.changeProposalByHand("apply_decision", decideInput, self.closeChoiceDialog);
+        var classDecisionInput = { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, superClass: superClassId };
+        Semantizer.changeProposalByHand("apply_decision", classDecisionInput, self.closeSmallDialog);
     };
 
-    self.takeAsTheClass = function (classChoice, classIri) {
+    self.chooseExistingClass = function (classChoice, classIri) {
         Semantizer.changeProposalByHand("update_class", { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, existingClassIri: classIri }, function () {
             self.applyClassChoice(classChoice, null);
         });
     };
 
-    self.selectClassChoice = function (classChoice, selected) {
-        var nodeData = selected.node.data || {};
-        if (nodeData.isExistingClass) {
+    self.applyClassTreeSelection = function (classChoice, jstreeSelection) {
+        var treeNodeData = jstreeSelection.node.data || {};
+        if (treeNodeData.isExistingClass) {
             self.applyClassChoice(classChoice, null);
-        } else if (nodeData.superClassId) {
-            self.applyClassChoice(classChoice, nodeData.superClassId);
-        } else if (nodeData.termIri && classChoice.classification.classKind != "newClass") {
+        } else if (treeNodeData.superClassId) {
+            self.applyClassChoice(classChoice, treeNodeData.superClassId);
+        } else if (treeNodeData.termIri && classChoice.classification.classKind != "newClass") {
             // an imported or unclassified class takes no superclass: the class picked becomes the class itself
-            self.takeAsTheClass(classChoice, nodeData.termIri);
-        } else if (nodeData.termIri) {
-            var isOption = classChoice.parentOptions.some((parentOption) => parentOption.parentId == nodeData.termIri);
-            if (isOption) {
-                return self.applyClassChoice(classChoice, nodeData.termIri);
+            self.chooseExistingClass(classChoice, treeNodeData.termIri);
+        } else if (treeNodeData.termIri) {
+            var isProposedSuperClass = classChoice.parentOptions.some((parentOption) => parentOption.parentId == treeNodeData.termIri);
+            if (isProposedSuperClass) {
+                return self.applyClassChoice(classChoice, treeNodeData.termIri);
             }
-            var optionInput = { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, superClassIri: nodeData.termIri, probability: 0, impact: "chosen by the user" };
-            Semantizer.changeProposalByHand("add_superclass_option", optionInput, function () {
-                self.applyClassChoice(classChoice, nodeData.termIri);
+            var superClassOptionInput = {
+                entry: classChoice.proposalItem.label,
+                reading: classChoice.reading.label,
+                superClassIri: treeNodeData.termIri,
+                probability: 0,
+                impact: "chosen by the user",
+            };
+            Semantizer.changeProposalByHand("add_superclass_option", superClassOptionInput, function () {
+                self.applyClassChoice(classChoice, treeNodeData.termIri);
             });
         }
     };
 
-    self.getClassChoiceContextMenu = function (classChoice, treeNode) {
-        var items = {};
+    self.getClassTreeContextMenu = function (classChoice, treeNode) {
+        var contextMenuItems = {};
         if (treeNode.data && treeNode.data.superClassId) {
-            items.removeOption = {
+            contextMenuItems.removeOption = {
                 label: "Remove this option",
                 action: function () {
                     Semantizer.changeProposalByHand(
                         "remove_superclass_option",
                         { entry: classChoice.proposalItem.label, reading: classChoice.reading.label, superClass: treeNode.data.superClassId },
-                        self.closeChoiceDialog,
+                        self.closeSmallDialog,
                     );
                 },
             };
         }
         if (treeNode.data && treeNode.data.termIri) {
-            items.isTheClass = {
+            contextMenuItems.isTheClass = {
                 label: "Is the class itself",
                 action: function () {
-                    self.takeAsTheClass(classChoice, treeNode.data.termIri);
+                    self.chooseExistingClass(classChoice, treeNode.data.termIri);
                 },
             };
         }
-        return items;
+        return contextMenuItems;
     };
 
-    // the property of a link, chosen in the AI proposal or among the object properties of the upper ontologies, in the
-    // direction of the link or, from the context menu, the other way
+    // the property of a relation, chosen in the AI proposal or among the object properties of the upper ontologies, in
+    // its direction or, from the context menu, the other way
     self.showPropertyChoiceDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var link = self.popupMenuLink;
+        var relation = self.popupMenuRelation;
         var propertyColor = AIMappingModeler.propertyColor;
-        var proposalNodes = Semantizer_Relations.getPossiblePropertyOptions(link).map(function (option, optionIndex) {
+        var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =
-                Semantizer_Relations.getSuperClassAssumptionText(option) +
-                Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel) +
-                (option.inverse ? " (inverse)" : "") +
-                AIColumnClassSuggestion.getProbabilityText(option);
+                Semantizer_Relations.getSuperClassAssumptionText(propertyOption) +
+                Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) +
+                (propertyOption.inverse ? " (inverse)" : "") +
+                AIColumnClassSuggestion.getProbabilityText(propertyOption);
             var proposalNode = {
-                id: "aiProposal|" + optionIndex,
+                id: "aiProposal|" + propertyOptionIndex,
                 parent: "aiProposal",
-                text: AIColumnClassSuggestion.getTreeNodeText(optionText, propertyColor, option.reason),
-                data: { propertyIri: option.propertyIri },
+                text: AIColumnClassSuggestion.getTreeNodeText(optionText, propertyColor, propertyOption.reason),
+                data: { propertyIri: propertyOption.propertyIri },
             };
             return proposalNode;
         });
         var treeOptions = {
-            selectTreeNodeFn: function (event, selected) {
-                self.selectPropertyChoice(link, selected);
+            selectTreeNodeFn: function (event, jstreeSelection) {
+                self.applyPropertyTreeSelection(relation, jstreeSelection);
             },
             contextMenu: function (treeNode) {
-                return self.getPropertyChoiceContextMenu(link, treeNode);
+                return self.getPropertyTreeContextMenu(relation, treeNode);
             },
         };
-        self.showChoiceDialog("Property of " + link.fromClass + " -> " + link.toClass, proposalNodes, "properties", "Properties", treeOptions);
+        self.showTermChoiceDialog("Property of " + relation.fromClass + " -> " + relation.toClass, aiProposalTreeNodes, "properties", "Properties", treeOptions);
     };
 
-    self.applyPropertyChoice = function (link, propertyIri) {
-        Semantizer.changeProposalByHand("apply_link_decision", { link: link.id, property: propertyIri }, self.closeChoiceDialog);
+    self.applyRelationPropertyChoice = function (relation, propertyIri) {
+        Semantizer.changeProposalByHand("apply_link_decision", { link: relation.id, property: propertyIri }, self.closeSmallDialog);
     };
 
-    self.chooseLinkProperty = function (link, propertyIri, isInverse) {
-        var existingOption = link.propertyOptions.find((option) => option.propertyIri == propertyIri);
-        if (existingOption && existingOption.inverse == isInverse) {
-            return self.applyPropertyChoice(link, propertyIri);
+    self.chooseRelationProperty = function (relation, propertyIri, isInverse) {
+        var existingPropertyOption = relation.propertyOptions.find((option) => option.propertyIri == propertyIri);
+        if (existingPropertyOption && existingPropertyOption.inverse == isInverse) {
+            return self.applyRelationPropertyChoice(relation, propertyIri);
         }
-        var optionInput = { link: link.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };
+        var propertyOptionInput = { link: relation.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };
         // an option takes one direction: the other one replaces it
-        if (existingOption) {
-            return Semantizer.changeProposalByHand("remove_link_property_option", { link: link.id, property: propertyIri }, function () {
-                self.addLinkPropertyOption(link, optionInput);
+        if (existingPropertyOption) {
+            return Semantizer.changeProposalByHand("remove_link_property_option", { link: relation.id, property: propertyIri }, function () {
+                self.addRelationPropertyOption(relation, propertyOptionInput);
             });
         }
-        self.addLinkPropertyOption(link, optionInput);
+        self.addRelationPropertyOption(relation, propertyOptionInput);
     };
 
-    self.addLinkPropertyOption = function (link, optionInput) {
-        Semantizer.changeProposalByHand("add_link_property_option", optionInput, function () {
-            self.applyPropertyChoice(link, optionInput.propertyIri);
+    self.addRelationPropertyOption = function (relation, propertyOptionInput) {
+        Semantizer.changeProposalByHand("add_link_property_option", propertyOptionInput, function () {
+            self.applyRelationPropertyChoice(relation, propertyOptionInput.propertyIri);
         });
     };
 
-    self.selectPropertyChoice = function (link, selected) {
-        var nodeData = selected.node.data || {};
-        if (nodeData.propertyIri) {
-            self.applyPropertyChoice(link, nodeData.propertyIri);
-        } else if (nodeData.termIri) {
-            self.chooseLinkProperty(link, nodeData.termIri, false);
+    self.applyPropertyTreeSelection = function (relation, jstreeSelection) {
+        var treeNodeData = jstreeSelection.node.data || {};
+        if (treeNodeData.propertyIri) {
+            self.applyRelationPropertyChoice(relation, treeNodeData.propertyIri);
+        } else if (treeNodeData.termIri) {
+            self.chooseRelationProperty(relation, treeNodeData.termIri, false);
         }
     };
 
-    self.getPropertyChoiceContextMenu = function (link, treeNode) {
-        var items = {};
+    self.getPropertyTreeContextMenu = function (relation, treeNode) {
+        var contextMenuItems = {};
         if (treeNode.data && treeNode.data.termIri) {
-            items.inverse = {
+            contextMenuItems.inverse = {
                 label: "Choose, the other way",
                 action: function () {
-                    self.chooseLinkProperty(link, treeNode.data.termIri, true);
+                    self.chooseRelationProperty(relation, treeNode.data.termIri, true);
                 },
             };
         }
-        return items;
+        return contextMenuItems;
     };
 
     return self;

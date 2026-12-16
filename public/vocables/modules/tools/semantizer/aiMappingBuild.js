@@ -169,9 +169,9 @@ var AIMappingBuild = (function () {
         }
         var html = "";
         if (nodeOrEdge.data.noProposalLinkId) {
-            Semantizer_GraphPopupMenu.popupMenuLink = Semantizer.decidedSemantizer.links.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+            Semantizer_GraphPopupMenu.popupMenuRelation = Semantizer.decidedSemantizer.links.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
-            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeLink()">Remove</span>';
+            html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation()">Remove</span>';
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
             self.popupMenuNode = nodeOrEdge;
             html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuNodeInfos()">Node Infos</span>';

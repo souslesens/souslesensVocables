@@ -150,7 +150,7 @@ var Semantizer_Classes = (function () {
     self.drawStepGraph = function () {
         // the legend of the last step, the mapping list and its back button
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
-        $("#semantizer_mappingList, #semantizer_mappingBack").remove();
+        $("#semantizer_mappingList, #semantizer_mappingBackButton").remove();
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "links") {
             return Semantizer_Relations.drawRelationsGraph();
         }

@@ -53,13 +53,13 @@ var Semantizer_Mapping = (function () {
         }
         Semantizer.stepGraph = null;
         // the class with the most columns to choose first
-        var sortedMappings = Semantizer.currentStepProposals.classMappings.slice();
-        sortedMappings.sort(
+        var sortedClassMappings = Semantizer.currentStepProposals.classMappings.slice();
+        sortedClassMappings.sort(
             (firstMapping, secondMapping) => secondMapping.columnMappings.length - firstMapping.columnMappings.length || firstMapping.classLabel.localeCompare(secondMapping.classLabel),
         );
         var headerCells = ["Class", "Columns to choose", "Table", "Mapping"].map((headerText) => $("<th>").text(headerText));
-        var listTable = $("<table class='masterData-mappingList'>").append($("<tr>").append(headerCells));
-        sortedMappings.forEach(function (classMapping) {
+        var classMappingTable = $("<table class='masterData-mappingList'>").append($("<tr>").append(headerCells));
+        sortedClassMappings.forEach(function (classMapping) {
             var classRow = $("<tr>").append(
                 $("<td>").append($("<span class='masterData-class'>").text(Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel))),
                 $("<td>").text(classMapping.isImplicit ? "one per row" : classMapping.columnMappings.length),
@@ -69,13 +69,13 @@ var Semantizer_Mapping = (function () {
             classRow.on("click", function () {
                 Semantizer_MappingCard.showMappingCard({ data: { type: "Class", label: classMapping.classLabel } });
             });
-            listTable.append(classRow);
+            classMappingTable.append(classRow);
         });
-        $("#" + Semantizer.graphDivId).append($("<div id='semantizer_mappingList'>").append(listTable));
+        $("#" + Semantizer.graphDivId).append($("<div id='semantizer_mappingList'>").append(classMappingTable));
     };
 
-    // the label of an option, its property or else its kind
-    self.getMappingOptionName = function (option) {
+    // its property or else its kind
+    self.getColumnOptionLabel = function (option) {
         var propertyText = { existingProperty: Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
         var optionName = propertyText || self.mappingKindLabels[option.kind];
         return optionName;
@@ -83,47 +83,47 @@ var Semantizer_Mapping = (function () {
 
     // the columns the card and the graph show, by table then by group: the columns of the class's own table, then the
     // columns another class maps onto it, read only there; the columns left out listed apart, the ones of kind other only
-    // counted, the links of step 4 being among them
-    self.getMappingTableViews = function (cardState) {
+    // counted, the relations of step 4 being among them
+    self.getMappingView = function (cardState) {
         var classMapping = cardState.classMapping;
         var tableViewIndex = { tableViews: [], tableViewByTable: {} };
         var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
-        ownTableView.keyColumns = cardState.instance.identifierColumns;
-        var otherKindCount = 0;
-        var leftOutColumnsKeys = [];
-        var mappedColumnsKeys = classMapping.columnMappings.map((columnMapping) => columnMapping.columns.join(", "));
-        var userColumnsKeys = Object.keys(cardState.userOptionByColumns);
-        var userOnlyColumnsKeys = userColumnsKeys.filter((columnsKey) => mappedColumnsKeys.indexOf(columnsKey) < 0);
-        var cardColumnsKeys = mappedColumnsKeys.concat(userOnlyColumnsKeys);
-        cardColumnsKeys.forEach(function (columnsKey) {
-            var columnMapping = classMapping.columnMappings.find((candidateMapping) => candidateMapping.columns.join(", ") == columnsKey);
-            var option = Semantizer_MappingCard.getPickedMappingOption(cardState, columnsKey, columnMapping);
-            if (option.kind == "unmapped") {
-                leftOutColumnsKeys.push(columnsKey);
+        ownTableView.identifierColumns = cardState.instance.identifierColumns;
+        var otherKindColumnCount = 0;
+        var leftOutColumnsTexts = [];
+        var mappedColumnsTexts = classMapping.columnMappings.map((columnMapping) => columnMapping.columns.join(", "));
+        var userOptionColumnsTexts = Object.keys(cardState.userOptionByColumns);
+        var userOnlyColumnsTexts = userOptionColumnsTexts.filter((columnsText) => mappedColumnsTexts.indexOf(columnsText) < 0);
+        var cardColumnsTexts = mappedColumnsTexts.concat(userOnlyColumnsTexts);
+        cardColumnsTexts.forEach(function (columnsText) {
+            var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
+            var pickedOption = Semantizer_MappingCard.getPickedMappingOption(cardState, columnsText, columnMapping);
+            if (pickedOption.kind == "unmapped") {
+                leftOutColumnsTexts.push(columnsText);
                 return;
             }
-            if (option.kind == "other") {
-                otherKindCount += 1;
+            if (pickedOption.kind == "other") {
+                otherKindColumnCount += 1;
                 return;
             }
-            self.addMappingTableColumn(ownTableView, { columnsKey: columnsKey, columnMapping: columnMapping, option: option, ownerClassLabel: null }, classMapping.classLabel);
+            self.addMappingTableColumn(ownTableView, { columnsText: columnsText, columnMapping: columnMapping, option: pickedOption, chosenOnClassLabel: null }, classMapping.classLabel);
         });
         classMapping.unmappedColumns.forEach(function (unmappedColumn) {
             if (!cardState.userOptionByColumns[unmappedColumn.column]) {
-                leftOutColumnsKeys.push(unmappedColumn.column);
+                leftOutColumnsTexts.push(unmappedColumn.column);
             }
         });
-        self.addForeignMappingColumns(classMapping.classLabel, tableViewIndex);
+        self.addColumnsMappedByOtherClasses(classMapping.classLabel, tableViewIndex);
         var shownTableViews = tableViewIndex.tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
         shownTableViews.forEach((tableView) => tableView.groups.sort((firstGroup, secondGroup) => self.getMappingGroupRank(firstGroup) - self.getMappingGroupRank(secondGroup)));
-        var mappingView = { tableViews: shownTableViews, otherKindCount: otherKindCount, leftOutColumnsKeys: leftOutColumnsKeys };
+        var mappingView = { tableViews: shownTableViews, otherKindColumnCount: otherKindColumnCount, leftOutColumnsTexts: leftOutColumnsTexts };
         return mappingView;
     };
 
-    // tableViewIndex: { tableViews, tableViewByTable } of getMappingTableViews, a table view added at its first column
+    // tableViewIndex: { tableViews, tableViewByTable } of getMappingView, a table view added at its first column
     self.getOrAddMappingTableView = function (tableViewIndex, table) {
         if (!tableViewIndex.tableViewByTable[table]) {
-            tableViewIndex.tableViewByTable[table] = { table: table, keyColumns: [], groupByKey: {}, groups: [] };
+            tableViewIndex.tableViewByTable[table] = { table: table, identifierColumns: [], groupById: {}, groups: [] };
             tableViewIndex.tableViews.push(tableViewIndex.tableViewByTable[table]);
         }
         return tableViewIndex.tableViewByTable[table];
@@ -131,18 +131,18 @@ var Semantizer_Mapping = (function () {
 
     self.addMappingTableColumn = function (tableView, mappingColumn, classLabel) {
         // the columns of a class grouped by the kind of value they give
-        var mappingGroupTitles = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
-        var groupKey = self.getMappingGroupKey(mappingColumn.option, classLabel);
-        if (!tableView.groupByKey[groupKey]) {
-            var isOnOtherClass = groupKey.indexOf("on|") == 0;
-            var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
-            tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
-            tableView.groups.push(tableView.groupByKey[groupKey]);
+        var groupTitleById = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
+        var groupId = self.getMappingGroupId(mappingColumn.option, classLabel);
+        if (!tableView.groupById[groupId]) {
+            var isOnOtherClass = groupId.indexOf("on|") == 0;
+            var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.option.onClass) : groupTitleById[groupId];
+            tableView.groupById[groupId] = { groupId: groupId, title: groupTitle, mappingColumns: [] };
+            tableView.groups.push(tableView.groupById[groupId]);
         }
-        var group = tableView.groupByKey[groupKey];
+        var group = tableView.groupById[groupId];
         // several classes of one table may map the same column the same way
-        var optionName = self.getMappingOptionName(mappingColumn.option);
-        var isShownAlready = group.mappingColumns.some((shownColumn) => shownColumn.columnsKey == mappingColumn.columnsKey && self.getMappingOptionName(shownColumn.option) == optionName);
+        var optionName = self.getColumnOptionLabel(mappingColumn.option);
+        var isShownAlready = group.mappingColumns.some((shownColumn) => shownColumn.columnsText == mappingColumn.columnsText && self.getColumnOptionLabel(shownColumn.option) == optionName);
         if (!isShownAlready) {
             group.mappingColumns.push(mappingColumn);
         }
@@ -150,40 +150,40 @@ var Semantizer_Mapping = (function () {
 
     // the groups of a table in this order, the columns of another class and the implicit classes last
     self.getMappingGroupRank = function (group) {
-        var mappingGroupOrder = ["text", "dates", "numbers", "booleans", "urls"];
-        var groupRank = mappingGroupOrder.indexOf(group.groupKey);
+        var orderedGroupIds = ["text", "dates", "numbers", "booleans", "urls"];
+        var groupRank = orderedGroupIds.indexOf(group.groupId);
         if (groupRank > -1) {
             return groupRank;
         }
-        var lastRank = group.groupKey == "implicit" ? mappingGroupOrder.length + 1 : mappingGroupOrder.length;
+        var lastRank = group.groupId == "implicit" ? orderedGroupIds.length + 1 : orderedGroupIds.length;
         return lastRank;
     };
 
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
     // pointing to this class is how the rows of its table reach it, every such column kept, sorted
-    self.addForeignMappingColumns = function (classLabel, tableViewIndex) {
-        Semantizer.currentStepProposals.classMappings.forEach(function (otherMapping) {
-            if (otherMapping.classLabel == classLabel) {
+    self.addColumnsMappedByOtherClasses = function (classLabel, tableViewIndex) {
+        Semantizer.currentStepProposals.classMappings.forEach(function (otherClassMapping) {
+            if (otherClassMapping.classLabel == classLabel) {
                 return;
             }
-            otherMapping.columnMappings.forEach(function (columnMapping) {
+            otherClassMapping.columnMappings.forEach(function (columnMapping) {
                 var option = columnMapping.decision ? columnMapping.options.find((candidateOption) => candidateOption.id == columnMapping.decision.optionId) : columnMapping.options[0];
                 if (!option || option.onClass != classLabel || option.kind == "unmapped") {
                     return;
                 }
-                var otherTableView = self.getOrAddMappingTableView(tableViewIndex, otherMapping.table);
+                var otherClassTableView = self.getOrAddMappingTableView(tableViewIndex, otherClassMapping.table);
                 if (option.kind != "other") {
                     self.addMappingTableColumn(
-                        otherTableView,
-                        { columnsKey: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, ownerClassLabel: otherMapping.classLabel },
+                        otherClassTableView,
+                        { columnsText: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, chosenOnClassLabel: otherClassMapping.classLabel },
                         classLabel,
                     );
                     return;
                 }
                 columnMapping.columns.forEach(function (column) {
-                    if (otherTableView.keyColumns.indexOf(column) < 0) {
-                        otherTableView.keyColumns.push(column);
-                        otherTableView.keyColumns.sort();
+                    if (otherClassTableView.identifierColumns.indexOf(column) < 0) {
+                        otherClassTableView.identifierColumns.push(column);
+                        otherClassTableView.identifierColumns.sort();
                     }
                 });
             });
@@ -191,8 +191,8 @@ var Semantizer_Mapping = (function () {
     };
 
     // the group of a column by the value it gives: its range for a property, implicit classes for a column becoming a thing
-    self.getMappingGroupKey = function (option, classLabel) {
-        var mappingGroupKeysByRange = {
+    self.getMappingGroupId = function (option, classLabel) {
+        var groupIdByRange = {
             "xsd:date": "dates",
             "xsd:dateTime": "dates",
             "xsd:integer": "numbers",
@@ -210,18 +210,17 @@ var Semantizer_Mapping = (function () {
         if (option.onClass && option.onClass != classLabel) {
             return "on|" + option.onClass;
         }
-        var groupKey = mappingGroupKeysByRange[option.range] || "text";
-        return groupKey;
+        var groupId = groupIdByRange[option.range] || "text";
+        return groupId;
     };
 
     // the class open in levels, as the card groups it: the class, the Id of each table typed by it, every value column on
     // one line joined to its Id by its property, the groups of each table below; implicit classes are one node
-    self.drawMappingClassGraph = function (cardMappingView) {
-        // the class graph in levels: the class, the Id of each table, every value column on one line, the groups below
+    self.drawMappingClassGraph = function (mappingView) {
         // the column line in three staggered rows, so a long label never meets its neighbour of the same row
-        var mappingGraphLayout = {
+        var layout = {
             classY: -330,
-            keyY: -180,
+            identifierY: -180,
             columnY: 0,
             columnRowCount: 3,
             columnRowOffset: 45,
@@ -232,32 +231,33 @@ var Semantizer_Mapping = (function () {
             labelCharWidth: 7,
             columnMargin: 20,
         };
-        var mappingGroupEdgeColor = "#b9b9b9";
+        var groupEdgeColor = "#b9b9b9";
         var cardState = Semantizer_MappingCard.currentMappingCard;
         var classMapping = cardState.classMapping;
-        var mappingView = cardMappingView || self.getMappingTableViews(cardState);
-        var layout = mappingGraphLayout;
-        var propertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
+        if (!mappingView) {
+            mappingView = self.getMappingView(cardState);
+        }
+        var datatypePropertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var rowIndexLegendItem = Semantizer_Classes.getLegendItem("RowIndex");
-        var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
-        var identifierColumnsKey = cardState.instance.identifierColumns.join(", ");
+        var rdfTypeEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
+        var identifierColumnsText = cardState.instance.identifierColumns.join(", ");
         var nodes = [];
         var edges = [];
-        var keyNodes = [];
+        var identifierNodes = [];
         var legendKeys = new Set(["rdfType", Semantizer_Classes.getClassStep(classMapping.classLabel)]);
         var classNodeId = "class|" + classMapping.classLabel;
         var nextX = 0;
-        var columnIndex = 0;
+        var columnNodeCount = 0;
         // the right edge of the last node of each row, a long label pushing the next node of its row further
         var rowRightXs = [];
         mappingView.tableViews.forEach(function (tableView) {
             var tableStartX = nextX;
             var tableEndX = nextX;
-            var keyNodeId = "key|" + tableView.table;
+            var identifierNodeId = "key|" + tableView.table;
             tableView.groups.forEach(function (group) {
-                var groupNodeId = "group|" + tableView.table + "|" + group.groupKey;
-                if (group.groupKey == "implicit") {
+                var groupNodeId = "group|" + tableView.table + "|" + group.groupId;
+                if (group.groupId == "implicit") {
                     nodes.push({
                         id: groupNodeId,
                         label: group.title + ", " + group.mappingColumns.length,
@@ -268,7 +268,7 @@ var Semantizer_Mapping = (function () {
                         y: layout.groupY,
                     });
                     tableEndX = nextX + layout.groupGap;
-                    edges.push({ from: keyNodeId, to: groupNodeId, dashes: [2, 4], color: classEdgeColor });
+                    edges.push({ from: identifierNodeId, to: groupNodeId, dashes: [2, 4], color: rdfTypeEdgeColor });
                     legendKeys.add("valueGroup");
                     legendKeys.add("implicitClasses");
                     nextX += layout.columnSpacing + 2 * layout.groupGap;
@@ -276,40 +276,40 @@ var Semantizer_Mapping = (function () {
                 }
                 var groupColumnXs = [];
                 group.mappingColumns.forEach(function (mappingColumn) {
-                    var propertyName = self.getMappingOptionName(mappingColumn.option);
-                    var propertyEdge = { from: keyNodeId, dashes: true, color: propertyColor, font: { color: propertyColor }, arrows: { to: { enabled: true, type: "arrow" } } };
+                    var optionLabel = self.getColumnOptionLabel(mappingColumn.option);
+                    var propertyEdge = { from: identifierNodeId, dashes: true, color: datatypePropertyColor, font: { color: datatypePropertyColor }, arrows: { to: { enabled: true, type: "arrow" } } };
                     // the Id column giving a property of its own instance
-                    if (!mappingColumn.ownerClassLabel && mappingColumn.columnsKey == identifierColumnsKey) {
-                        propertyEdge.to = keyNodeId;
-                        propertyEdge.label = propertyName;
+                    if (!mappingColumn.chosenOnClassLabel && mappingColumn.columnsText == identifierColumnsText) {
+                        propertyEdge.to = identifierNodeId;
+                        propertyEdge.label = optionLabel;
                         edges.push(propertyEdge);
                         legendKeys.add("datatypeProperty");
                         return;
                     }
                     // two classes may map one column of a table with two properties: one node each
-                    var columnNodeId = "column|" + tableView.table + "|" + mappingColumn.columnsKey + "|" + columnIndex;
-                    var columnTitle = mappingColumn.ownerClassLabel ? "chosen on the " + mappingColumn.ownerClassLabel + " card" : "";
-                    var columnRow = columnIndex % layout.columnRowCount;
-                    var columnHalfWidth = (Math.max(mappingColumn.columnsKey.length, propertyName.length) * layout.labelCharWidth) / 2;
-                    var rowRightX = rowRightXs[columnRow] === undefined ? nextX : rowRightXs[columnRow] + columnHalfWidth + layout.columnMargin;
+                    var columnNodeId = "column|" + tableView.table + "|" + mappingColumn.columnsText + "|" + columnNodeCount;
+                    var columnTitle = mappingColumn.chosenOnClassLabel ? "chosen on the " + mappingColumn.chosenOnClassLabel + " card" : "";
+                    var columnRowIndex = columnNodeCount % layout.columnRowCount;
+                    var columnHalfWidth = (Math.max(mappingColumn.columnsText.length, optionLabel.length) * layout.labelCharWidth) / 2;
+                    var rowRightX = rowRightXs[columnRowIndex] === undefined ? nextX : rowRightXs[columnRowIndex] + columnHalfWidth + layout.columnMargin;
                     var columnX = Math.max(nextX, rowRightX);
-                    rowRightXs[columnRow] = columnX + columnHalfWidth;
+                    rowRightXs[columnRowIndex] = columnX + columnHalfWidth;
                     nodes.push({
                         id: columnNodeId,
-                        label: mappingColumn.columnsKey + "\n<i>" + propertyName + "</i>",
+                        label: mappingColumn.columnsText + "\n<i>" + optionLabel + "</i>",
                         title: columnTitle,
                         shape: "box",
                         color: self.mappingValueColumnColor,
-                        font: { multi: "html", ital: { color: propertyColor } },
+                        font: { multi: "html", ital: { color: datatypePropertyColor } },
                         x: columnX,
-                        y: layout.columnY + columnRow * layout.columnRowOffset,
+                        y: layout.columnY + columnRowIndex * layout.columnRowOffset,
                     });
                     propertyEdge.to = columnNodeId;
                     edges.push(propertyEdge);
-                    edges.push({ from: columnNodeId, to: groupNodeId, color: mappingGroupEdgeColor });
+                    edges.push({ from: columnNodeId, to: groupNodeId, color: groupEdgeColor });
                     groupColumnXs.push(columnX);
                     tableEndX = columnX;
-                    columnIndex += 1;
+                    columnNodeCount += 1;
                     nextX = columnX + layout.columnSpacing;
                 });
                 if (groupColumnXs.length == 0) {
@@ -330,27 +330,27 @@ var Semantizer_Mapping = (function () {
                 legendKeys.add("datatypeProperty");
             });
             // a table whose rows have no Id column gives one instance per row
-            var hasKeyColumns = tableView.keyColumns.length > 0;
+            var hasIdentifierColumns = tableView.identifierColumns.length > 0;
             var isOwnTable = tableView.table == classMapping.table;
-            var keyText = hasKeyColumns ? tableView.keyColumns.join(", ") : isOwnTable ? "row" : "no column found";
-            var keyLegendItem = hasKeyColumns || !isOwnTable ? columnLegendItem : rowIndexLegendItem;
-            var keyNode = {
-                id: keyNodeId,
-                label: "<i>table " + tableView.table + "</i>\n<b>" + keyText + "</b>",
+            var identifierText = hasIdentifierColumns ? tableView.identifierColumns.join(", ") : isOwnTable ? "row" : "no column found";
+            var identifierLegendItem = hasIdentifierColumns || !isOwnTable ? columnLegendItem : rowIndexLegendItem;
+            var identifierNode = {
+                id: identifierNodeId,
+                label: "<i>table " + tableView.table + "</i>\n<b>" + identifierText + "</b>",
                 title: isOwnTable ? Semantizer_MappingCard.getUriExample(cardState.instance, null) : "",
-                shape: keyLegendItem.shape,
-                color: keyLegendItem.color,
+                shape: identifierLegendItem.shape,
+                color: identifierLegendItem.color,
                 font: { multi: "html" },
                 x: (tableStartX + tableEndX) / 2,
-                y: layout.keyY,
+                y: layout.identifierY,
             };
-            nodes.push(keyNode);
-            keyNodes.push(keyNode);
-            legendKeys.add(hasKeyColumns || !isOwnTable ? "mappingColumn" : "rowIndex");
-            edges.push(AIMappingColumnsGraph.getClassEdge(keyNodeId, classNodeId, "", "rdf:type"));
+            nodes.push(identifierNode);
+            identifierNodes.push(identifierNode);
+            legendKeys.add(hasIdentifierColumns || !isOwnTable ? "mappingColumn" : "rowIndex");
+            edges.push(AIMappingColumnsGraph.getClassEdge(identifierNodeId, classNodeId, "", "rdf:type"));
             nextX += layout.tableGap;
         });
-        var classX = (keyNodes[0].x + keyNodes[keyNodes.length - 1].x) / 2;
+        var classX = (identifierNodes[0].x + identifierNodes[identifierNodes.length - 1].x) / 2;
         nodes.push({
             id: classNodeId,
             label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
@@ -370,13 +370,13 @@ var Semantizer_Mapping = (function () {
             if (Semantizer.stepGraph != stepGraph) {
                 return;
             }
-            var backButton = $("<button type='button' id='semantizer_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
+            var backButton = $("<button type='button' id='semantizer_mappingBackButton' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 Semantizer_MappingCard.currentMappingCard = null;
                 Semantizer.closeCard();
                 Semantizer_Classes.drawStepGraph();
             });
-            $("#semantizer_mappingBack").remove();
+            $("#semantizer_mappingBackButton").remove();
             $("#" + Semantizer.graphDivId).append(backButton);
             Semantizer_Classes.renderStepLegend(legendKeys);
         });

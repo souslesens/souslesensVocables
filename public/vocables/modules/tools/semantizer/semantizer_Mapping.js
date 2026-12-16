@@ -90,33 +90,35 @@ var Semantizer_Mapping = (function () {
         var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
         ownTableView.identifierColumns = mappingCard.instance.identifierColumns;
         var otherKindColumnCount = 0;
-        var leftOutColumnsTexts = [];
-        var mappedColumnsTexts = classMapping.columnMappings.map((columnMapping) => columnMapping.columns.join(", "));
+        // { columnsText, columnMapping }, columnMapping null for a column the model left unmapped
+        var leftOutColumns = [];
+        var cardColumns = classMapping.columnMappings.map((columnMapping) => ({ columnsText: columnMapping.columns.join(", "), columnMapping: columnMapping }));
+        var mappedColumnsTexts = cardColumns.map((cardColumn) => cardColumn.columnsText);
         var userOptionColumnsTexts = Object.keys(mappingCard.userOptionByColumns);
         var userOnlyColumnsTexts = userOptionColumnsTexts.filter((columnsText) => mappedColumnsTexts.indexOf(columnsText) < 0);
-        var cardColumnsTexts = mappedColumnsTexts.concat(userOnlyColumnsTexts);
-        cardColumnsTexts.forEach(function (columnsText) {
-            var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
-            var pickedOption = Semantizer_MappingCard.getPickedColumnOption(mappingCard, columnsText, columnMapping);
+        userOnlyColumnsTexts.forEach((columnsText) => cardColumns.push({ columnsText: columnsText, columnMapping: null }));
+        cardColumns.forEach(function (cardColumn) {
+            var pickedOption = Semantizer_MappingCard.getPickedColumnOption(mappingCard, cardColumn.columnsText, cardColumn.columnMapping);
             if (pickedOption.kind == "unmapped") {
-                leftOutColumnsTexts.push(columnsText);
+                leftOutColumns.push(cardColumn);
                 return;
             }
             if (pickedOption.kind == "other") {
                 otherKindColumnCount += 1;
                 return;
             }
-            self.addMappingTableColumn(ownTableView, { columnsText: columnsText, columnMapping: columnMapping, option: pickedOption, chosenOnClassMapping: null }, classMapping.classLabel);
+            var mappingColumn = { columnsText: cardColumn.columnsText, columnMapping: cardColumn.columnMapping, option: pickedOption, chosenOnClassMapping: null };
+            self.addMappingTableColumn(ownTableView, mappingColumn, classMapping.classLabel);
         });
         classMapping.unmappedColumns.forEach(function (unmappedColumn) {
             if (!mappingCard.userOptionByColumns[unmappedColumn.column]) {
-                leftOutColumnsTexts.push(unmappedColumn.column);
+                leftOutColumns.push({ columnsText: unmappedColumn.column, columnMapping: null });
             }
         });
         self.addColumnsMappedByOtherClasses(classMapping.classLabel, tableViewIndex);
         var shownTableViews = tableViewIndex.tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
         shownTableViews.forEach((tableView) => tableView.groups.sort((firstGroup, secondGroup) => self.getMappingGroupRank(firstGroup) - self.getMappingGroupRank(secondGroup)));
-        var mappingView = { tableViews: shownTableViews, otherKindColumnCount: otherKindColumnCount, leftOutColumnsTexts: leftOutColumnsTexts };
+        var mappingView = { tableViews: shownTableViews, otherKindColumnCount: otherKindColumnCount, leftOutColumns: leftOutColumns };
         return mappingView;
     };
 

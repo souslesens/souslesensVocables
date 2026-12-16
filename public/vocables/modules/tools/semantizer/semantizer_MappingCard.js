@@ -316,15 +316,14 @@ var Semantizer_MappingCard = (function () {
         if (mappingView.otherKindColumnCount > 0) {
             columnsDiv.append($("<div class='semantizer-note'>").text(mappingView.otherKindColumnCount + " columns of kind other, the relations of step 4 among them"));
         }
-        if (mappingView.leftOutColumnsTexts.length > 0) {
-            var classMapping = self.getClassMapping(mappingCard.classId);
+        if (mappingView.leftOutColumns.length > 0) {
             var leftOutTable = $("<table class='semantizer-cardFields'>");
-            mappingView.leftOutColumnsTexts.forEach(function (columnsText) {
-                var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
-                leftOutTable.append(self.getMappingColumnRows(mappingCard, columnsText, columnMapping));
+            mappingView.leftOutColumns.forEach(function (leftOutColumn) {
+                leftOutTable.append(self.getMappingColumnRows(mappingCard, leftOutColumn.columnsText, leftOutColumn.columnMapping));
             });
-            var leftOutDetails = $("<details>").append($("<summary>").text(mappingView.leftOutColumnsTexts.length + " columns left out"), leftOutTable);
-            leftOutDetails.prop("open", mappingView.leftOutColumnsTexts.indexOf(mappingCard.openedColumnsText) > -1);
+            var isOpenedColumnLeftOut = mappingView.leftOutColumns.some((leftOutColumn) => leftOutColumn.columnsText == mappingCard.openedColumnsText);
+            var leftOutDetails = $("<details>").append($("<summary>").text(mappingView.leftOutColumns.length + " columns left out"), leftOutTable);
+            leftOutDetails.prop("open", isOpenedColumnLeftOut);
             columnsDiv.append(leftOutDetails);
         }
         return columnsDiv;

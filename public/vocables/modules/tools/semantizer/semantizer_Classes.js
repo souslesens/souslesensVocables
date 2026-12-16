@@ -10,7 +10,8 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Classes = (function () {
     var self = {};
 
-    // the decisions on the proposal item whose card is shown: { proposalItem, readings, readingIndex, pickedSuperClassId, pointedSuperClassId }
+    // the proposal item whose card is shown and the choices made on it, not applied yet: { proposalId, currentSelectedReadingId,
+    // currentSelectedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
     // a class the server found in none of the upper ontologies keeps its bare label
@@ -111,12 +112,17 @@ var Semantizer_Classes = (function () {
         return readings;
     };
 
-    // the index among its readings of the reading decided for a proposal item, the first one while undecided
-    self.getDecidedReadingIndex = function (proposalItem) {
-        var decidedReadingId = proposalItem.decision ? proposalItem.decision.readingId : null;
-        var readingIndex = self.getReadings(proposalItem).findIndex((reading) => reading.id == decidedReadingId);
-        var decidedReadingIndex = Math.max(readingIndex, 0);
-        return decidedReadingIndex;
+    // a reading of a proposal item by its id, the first one for an id it no longer holds
+    self.getReading = function (proposalItem, readingId) {
+        var readings = self.getReadings(proposalItem);
+        var reading = readings.find((candidateReading) => candidateReading.id == readingId) || readings[0];
+        return reading;
+    };
+
+    // the reading decided for a proposal item, the first one while undecided
+    self.getDecidedReading = function (proposalItem) {
+        var decidedReading = self.getReading(proposalItem, proposalItem.decision ? proposalItem.decision.readingId : null);
+        return decidedReading;
     };
 
     // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
@@ -127,8 +133,8 @@ var Semantizer_Classes = (function () {
     };
 
     // the classification of the reading chosen, the one the data point to most until a choice is applied
-    self.getReadingClassification = function (proposalItem, readingIndex) {
-        var reading = self.getReadings(proposalItem)[readingIndex];
+    self.getReadingClassification = function (proposalItem, readingId) {
+        var reading = self.getReading(proposalItem, readingId);
         var classificationByClass = Semantizer.currentStepProposals.classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
@@ -166,7 +172,7 @@ var Semantizer_Classes = (function () {
         var nextTreeLeftX = 0;
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
-            var classification = self.getReadingClassification(proposalItem, self.getDecidedReadingIndex(proposalItem));
+            var classification = self.getReadingClassification(proposalItem, self.getDecidedReading(proposalItem).id);
             var isExistingClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
@@ -299,7 +305,7 @@ var Semantizer_Classes = (function () {
 
     // the classification decided for one proposal item of steps 1 to 3, read in its own step: the relations graph shows the proposals of step 4
     self.getDecidedClassification = function (proposalItem, stepProposals) {
-        var reading = proposalItem.readings ? proposalItem.readings[self.getDecidedReadingIndex(proposalItem)] : null;
+        var reading = proposalItem.readings ? self.getDecidedReading(proposalItem) : null;
         // a proposal saved before the readings: its class is the proposal item itself, as the server reads it
         if (!reading) {
             return {};
@@ -341,7 +347,26 @@ var Semantizer_Classes = (function () {
         }
         var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
         Semantizer_RelationCard.currentRelationCard = null;
-        self.currentClassCard = { proposalItem: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), pickedSuperClassId: superClassId };
+        self.currentClassCard = { proposalId: proposalItem.id, currentSelectedReadingId: self.getDecidedReading(proposalItem).id, currentSelectedSuperClassId: superClassId };
+        self.renderClassCard();
+    };
+
+    // the card drawn again from its proposal id once the proposals changed, closed when its proposal is gone; formerStepProposals: the
+    // proposals of the step before the change
+    self.refreshClassCard = function (formerStepProposals) {
+        var classCard = self.currentClassCard;
+        var proposalItem = self.getProposalItem(classCard.proposalId);
+        if (!proposalItem) {
+            return Semantizer.closeCard();
+        }
+        var formerProposalItem = Semantizer.getStepItems(formerStepProposals).find((stepProposalItem) => stepProposalItem.id == classCard.proposalId);
+        // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
+        var pickedSuperClassId = formerProposalItem.decision ? null : classCard.currentSelectedSuperClassId;
+        if (proposalItem.decision) {
+            classCard.currentSelectedReadingId = self.getDecidedReading(proposalItem).id;
+        }
+        classCard.currentSelectedSuperClassId = proposalItem.decision ? proposalItem.decision.superClassId : pickedSuperClassId;
+        classCard.pointedSuperClassId = null;
         self.renderClassCard();
     };
 
@@ -349,10 +374,11 @@ var Semantizer_Classes = (function () {
     // superclass of its class under the reading chosen
     self.renderClassCard = function () {
         var classCard = self.currentClassCard;
-        var proposalItem = classCard.proposalItem;
+        var proposalItem = self.getProposalItem(classCard.proposalId);
+        var readings = self.getReadings(proposalItem);
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
-        var classification = self.getReadingClassification(proposalItem, classCard.readingIndex);
+        var classification = self.getReadingClassification(proposalItem, classCard.currentSelectedReadingId);
         var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || proposalItem.label;
         var classLabel = self.getSourcePrefixedLabel(Semantizer.currentSource, bareClassLabel);
         var headerPanel = $("<div class='semantizer-panel'>");
@@ -370,12 +396,12 @@ var Semantizer_Classes = (function () {
 
         var cardSectionNumber = 1;
         // a proposal saved before the readings shared the class of the proposal: each reading has its own class, picked first
-        var readingClassLabels = new Set(classCard.readings.map((reading) => reading.classKey));
+        var readingClassLabels = new Set(readings.map((reading) => reading.classKey));
         var hasClassPerReading = readingClassLabels.size > 1;
-        if (classCard.readings.length > 1 && !hasClassPerReading) {
+        if (readings.length > 1 && !hasClassPerReading) {
             var readingListDiv = $("<div class='semantizer-cardSection'>");
             readingListDiv.append($("<div class='semantizer-cardSectionTitle'>").text("One row is"));
-            classCard.readings.forEach(function (reading) {
+            readings.forEach(function (reading) {
                 var readingBox = $("<div class='semantizer-optionBox'>").append(
                     $("<div>").append($("<b>").text(reading.label + ": "), $("<span>").text(self.getRowIsText(reading))),
                     self.getReadingDetails(reading),
@@ -388,15 +414,15 @@ var Semantizer_Classes = (function () {
             var readingChoiceDiv = $("<div class='semantizer-cardSection'>");
             readingChoiceDiv.append(self.getCardSectionTitle(cardSectionNumber, "One row is"));
             cardSectionNumber++;
-            classCard.readings.forEach(function (reading, readingIndex) {
+            readings.forEach(function (reading, readingIndex) {
                 var titleElements = [$("<span>").text(reading.label)];
                 // the first reading is the one the data point to most
                 if (readingIndex == 0) {
                     titleElements.push($("<span class='semantizer-badge'>").text("Data point here"));
                 }
                 var readingBox = $("<div class='semantizer-optionBox'>").append(
-                    self.getOptionButton(readingIndex == classCard.readingIndex, titleElements, [["", self.getRowIsText(reading)]], function () {
-                        self.pickClassCardReading(classCard, readingIndex);
+                    self.getOptionButton(reading.id == classCard.currentSelectedReadingId, titleElements, [["", self.getRowIsText(reading)]], function () {
+                        self.pickClassCardReading(classCard, reading.id);
                     }),
                     self.getReadingDetails(reading),
                 );
@@ -418,7 +444,7 @@ var Semantizer_Classes = (function () {
         } else {
             classification.parentOptions.forEach(function (parentOption) {
                 var parentLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
-                var isSelected = classCard.pickedSuperClassId == parentOption.parentId;
+                var isSelected = classCard.currentSelectedSuperClassId == parentOption.parentId;
                 if (isSelected) {
                     willBeWrittenText = classLabel + " subClassOf " + parentLabel;
                 }
@@ -430,7 +456,7 @@ var Semantizer_Classes = (function () {
                 var localClass = self.getLocalClass(parentOption);
                 // a reading named only when the row may denote several things
                 var superClassFields = [
-                    ["If a row is", parentOption.readings && classCard.readings.length > 1 ? parentOption.readings.join(", ") : null],
+                    ["If a row is", parentOption.readings && readings.length > 1 ? parentOption.readings.join(", ") : null],
                     ["Under", localClass ? localClass.superClassLabel : null],
                     ["Impact", parentOption.impact],
                 ];
@@ -462,15 +488,15 @@ var Semantizer_Classes = (function () {
         }
 
         var applyButton = $("<button type='button' class='semantizer-cardButton'>").text("Apply");
-        applyButton.prop("disabled", isSuperClassChoiceOpen && !classCard.pickedSuperClassId);
+        applyButton.prop("disabled", isSuperClassChoiceOpen && !classCard.currentSelectedSuperClassId);
         applyButton.on("click", function () {
-            Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: classCard.pickedSuperClassId });
+            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.currentSelectedReadingId, superClassId: classCard.currentSelectedSuperClassId });
         });
         // nothing written yet: every superclass goes on to the relations, which settle it
         var leaveToRelationsButton = $("<button type='button' class='semantizer-cardButton'>").text("Leave open until the relations");
         leaveToRelationsButton.prop("disabled", !isSuperClassChoiceOpen || Boolean(proposalItem.decision));
         leaveToRelationsButton.on("click", function () {
-            Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: null, isLeftToLinks: true });
+            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.currentSelectedReadingId, superClassId: null, isLeftToLinks: true });
         });
         if (proposalItem.decision && proposalItem.decision.isLeftToLinks) {
             willBeWrittenText = "nothing yet, the relations settle the superclass";
@@ -523,14 +549,14 @@ var Semantizer_Classes = (function () {
         return readingDetailsDiv;
     };
 
-    self.pickClassCardReading = function (classCard, readingIndex) {
-        classCard.readingIndex = readingIndex;
-        classCard.pickedSuperClassId = null;
+    self.pickClassCardReading = function (classCard, readingId) {
+        classCard.currentSelectedReadingId = readingId;
+        classCard.currentSelectedSuperClassId = null;
         self.renderClassCard();
     };
 
     self.pickClassCardSuperClass = function (classCard, superClassId) {
-        classCard.pickedSuperClassId = superClassId;
+        classCard.currentSelectedSuperClassId = superClassId;
         self.renderClassCard();
     };
 
@@ -542,22 +568,21 @@ var Semantizer_Classes = (function () {
     };
 
     // the reading a change acts on: the one picked on the class card, else the one decided, else the first
-    self.getReadingIndexToChange = function (proposalItem) {
-        var isClassCardOfProposal = Boolean(self.currentClassCard) && self.currentClassCard.proposalItem.label == proposalItem.label;
-        var readingIndex = isClassCardOfProposal ? self.currentClassCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
-        return readingIndex;
+    self.getReadingToChange = function (proposalItem) {
+        var isClassCardOfProposal = Boolean(self.currentClassCard) && self.currentClassCard.proposalId == proposalItem.id;
+        var reading = isClassCardOfProposal ? self.getReading(proposalItem, self.currentClassCard.currentSelectedReadingId) : self.getDecidedReading(proposalItem);
+        return reading;
     };
 
     self.renameClass = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.getProposalItem(proposalId);
-        var readingIndex = self.getReadingIndexToChange(proposalItem);
-        var classification = self.getReadingClassification(proposalItem, readingIndex);
+        var reading = self.getReadingToChange(proposalItem);
+        var classification = self.getReadingClassification(proposalItem, reading.id);
         var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
         if (!newLabel) {
             return;
         }
-        var reading = self.getReadings(proposalItem)[readingIndex];
         Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, newLabel: newLabel });
     };
 

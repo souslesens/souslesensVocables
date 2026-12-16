@@ -8,6 +8,8 @@ import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js"
 var Semantizer_RelationCard = (function () {
     var self = {};
 
+    // the relation whose card is shown, the relations of its edge and the superclass the edge assumes: { relationId,
+    // edgeRelationIds, superClassAssumption, pointedPropertyIri }
     self.currentRelationCard = null;
 
     // a class node focuses its relations, a click on empty space clears them; an edge opens the card of its first
@@ -30,7 +32,11 @@ var Semantizer_RelationCard = (function () {
         }
         var edgeRelations = clickedRelationEdge.relations;
         Semantizer_Classes.currentClassCard = null;
-        self.currentRelationCard = { relation: edgeRelations[0], edgeRelations: edgeRelations, superClassAssumption: clickedRelationEdge.superClassAssumption };
+        self.currentRelationCard = {
+            relationId: edgeRelations[0].id,
+            edgeRelationIds: edgeRelations.map((edgeRelation) => edgeRelation.id),
+            superClassAssumption: clickedRelationEdge.superClassAssumption,
+        };
         // a click on an edge both of whose classes are decided chooses its property, its card on the right click
         var isPropertyChosenOnClick =
             Boolean(clickPoint) &&
@@ -47,12 +53,26 @@ var Semantizer_RelationCard = (function () {
         self.renderRelationCard();
     };
 
+    // the card drawn again from its relation id once the proposals changed, closed when its relation is gone; the edges are
+    // drawn again, the relations of its edge read again
+    self.refreshRelationCard = function () {
+        var relationCard = self.currentRelationCard;
+        var relation = Semantizer_Relations.getRelation(relationCard.relationId);
+        if (!relation) {
+            return Semantizer.closeCard();
+        }
+        var relationEdge = Semantizer_Relations.relationEdges.find((candidateEdge) => candidateEdge.relations.indexOf(relation) > -1);
+        relationCard.edgeRelationIds = relationEdge ? relationEdge.relations.map((edgeRelation) => edgeRelation.id) : null;
+        relationCard.pointedPropertyIri = null;
+        self.renderRelationCard();
+    };
+
     // the card of one relation: the relation as a sentence, its cardinality both ways, what carries it in the database, and the
     // property options of the upper ontologies, under each superclass of a class still undecided
     self.renderRelationCard = function () {
         // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
         var multiplicityByCardinality = { one: "1", several: "0..*" };
-        var relation = self.currentRelationCard.relation;
+        var relation = Semantizer_Relations.getRelation(self.currentRelationCard.relationId);
         var superClassAssumption = self.currentRelationCard.superClassAssumption;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
@@ -91,7 +111,8 @@ var Semantizer_RelationCard = (function () {
             joinPanel.text(Semantizer_Relations.getRelationJoinText(relation));
         }
         // an edge drawing several relations, one per foreign key: each has its own card
-        var edgeRelations = self.currentRelationCard.edgeRelations || [relation];
+        var edgeRelationIds = self.currentRelationCard.edgeRelationIds || [relation.id];
+        var edgeRelations = edgeRelationIds.map((edgeRelationId) => Semantizer_Relations.getRelation(edgeRelationId));
         var edgeRelationButtonsDiv = $("<div>");
         edgeRelations.forEach(function (edgeRelation) {
             if (edgeRelations.length == 1) {
@@ -101,7 +122,7 @@ var Semantizer_RelationCard = (function () {
                 .toggleClass("semantizer-selected", edgeRelation == relation)
                 .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
             edgeRelationButton.on("click", function () {
-                self.currentRelationCard = { relation: edgeRelation, edgeRelations: edgeRelations, superClassAssumption: self.currentRelationCard.superClassAssumption };
+                self.currentRelationCard = { relationId: edgeRelation.id, edgeRelationIds: edgeRelationIds, superClassAssumption: self.currentRelationCard.superClassAssumption };
                 self.renderRelationCard();
             });
             edgeRelationButtonsDiv.append(edgeRelationButton);

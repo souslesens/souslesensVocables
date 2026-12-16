@@ -441,7 +441,7 @@ var Semantizer_MappingBuild = (function () {
                     return;
                 }
                 var decision = proposalItem.decision || {};
-                var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getDecidedReadingIndex(proposalItem)];
+                var reading = Semantizer_Classes.getDecidedReading(proposalItem);
                 var superClassOptions = classification.parentOptions || [];
                 var superClassOption = decision.superClassId ? superClassOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassOption) {

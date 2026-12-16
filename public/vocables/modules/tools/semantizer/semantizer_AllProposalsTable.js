@@ -79,7 +79,7 @@ var Semantizer_AllProposalsTable = (function () {
             }
             Semantizer_Classes.showClassCard(proposalNodes[0]);
             if (optionChip) {
-                Semantizer_Classes.currentClassCard.pickedSuperClassId = optionChip.superClassId;
+                Semantizer_Classes.currentClassCard.currentSelectedSuperClassId = optionChip.superClassId;
                 Semantizer_Classes.currentClassCard.pointedSuperClassId = optionChip.superClassId;
                 Semantizer_Classes.renderClassCard();
             }
@@ -108,7 +108,7 @@ var Semantizer_AllProposalsTable = (function () {
         }
         Semantizer_Relations.focusClassRelations(relationEdge.from);
         Semantizer_RelationCard.showRelationCard({ id: relationEdge.id });
-        Semantizer_RelationCard.currentRelationCard.relation = relationEdge.relations.find((edgeRelation) => edgeRelation.id == relation.id);
+        Semantizer_RelationCard.currentRelationCard.relationId = relation.id;
         Semantizer_RelationCard.currentRelationCard.pointedPropertyIri = pointedPropertyOption ? pointedPropertyOption.propertyIri : null;
         Semantizer_RelationCard.renderRelationCard();
     };

@@ -673,6 +673,13 @@ var Semantizer_Relations = (function () {
         $("#semantizer_relationEdgePopup").css("display", "none");
     };
 
+    // a relation of the step shown, null once it is no longer in the proposals
+    self.getRelation = function (relationId) {
+        var relations = Semantizer.currentStepProposals.links || [];
+        var relation = relations.find((candidateRelation) => candidateRelation.id == relationId) || null;
+        return relation;
+    };
+
     // the decision of a relation goes through the server as the changes of the chat do
     self.applyRelationDecision = function (relation, decision) {
         Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: decision.propertyIri });
@@ -1018,10 +1025,8 @@ var Semantizer_Relations = (function () {
                 return;
             }
             isDecisionApplied = true;
-            var readingIndex = Semantizer_Classes.getDecidedReadingIndex(assumedClassProposalItem);
-            var decision = assumedParent
-                ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true }
-                : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
+            var readingId = Semantizer_Classes.getDecidedReading(assumedClassProposalItem).id;
+            var decision = assumedParent ? { readingId: readingId, superClassId: assumedParent.parentId, isChosenInLinks: true } : { readingId: readingId, superClassId: null, isLeftToLinks: true };
             Semantizer.applyClassDecision(assumedClassProposalItem, decision, stepName, callback);
         });
         if (!isDecisionApplied) {

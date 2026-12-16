@@ -85,7 +85,7 @@ var Semantizer_Mapping = (function () {
     // columns another class maps onto it, read only there; the columns left out listed apart, the ones of kind other only
     // counted, the relations of step 4 being among them
     self.getMappingView = function (mappingCard) {
-        var classMapping = mappingCard.classMapping;
+        var classMapping = Semantizer_MappingCard.getClassMapping(mappingCard.classId);
         var tableViewIndex = { tableViews: [], tableViewByTable: {} };
         var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
         ownTableView.identifierColumns = mappingCard.instance.identifierColumns;
@@ -233,7 +233,7 @@ var Semantizer_Mapping = (function () {
         };
         var groupEdgeColor = "#b9b9b9";
         var mappingCard = Semantizer_MappingCard.currentMappingCard;
-        var classMapping = mappingCard.classMapping;
+        var classMapping = Semantizer_MappingCard.getClassMapping(mappingCard.classId);
         if (!mappingView) {
             mappingView = self.getMappingView(mappingCard);
         }

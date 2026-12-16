@@ -246,31 +246,34 @@ var Semantizer = (function () {
         };
         var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
-            var classification = Semantizer_Classes.getReadingClassification(card.proposalItem, card.readingIndex);
+            var cardProposalItem = Semantizer_Classes.getProposalItem(card.proposalId);
+            var classification = Semantizer_Classes.getReadingClassification(cardProposalItem, card.currentSelectedReadingId);
             var parentOptions = classification.parentOptions || [];
-            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.pickedSuperClassId);
+            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.currentSelectedSuperClassId);
             screen.openCard = {
-                entry: card.proposalItem.label,
-                readingSelected: card.readings[card.readingIndex].label,
+                entry: cardProposalItem.label,
+                readingSelected: Semantizer_Classes.getReading(cardProposalItem, card.currentSelectedReadingId).label,
                 superClassSelected: chosenParent ? chosenParent.parentLabel : null,
-                decisionSaved: card.proposalItem.decision || null,
+                decisionSaved: cardProposalItem.decision || null,
             };
         }
         if (Semantizer_RelationCard.currentRelationCard && $("#semantizer_card").children().length > 0) {
-            var decisionPropertyIri = Semantizer_RelationCard.currentRelationCard.relation.decision ? Semantizer_RelationCard.currentRelationCard.relation.decision.propertyIri : null;
-            var decidedOption = Semantizer_RelationCard.currentRelationCard.relation.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
+            var cardRelation = Semantizer_Relations.getRelation(Semantizer_RelationCard.currentRelationCard.relationId);
+            var decisionPropertyIri = cardRelation.decision ? cardRelation.decision.propertyIri : null;
+            var decidedOption = cardRelation.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
-                link: Semantizer_RelationCard.currentRelationCard.relation.fromClass + " -> " + Semantizer_RelationCard.currentRelationCard.relation.toClass,
+                link: cardRelation.fromClass + " -> " + cardRelation.toClass,
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
         if (Semantizer_MappingCard.currentMappingCard && $("#semantizer_card").children().length > 0) {
+            var cardClassMapping = Semantizer_MappingCard.getClassMapping(Semantizer_MappingCard.currentMappingCard.classId);
             screen.openCard = {
-                classMapping: Semantizer_MappingCard.currentMappingCard.classMapping.classLabel,
+                classMapping: cardClassMapping.classLabel,
                 instancePicked: Semantizer_MappingCard.currentMappingCard.instance,
                 optionIdPickedByColumns: Semantizer_MappingCard.currentMappingCard.optionIdByColumns,
                 userOptionPickedByColumns: Semantizer_MappingCard.currentMappingCard.userOptionByColumns,
-                applied: Boolean(Semantizer_MappingCard.currentMappingCard.classMapping.decision),
+                applied: Boolean(cardClassMapping.decision),
             };
         }
         var chatContext = { source: self.currentSource, databaseId: self.currentDatabaseId, screen: screen };
@@ -562,43 +565,21 @@ var Semantizer = (function () {
         if (changedStepIndex > self.currentStepIndex) {
             return;
         }
+        var formerStepProposals = self.currentStepProposals;
         self.currentStepProposals = stepProposals;
         Semantizer_Classes.drawStepGraph();
         if ($("#semantizer_card").children().length == 0) {
             return;
         }
         if (Semantizer_MappingCard.currentMappingCard) {
-            var savedClassMapping = stepProposals.classMappings.find((classMapping) => classMapping.classLabel == Semantizer_MappingCard.currentMappingCard.classMapping.classLabel);
-            if (!savedClassMapping) {
-                return self.closeCard();
-            }
-            Semantizer_MappingCard.currentMappingCard = Semantizer_MappingCard.buildMappingCard(savedClassMapping);
-            return Semantizer_MappingCard.renderMappingCard();
+            return Semantizer_MappingCard.refreshMappingCard();
         }
         if (Semantizer_RelationCard.currentRelationCard) {
-            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == Semantizer_RelationCard.currentRelationCard.relation.id);
-            if (!savedLink) {
-                return self.closeCard();
-            }
-            var savedLinkEdge = Semantizer_Relations.relationEdges.find((relationEdge) => relationEdge.relations.indexOf(savedLink) > -1);
-            var arrowLinks = savedLinkEdge ? savedLinkEdge.relations : null;
-            Semantizer_RelationCard.currentRelationCard = { relation: savedLink, edgeRelations: arrowLinks, superClassAssumption: Semantizer_RelationCard.currentRelationCard.superClassAssumption };
-            return Semantizer_RelationCard.renderRelationCard();
+            return Semantizer_RelationCard.refreshRelationCard();
         }
-        var card = Semantizer_Classes.currentClassCard;
-        if (!card) {
-            return;
+        if (Semantizer_Classes.currentClassCard) {
+            Semantizer_Classes.refreshClassCard(formerStepProposals);
         }
-        var changedEntry = self.getStepItems(stepProposals).find((proposalItem) => proposalItem.label == card.proposalItem.label);
-        if (!changedEntry) {
-            return self.closeCard();
-        }
-        // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
-        var pickedSuperClassId = card.proposalItem.decision ? null : card.pickedSuperClassId;
-        var readingIndex = changedEntry.decision ? Semantizer_Classes.getDecidedReadingIndex(changedEntry) : card.readingIndex;
-        var superClassId = changedEntry.decision ? changedEntry.decision.superClassId : pickedSuperClassId;
-        Semantizer_Classes.currentClassCard = { proposalItem: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, pickedSuperClassId: superClassId };
-        Semantizer_Classes.renderClassCard();
     };
 
     // a change of the change_proposal tool of the chat, made by the user from the graph or a card; the proposals come back as
@@ -637,7 +618,7 @@ var Semantizer = (function () {
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
     // classStep names the step of the entry when it is not the step shown
     self.applyClassDecision = function (proposalItem, decision, classStep, callback) {
-        var reading = Semantizer_Classes.getReadings(proposalItem)[decision.readingIndex];
+        var reading = Semantizer_Classes.getReading(proposalItem, decision.readingId);
         var decideInput = {
             step: classStep,
             entry: proposalItem.label,

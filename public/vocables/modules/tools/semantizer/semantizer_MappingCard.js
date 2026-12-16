@@ -7,7 +7,8 @@ import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion
 var Semantizer_MappingCard = (function () {
     var self = {};
 
-    // the mapping card of the class open: its picked instance and column options, not applied yet
+    // the class mapping whose card is shown, by its class id, with its instance and column options picked, not applied yet:
+    // { classId, instance, optionIdByColumns, userOptionByColumns, openedColumnsText }
     self.currentMappingCard = null;
 
     self.showMappingCard = function (node) {
@@ -15,6 +16,23 @@ var Semantizer_MappingCard = (function () {
             return;
         }
         var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classLabel == node.data.label);
+        self.currentMappingCard = self.buildMappingCard(classMapping);
+        self.renderMappingCard();
+    };
+
+    // a class mapping of the step shown by its class id, null once its class is gone
+    self.getClassMapping = function (classId) {
+        var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classId == classId) || null;
+        return classMapping;
+    };
+
+    // the card drawn again from its class id once the proposals changed, closed when its class is gone; what the card picked
+    // starts again from the mapping saved
+    self.refreshMappingCard = function () {
+        var classMapping = self.getClassMapping(self.currentMappingCard.classId);
+        if (!classMapping) {
+            return Semantizer.closeCard();
+        }
         self.currentMappingCard = self.buildMappingCard(classMapping);
         self.renderMappingCard();
     };
@@ -31,7 +49,7 @@ var Semantizer_MappingCard = (function () {
             optionIdByColumns[columnMapping.columns.join(", ")] = columnMapping.decision ? columnMapping.decision.optionId : firstOption && firstOption.id;
         });
         var mappingCard = {
-            classMapping: classMapping,
+            classId: classMapping.classId,
             instance: JSON.parse(JSON.stringify(appliedInstance)),
             optionIdByColumns: optionIdByColumns,
             userOptionByColumns: {},
@@ -123,7 +141,7 @@ var Semantizer_MappingCard = (function () {
     // data shows and the reasons of the AI on hover
     self.renderMappingCard = function () {
         var mappingCard = self.currentMappingCard;
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         var headerPanel = $("<div class='semantizer-panel'>");
@@ -168,7 +186,7 @@ var Semantizer_MappingCard = (function () {
     // it: the graph, the prefix typed, the value of the Id, the suffix
     self.getMappingInstanceDiv = function (mappingCard) {
         var mappingUriTypeLabels = { fromLabel: "from the Id", blankNode: "blank node", randomIdentifier: "random" };
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var instance = mappingCard.instance;
         var instanceDiv = $("<div class='semantizer-cardSection'>").append(
             $("<div class='semantizer-cardSectionTitle'>").append(
@@ -300,7 +318,7 @@ var Semantizer_MappingCard = (function () {
             columnsDiv.append($("<div class='semantizer-note'>").text(mappingView.otherKindColumnCount + " columns of kind other, the relations of step 4 among them"));
         }
         if (mappingView.leftOutColumnsTexts.length > 0) {
-            var classMapping = mappingCard.classMapping;
+            var classMapping = self.getClassMapping(mappingCard.classId);
             var leftOutTable = $("<table class='semantizer-cardFields'>");
             mappingView.leftOutColumnsTexts.forEach(function (columnsText) {
                 var columnMapping = classMapping.columnMappings.find((candidateColumnMapping) => candidateColumnMapping.columns.join(", ") == columnsText);
@@ -348,7 +366,7 @@ var Semantizer_MappingCard = (function () {
                 return;
             }
             var isOpened = mappingCard.openedColumnsText == mappingColumn.columnsText;
-            columnChip.toggleClass("semantizer-optionChipOpened", isOpened).attr("title", self.getColumnOptionText(mappingColumn.option, mappingCard.classMapping));
+            columnChip.toggleClass("semantizer-optionChipOpened", isOpened).attr("title", self.getColumnOptionText(mappingColumn.option, self.getClassMapping(mappingCard.classId)));
             columnChip.on("click", function () {
                 mappingCard.openedColumnsText = isOpened ? null : mappingColumn.columnsText;
                 self.renderMappingCard();
@@ -366,7 +384,7 @@ var Semantizer_MappingCard = (function () {
 
     // a column another class maps onto this one: what it gives, and the card where it is chosen
     self.getOtherClassColumnRow = function (mappingCard, mappingColumn) {
-        var columnTooltipTexts = self.getColumnTooltipTexts(mappingCard.classMapping, mappingColumn.columnsText, mappingColumn.columnMapping);
+        var columnTooltipTexts = self.getColumnTooltipTexts(self.getClassMapping(mappingCard.classId), mappingColumn.columnsText, mappingColumn.columnMapping);
         var columnNameSpan = $("<span class='semantizer-column'>")
             .css("background", Semantizer_Classes.getLegendItem("Column").color)
             .text(mappingColumn.columnsText)
@@ -384,7 +402,7 @@ var Semantizer_MappingCard = (function () {
 
     // the row of a column, and below it its choices when it is open
     self.getMappingColumnRows = function (mappingCard, columnsText, columnMapping) {
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, columnsText, columnMapping);
         var reason = columnTooltipTexts.reason;
         var columnNameSpan = $("<span class='semantizer-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsText).attr("title", columnTooltipTexts.evidenceText);
@@ -425,7 +443,7 @@ var Semantizer_MappingCard = (function () {
     // the options of the AI for a column, then Other: a property of the ontologies, a new property or another kind, its
     // range, date format and class set below once made
     self.getColumnOptionChooser = function (mappingCard, columnsText, columnMapping) {
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var chooserDiv = $("<div class='semantizer-optionChooser'>");
         var aiOptions = columnMapping ? columnMapping.options : [];
         aiOptions.forEach(function (option) {
@@ -471,7 +489,7 @@ var Semantizer_MappingCard = (function () {
         // what Other offers beside the properties, the kinds of mapping_proposal.md that need no property
         var otherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
         var shownPropertyMaxCount = 8;
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var classText = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);
         var otherDiv = $("<div class='semantizer-panel'>").append($("<div class='semantizer-optionTitle'>").text("Something else: what should " + columnsText + " become?"));
         var propertySearchInput = $("<input type='text' placeholder='search a property of the ontologies'>").css("width", "100%");
@@ -567,7 +585,7 @@ var Semantizer_MappingCard = (function () {
     };
 
     self.setUserColumnOption = function (mappingCard, columnsText, userOption) {
-        userOption.onClass = mappingCard.classMapping.classLabel;
+        userOption.onClass = self.getClassMapping(mappingCard.classId).classLabel;
         mappingCard.userOptionByColumns[columnsText] = userOption;
         self.renderMappingCard();
     };
@@ -583,7 +601,7 @@ var Semantizer_MappingCard = (function () {
         var propertyRanges = ["xsd:string", "xsd:integer", "xsd:decimal", "xsd:boolean", "xsd:date", "xsd:dateTime"];
         // the date formats util.getDateFromSLSformat reads
         var slsDateFormats = ["FR", "ISO", "USA", "EUR", "ISO-time"];
-        var classMapping = mappingCard.classMapping;
+        var classMapping = self.getClassMapping(mappingCard.classId);
         var rowClassLabels = [classMapping.classLabel].concat(classMapping.rowResources.map((rowResource) => rowResource.classLabel));
         var onClassSelect = $("<select>");
         rowClassLabels.forEach((rowClassLabel) => onClassSelect.append($("<option>").val(rowClassLabel).text(rowClassLabel)));

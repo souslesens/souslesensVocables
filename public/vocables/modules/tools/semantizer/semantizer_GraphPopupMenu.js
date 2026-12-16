@@ -15,8 +15,8 @@ var Semantizer_GraphPopupMenu = (function () {
         var proposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an edge drawing several relations, the one open on the card, else the first
         var edgeRelations = nodeOrEdge && nodeOrEdge.data && nodeOrEdge.data.relations ? nodeOrEdge.data.relations : [];
-        var cardRelation = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
-        var menuRelation = edgeRelations.indexOf(cardRelation) > -1 ? cardRelation : edgeRelations[0] || null;
+        var cardRelationId = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relationId : null;
+        var menuRelation = edgeRelations.find((edgeRelation) => edgeRelation.id == cardRelationId) || edgeRelations[0] || null;
         var stepName = Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey;
         var popupMenuHtml = "";
         if (proposalItem) {
@@ -59,18 +59,13 @@ var Semantizer_GraphPopupMenu = (function () {
         return onclickArgument;
     };
 
-    self.getRelation = function (relationId) {
-        var relation = Semantizer.decidedSemantizer.links.links.find((candidateRelation) => candidateRelation.id == relationId);
-        return relation;
-    };
-
     self.showRelationPropertyDetails = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = {
-            relation: relationEdge.relations.find((edgeRelation) => edgeRelation.id == relationId),
-            edgeRelations: relationEdge.relations,
+            relationId: relationId,
+            edgeRelationIds: relationEdge.relations.map((edgeRelation) => edgeRelation.id),
             superClassAssumption: relationEdge.superClassAssumption,
         };
         Semantizer_RelationCard.renderRelationCard();
@@ -78,7 +73,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.removeRelation = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relation = self.getRelation(relationId);
+        var relation = Semantizer_Relations.getRelation(relationId);
         if (!confirm("Remove the relation " + relation.fromClass + " -> " + relation.toClass + " from the proposals?")) {
             return;
         }
@@ -217,7 +212,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassDefinitionDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
-        var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getReadingIndexToChange(proposalItem)];
+        var reading = Semantizer_Classes.getReadingToChange(proposalItem);
         var fields = [{ name: "definition", label: "Definition of the class of " + proposalItem.label, kind: "textarea", value: reading.definition || proposalItem.definition }];
         self.showFormDialog("Definition of " + proposalItem.label, fields, function (formValues) {
             Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, definition: formValues.definition }, self.closeSmallDialog);
@@ -410,9 +405,8 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassChoiceDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);
-        var readingIndex = Semantizer_Classes.getReadingIndexToChange(proposalItem);
-        var reading = Semantizer_Classes.getReadings(proposalItem)[readingIndex];
-        var classification = Semantizer_Classes.getReadingClassification(proposalItem, readingIndex);
+        var reading = Semantizer_Classes.getReadingToChange(proposalItem);
+        var classification = Semantizer_Classes.getReadingClassification(proposalItem, reading.id);
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var aiProposalTreeNodes = [];
         if (classification.classKind == "existingClass") {
@@ -515,7 +509,7 @@ var Semantizer_GraphPopupMenu = (function () {
     // its direction or, from the context menu, the other way
     self.showPropertyChoiceDialog = function (relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relation = self.getRelation(relationId);
+        var relation = Semantizer_Relations.getRelation(relationId);
         var propertyColor = AIMappingModeler.propertyColor;
         var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =

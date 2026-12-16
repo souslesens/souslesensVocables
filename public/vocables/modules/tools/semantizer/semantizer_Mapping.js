@@ -372,7 +372,6 @@ var Semantizer_Mapping = (function () {
             }
             var backButton = $("<button type='button' id='semantizer_mappingBackButton' class='semantizer-cardButton'>").text("Back to the classes");
             backButton.on("click", function () {
-                Semantizer_MappingCard.currentMappingCard = null;
                 Semantizer.closeCard();
                 Semantizer_Classes.drawStepGraph();
             });

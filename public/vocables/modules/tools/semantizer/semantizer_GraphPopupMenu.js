@@ -62,13 +62,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showRelationPropertyDetails = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
-        Semantizer_Classes.currentClassCard = null;
-        Semantizer_RelationCard.currentRelationCard = {
-            relationId: relationId,
-            edgeRelationIds: relationEdge.relations.map((edgeRelation) => edgeRelation.id),
-            superClassAssumption: relationEdge.superClassAssumption,
-        };
-        Semantizer_RelationCard.renderRelationCard();
+        Semantizer_RelationCard.openRelationCard(relationId, relationEdge, null);
     };
 
     self.removeRelation = function (relationId) {

@@ -636,8 +636,6 @@ var Semantizer_Relations = (function () {
                 var optionButton = $("<button type='button' class='semantizer-relationEdgePopupOption'>").text(optionText);
                 optionButton.on("click", function () {
                     self.hideRelationEdgePopup();
-                    Semantizer_Classes.currentClassCard = null;
-                    Semantizer_RelationCard.currentRelationCard = null;
                     Semantizer.closeCard();
                     self.chooseRelationPropertyOption(relation, propertyOption);
                 });

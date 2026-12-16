@@ -345,9 +345,21 @@ var Semantizer_Classes = (function () {
         if (!proposalItem) {
             return;
         }
-        var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
+        self.openClassCard(proposalItem.id, null);
+    };
+
+    // the card of a proposal item at its decided reading and superclass; a superclass pointed from the all proposals table is
+    // picked instead, and marked
+    self.openClassCard = function (proposalId, pointedSuperClassId) {
+        var proposalItem = self.getProposalItem(proposalId);
+        var decidedSuperClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
         Semantizer_RelationCard.currentRelationCard = null;
-        self.currentClassCard = { proposalId: proposalItem.id, currentSelectedReadingId: self.getDecidedReading(proposalItem).id, currentSelectedSuperClassId: superClassId };
+        self.currentClassCard = {
+            proposalId: proposalId,
+            currentSelectedReadingId: self.getDecidedReading(proposalItem).id,
+            currentSelectedSuperClassId: pointedSuperClassId || decidedSuperClassId,
+            pointedSuperClassId: pointedSuperClassId,
+        };
         self.renderClassCard();
     };
 

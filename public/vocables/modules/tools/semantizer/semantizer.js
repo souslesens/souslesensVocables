@@ -229,7 +229,11 @@ var Semantizer = (function () {
         cardDiv.dialog("moveToTop");
     };
 
+    // no card is open any more
     self.closeCard = function () {
+        Semantizer_Classes.currentClassCard = null;
+        Semantizer_RelationCard.currentRelationCard = null;
+        Semantizer_MappingCard.currentMappingCard = null;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
         if (cardDiv.dialog("isOpen")) {
@@ -428,9 +432,6 @@ var Semantizer = (function () {
     // the proposals of a step, or the button generating them for a step without proposals yet
     self.showStep = function (stepIndex) {
         self.currentStepIndex = stepIndex;
-        Semantizer_Classes.currentClassCard = null;
-        Semantizer_RelationCard.currentRelationCard = null;
-        Semantizer_MappingCard.currentMappingCard = null;
         self.closeCard();
         self.drawWorkflowTabs();
         var workflowStep = self.workflowSteps[stepIndex];

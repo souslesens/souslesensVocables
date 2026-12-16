@@ -73,16 +73,10 @@ var Semantizer_AllProposalsTable = (function () {
         if (rowProposal.relation) {
             self.showRelationProposalCard(rowProposal.relation, optionChip ? optionChip.propertyOption : null);
         } else {
-            var proposalNodes = Semantizer.stepGraph.data.nodes.get({ filter: (node) => node.data && node.data.proposalId == rowProposal.proposalItem.id });
-            if (proposalNodes.length == 0) {
+            if (!Semantizer_Classes.getProposalItem(rowProposal.proposalItem.id)) {
                 return UI.message(rowProposal.proposalItem.label + " is no longer in the proposals");
             }
-            Semantizer_Classes.showClassCard(proposalNodes[0]);
-            if (optionChip) {
-                Semantizer_Classes.currentClassCard.currentSelectedSuperClassId = optionChip.superClassId;
-                Semantizer_Classes.currentClassCard.pointedSuperClassId = optionChip.superClassId;
-                Semantizer_Classes.renderClassCard();
-            }
+            Semantizer_Classes.openClassCard(rowProposal.proposalItem.id, optionChip ? optionChip.superClassId : null);
         }
         var pointedOptionButton = $("#semantizer_card .semantizer-pointedOption")[0];
         if (pointedOptionButton) {
@@ -107,10 +101,7 @@ var Semantizer_AllProposalsTable = (function () {
             return UI.message(relation.fromClass + " -> " + relation.toClass + " is no longer in the proposals");
         }
         Semantizer_Relations.focusClassRelations(relationEdge.from);
-        Semantizer_RelationCard.showRelationCard({ id: relationEdge.id });
-        Semantizer_RelationCard.currentRelationCard.relationId = relation.id;
-        Semantizer_RelationCard.currentRelationCard.pointedPropertyIri = pointedPropertyOption ? pointedPropertyOption.propertyIri : null;
-        Semantizer_RelationCard.renderRelationCard();
+        Semantizer_RelationCard.openRelationCard(relation.id, relationEdge, pointedPropertyOption ? pointedPropertyOption.propertyIri : null);
     };
 
     // [{ label, probability, isDecided }] as chips; the CSV strips the html of the display, the hidden separators keep

@@ -31,12 +31,6 @@ var Semantizer_RelationCard = (function () {
             return;
         }
         var edgeRelations = clickedRelationEdge.relations;
-        Semantizer_Classes.currentClassCard = null;
-        self.currentRelationCard = {
-            relationId: edgeRelations[0].id,
-            edgeRelationIds: edgeRelations.map((edgeRelation) => edgeRelation.id),
-            superClassAssumption: clickedRelationEdge.superClassAssumption,
-        };
         // a click on an edge both of whose classes are decided chooses its property, its card on the right click
         var isPropertyChosenOnClick =
             Boolean(clickPoint) &&
@@ -46,10 +40,22 @@ var Semantizer_RelationCard = (function () {
             edgeRelations.length == 1 &&
             !Semantizer_Relations.getClassWithOpenSuperClass(edgeRelations[0]);
         if (isPropertyChosenOnClick) {
-            self.currentRelationCard = null;
             Semantizer.closeCard();
             return Semantizer_Relations.chooseRelationPropertyOption(edgeRelations[0], clickedRelationEdge.bestPropertyOption);
         }
+        self.openRelationCard(edgeRelations[0].id, clickedRelationEdge, null);
+    };
+
+    // the card of a relation among the relations its edge draws, under the superclass the edge assumes; a property pointed
+    // from the all proposals table is marked
+    self.openRelationCard = function (relationId, relationEdge, pointedPropertyIri) {
+        Semantizer_Classes.currentClassCard = null;
+        self.currentRelationCard = {
+            relationId: relationId,
+            edgeRelationIds: relationEdge.relations.map((edgeRelation) => edgeRelation.id),
+            superClassAssumption: relationEdge.superClassAssumption,
+            pointedPropertyIri: pointedPropertyIri,
+        };
         self.renderRelationCard();
     };
 
@@ -122,7 +128,8 @@ var Semantizer_RelationCard = (function () {
                 .toggleClass("semantizer-selected", edgeRelation == relation)
                 .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
             edgeRelationButton.on("click", function () {
-                self.currentRelationCard = { relationId: edgeRelation.id, edgeRelationIds: edgeRelationIds, superClassAssumption: self.currentRelationCard.superClassAssumption };
+                self.currentRelationCard.relationId = edgeRelation.id;
+                self.currentRelationCard.pointedPropertyIri = null;
                 self.renderRelationCard();
             });
             edgeRelationButtonsDiv.append(edgeRelationButton);

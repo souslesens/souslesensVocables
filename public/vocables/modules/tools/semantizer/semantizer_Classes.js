@@ -31,7 +31,7 @@ var Semantizer_Classes = (function () {
     };
 
     self.getClassStep = function (classLabel) {
-        var classStep = ["masterData", "coreReferenceData", "events"].find(function (stepName) {
+        var classStep = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem, stepProposals) == classLabel);
         });

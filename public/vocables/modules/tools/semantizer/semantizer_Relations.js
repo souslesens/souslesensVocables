@@ -58,7 +58,7 @@ var Semantizer_Relations = (function () {
         self.classNodeIdByClassLabel = {};
         self.decidedSuperClassByClassLabel = {};
         self.superClassOptionsByClassLabel = {};
-        ["masterData", "coreReferenceData", "events"].forEach(function (stepName) {
+        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;

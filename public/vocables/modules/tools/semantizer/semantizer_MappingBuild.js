@@ -442,7 +442,7 @@ var Semantizer_MappingBuild = (function () {
                     return;
                 }
                 if (!mappedPropertyKinds.includes(option.kind)) {
-                    buildReport.notBuilt.push(columnsText + ": " + Semantizer_Mapping.mappingKindLabels[option.kind] + ", to map by hand");
+                    buildReport.notBuilt.push(columnsText + ": " + Semantizer_Mapping.labelByMappingKind[option.kind] + ", to map by hand");
                     return;
                 }
                 var propertyIri = option.kind == "existingProperty" ? option.propertyIri : resourceIriByLabel[option.newPropertyName];

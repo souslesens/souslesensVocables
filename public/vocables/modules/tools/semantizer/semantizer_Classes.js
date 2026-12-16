@@ -54,8 +54,8 @@ var Semantizer_Classes = (function () {
             orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
-            valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "box" },
-            valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "ellipse" },
+            valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "box" },
+            valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "ellipse" },
             rdfType: { section: "edges", label: "rdf:type", color: classEdgeColor, swatch: "line" },
             datatypeProperty: { section: "edges", label: "Datatype property", color: LegendOverlayWidget.defaultColors.edge.DatatypeProperty, swatch: "dashed" },
             implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
@@ -143,7 +143,7 @@ var Semantizer_Classes = (function () {
             return Semantizer_Relations.drawRelationsGraph();
         }
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "mapping") {
-            return Semantizer_Mapping.drawMappingGraph();
+            return Semantizer_Mapping.drawClassMappingListOrGraph();
         }
         var classLegendItem = self.getMappingGraphLegendItem("Class");
         var columnLegendItem = self.getMappingGraphLegendItem("Column");

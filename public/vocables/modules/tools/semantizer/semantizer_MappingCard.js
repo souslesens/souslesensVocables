@@ -262,7 +262,7 @@ var Semantizer_MappingCard = (function () {
             instance.labelColumn = labelSelect.val() || null;
             self.renderMappingCard();
         });
-        var instanceTable = Semantizer_Relations.getFieldsTable([
+        var instanceTable = Semantizer.getCardFieldsTable([
             ["Id", identifierSelect],
             ["Label", labelSelect],
             ["URI", $("<div>").append(uriBuilder, uriExampleText, uriTypeButtons)],
@@ -460,7 +460,7 @@ var Semantizer_MappingCard = (function () {
                     $("<span class='semantizer-badge'>").text(Semantizer_Mapping.mappingKindLabels[option.kind]),
                     probabilityParts,
                 ),
-                Semantizer_Relations.getFieldsTable([
+                Semantizer.getCardFieldsTable([
                     ["Range", option.range ? option.range + (option.dateFormat ? ", read as " + option.dateFormat : "") : null],
                     ["Gives", option.detail],
                 ]),
@@ -627,7 +627,7 @@ var Semantizer_MappingCard = (function () {
             });
             userOptionFields.push(["Date format", dateFormatSelect]);
         }
-        var fieldsTable = Semantizer_Relations.getFieldsTable(userOptionFields);
+        var fieldsTable = Semantizer.getCardFieldsTable(userOptionFields);
         return fieldsTable;
     };
 

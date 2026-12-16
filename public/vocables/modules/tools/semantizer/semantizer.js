@@ -30,6 +30,16 @@ var Semantizer = (function () {
     // the trees of the graph, one per entry, in canvas pixels: one superclass slot per option, wider than the longest
     // superclass label
     self.superClassSpacing = 280;
+    // the edges of the relations of step 4, also drawn by the legend of every step and by the ontology step
+    self.relationEdgeStyle = {
+        focusedColor: "#409304",
+        fadedColor: "#b9d6a4",
+        vagueColor: "#9e9e9e",
+        decidedWidth: 3,
+        proposedWidth: 1.5,
+        oppositeRoundness: 0.2,
+        labelBackground: "rgba(255,255,255,0.9)",
+    };
 
     self.currentSource = null;
     // { databaseId: { name, ... } }, the databases of the mapping of the source
@@ -238,6 +248,20 @@ var Semantizer = (function () {
             cardDiv.dialog("open");
         }
         cardDiv.dialog("moveToTop");
+    };
+
+    // the named fields of a card, the empty ones left out; a value is a text of the model or of the server, never read as
+    // html, or a control of the card
+    self.getCardFieldsTable = function (fields) {
+        var fieldsTable = $("<table class='semantizer-cardFields'>");
+        fields.forEach(function ([fieldName, fieldValue]) {
+            if (!fieldValue) {
+                return;
+            }
+            var valueCell = fieldValue instanceof jQuery ? $("<td>").append(fieldValue) : $("<td>").text(fieldValue);
+            fieldsTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), valueCell));
+        });
+        return fieldsTable;
     };
 
     self.closeCard = function () {

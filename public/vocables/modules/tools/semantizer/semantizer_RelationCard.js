@@ -173,7 +173,7 @@ var Semantizer_RelationCard = (function () {
             });
             var propertyOptionDetails = $("<details>").append(
                 $("<summary>").text("More details"),
-                Semantizer_Relations.getFieldsTable([
+                Semantizer.getCardFieldsTable([
                     ["Reason", propertyOption.reason],
                     ["Definition", propertyOption.definition],
                 ]),

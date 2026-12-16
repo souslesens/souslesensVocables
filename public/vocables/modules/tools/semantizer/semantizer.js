@@ -635,7 +635,7 @@ var Semantizer = (function () {
 
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
     // classStep names the step of the entry when it is not the step shown
-    self.applyDecision = function (proposalItem, decision, classStep, callback) {
+    self.applyClassDecision = function (proposalItem, decision, classStep, callback) {
         var reading = Semantizer_Classes.getReadings(proposalItem)[decision.readingIndex];
         var decideInput = {
             step: classStep,

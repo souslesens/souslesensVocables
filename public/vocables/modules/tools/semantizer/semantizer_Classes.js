@@ -460,13 +460,13 @@ var Semantizer_Classes = (function () {
         var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
         applyButton.prop("disabled", isChoiceOpen && !card.superClassId);
         applyButton.on("click", function () {
-            Semantizer.applyDecision(entry, { readingIndex: card.readingIndex, superClassId: card.superClassId });
+            Semantizer.applyClassDecision(entry, { readingIndex: card.readingIndex, superClassId: card.superClassId });
         });
         // nothing written yet: every superclass goes on to the links, which settle it
         var leaveOpenButton = $("<button type='button' class='masterData-applyButton'>").text("Leave open until the relations");
         leaveOpenButton.prop("disabled", !isChoiceOpen || Boolean(entry.decision));
         leaveOpenButton.on("click", function () {
-            Semantizer.applyDecision(entry, { readingIndex: card.readingIndex, superClassId: null, isLeftToLinks: true });
+            Semantizer.applyClassDecision(entry, { readingIndex: card.readingIndex, superClassId: null, isLeftToLinks: true });
         });
         if (entry.decision && entry.decision.isLeftToLinks) {
             writtenText = "nothing yet, the relations settle the superclass";

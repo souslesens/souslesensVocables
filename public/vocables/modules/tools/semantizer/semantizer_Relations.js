@@ -996,7 +996,7 @@ var Semantizer_Relations = (function () {
             var decision = assumedParent
                 ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true }
                 : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
-            Semantizer.applyDecision(classEntry, decision, aiProposalsKey, callback);
+            Semantizer.applyClassDecision(classEntry, decision, aiProposalsKey, callback);
         });
         if (!isDecisionApplied) {
             return callback(assumption.superClass + " is no longer a superclass option of " + assumption.class);

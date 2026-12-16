@@ -15,7 +15,6 @@ var Semantizer_Relations = (function () {
     // the edge whose relations the hover popup shows, and the hide of the popup pending, if any
     self.relationEdgePopupEdgeId = null;
     self.relationEdgePopupHideTimer = null;
-    // the options assuming another one drop out
     self.decidedSuperClassByClassLabel = {};
     self.parentOptionsByClassLabel = {};
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph; the gap between the label and its
@@ -44,16 +43,13 @@ var Semantizer_Relations = (function () {
         SemantizerChat.show();
     };
 
-    // one node per class of steps 1 to 3, keyed by the class label the relations of the server name, its decided superclass
-    // under its label, on rings around the center (placeClassesOnRings). The relations between two classes under one superclass
-    // assumption are one edge, shown with its label when its class is clicked (focusClassRelations): two classes get one
-    // edge per superclass one of them may still take. The dashes of an edge tell its join kind
+    // one node per class of steps 1 to 3, under its decided superclass, on rings; the relations of two classes under one
+    // superclass assumption make one edge, labelled when its class is clicked; dashes tell the join kind
     self.drawRelationsGraph = function () {
         var dashesByJoinKind = { declared: false, ai: [8, 6], row: [2, 5] };
         // an edge joining relations on several join kinds is drawn with the first kind of this order among them
         var joinKindOrder = ["declared", "ai", "row"];
-        // the orchestration classes join the other classes: they sit at the center, the master data around them, the core reference data
-        // outside
+        // the event classes join the other classes: center, master data around, core reference data outside
         var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
         var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
         var graphClasses = [];
@@ -87,7 +83,6 @@ var Semantizer_Relations = (function () {
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     stepName: stepName,
                     ringRank: ringOrderByStepName.indexOf(stepName),
-                    // a proposal item left open until step 4 is undecided
                     isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToLinks,
                     definition: proposalItem.definition,
                 });
@@ -387,7 +382,7 @@ var Semantizer_Relations = (function () {
         });
     };
 
-    // the center of each class, by class label: the most linked orchestration class at the center, then rings outward, a new
+    // the center of each class, by class label: the most linked event class at the center, then rings outward, a new
     // ring for each step of ringOrderByStepName; each class at the mean angle of its neighbours placed on the rings before, the
     // ring spread evenly in that order
     self.placeClassesOnRings = function (graphClasses, relations) {
@@ -415,7 +410,7 @@ var Semantizer_Relations = (function () {
             (classA, classB) =>
                 ringRankByClass[classA] - ringRankByClass[classB] || neighbourClassLabelsByClassLabel[classB].length - neighbourClassLabelsByClassLabel[classA].length || classA.localeCompare(classB),
         );
-        // a ring closes when full or when the kind changes
+        // a ring closes when full or when the step changes
         var classRings = [];
         classesInRingOrder.forEach(function (classLabel) {
             var lastRing = classRings[classRings.length - 1];
@@ -696,7 +691,7 @@ var Semantizer_Relations = (function () {
         return relationLabel;
     };
 
-    // a relation of step 4, null once it is no longer in the proposals; the ontology step reads it too
+    // a relation of step 4, null once it is no longer in the proposals
     self.getRelation = function (relationId) {
         var relations = (Semantizer.decidedSemantizer.links || {}).links || [];
         var relation = relations.find((candidateRelation) => candidateRelation.id == relationId) || null;
@@ -934,7 +929,7 @@ var Semantizer_Relations = (function () {
     };
 
     // what carries a relation in the database, in one line: the join of a foreign key with whether the AI found its keys,
-    // the row holding both classes, or the columns of the row carrying an implicit orchestration class
+    // the row holding both classes, or the columns of the row carrying an implicit event class
     self.getRelationJoinText = function (relation) {
         if (relation.sameRowTable) {
             return "same row of " + relation.sameRowTable;
@@ -978,9 +973,9 @@ var Semantizer_Relations = (function () {
         return edgePropertyOptions;
     };
 
-    // the labelled edge of the class shown closest to a click, on its label or near its line; none outside a focus
+    // the labelled edge of the class shown closest to a point, on its label or near its line; none outside a focus
     self.getShownRelationEdgeAt = function (screenPoint) {
-        // in screen pixels, how far from the line or the label of a shown edge a click still takes it
+        // in screen pixels, how far from the line or the label of a shown edge a click or a hover still takes it
         var edgeHoverTolerance = 12;
         if (!self.focusedClassNodeId || !screenPoint) {
             return null;

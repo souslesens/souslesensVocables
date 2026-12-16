@@ -30,7 +30,7 @@ var Semantizer_RelationCard = (function () {
             return;
         }
         var edgeRelations = clickedRelationEdge.relations;
-        // a click on an edge both of whose classes are decided chooses its property, its card on the right click
+        // a click on an edge both of whose classes are decided chooses its property; its card through the right click menu
         var isPropertyChosenOnClick =
             !clickedRelationEdge.superClassAssumption &&
             !clickedRelationEdge.isVague &&
@@ -56,8 +56,8 @@ var Semantizer_RelationCard = (function () {
         self.renderRelationCard(pointedPropertyIri);
     };
 
-    // the card drawn again from its relation id once the proposals changed, closed when its relation is gone; the edges are
-    // drawn again, the relations of its edge read again
+    // the card drawn again from its relation id once the proposals changed, closed when its relation is gone; the relations
+    // of its edge read again
     self.refreshRelationCard = function () {
         var relationCard = self.currentRelationCard;
         var relation = Semantizer_Relations.getRelation(relationCard.relationId);
@@ -74,7 +74,7 @@ var Semantizer_RelationCard = (function () {
     };
 
     // the card of one relation: the relation as a sentence, its cardinality both ways, what carries it in the database, and the
-    // property options of the upper ontologies, under each superclass of a class still undecided
+    // property options of the upper ontologies under the superclass its edge assumes
     self.renderRelationCard = function (pointedPropertyIri) {
         // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
         var multiplicityByCardinality = { one: "1", several: "0..*" };
@@ -116,7 +116,7 @@ var Semantizer_RelationCard = (function () {
         } else {
             joinPanel.text(Semantizer_Relations.getRelationJoinText(relation));
         }
-        // an edge drawing several relations, one per foreign key: each has its own card
+        // an edge drawing several relations, one per join: each has its own card
         var edgeRelationIds = self.currentRelationCard.edgeRelationIds || [relation.id];
         var edgeRelations = edgeRelationIds.map((edgeRelationId) => Semantizer_Relations.getRelation(edgeRelationId));
         var edgeRelationButtonsDiv = $("<div>");

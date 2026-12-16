@@ -19,8 +19,7 @@ import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 var Semantizer_OntologyBuild = (function () {
     var self = {};
 
-    // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
-    // and the button writing its classes and restrictions in the source
+    // step 5: the choices of the user, else the most probable options
     self.showOntologyStep = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var ontologyPlanReport = { mostProbableOptionLines: [], notBuiltLines: [] };
@@ -42,7 +41,7 @@ var Semantizer_OntologyBuild = (function () {
         Semantizer_MappingBuild.appendReportLists(ontologyPanel, reportLists);
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
         var writeStatusDiv = $("<div>");
-        // a relation with no property under the superclasses taken would be written without it
+        // a relation with no property would be silently left out of the restrictions
         var noProposalEdges = ontologyGraph.edges.filter((edge) => edge.data.hasNoProposal);
         var noProposalRelationCount = noProposalEdges.length;
         if (noProposalRelationCount > 0) {
@@ -113,8 +112,8 @@ var Semantizer_OntologyBuild = (function () {
             var relationIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.id);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
-            // a class not written yet has nothing to describe in the source
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
+            // a class not written yet has nothing to describe in the source
             var classNodeIdArgument = Semantizer_GraphPopupMenu.getOnclickArgument(nodeOrEdge.id);
             html += '<span class="popupMenuItem" onclick="Semantizer_OntologyBuild.showClassNodeInfos(' + classNodeIdArgument + ')">Node Infos</span>';
         } else {
@@ -133,7 +132,7 @@ var Semantizer_OntologyBuild = (function () {
     };
 
     // the IRI of the class, else of its nearest superclass already in the source: a class not written yet has no ancestor
-    // in the model of the source, the Lineage legend colors it as that superclass
+    // in the model of the source, the Lineage legend colors it as that superclass; null on a superclass cycle
     self.getClassOrSuperClassIriInSource = function (classPlan, classLabel) {
         var walkedClassLabels = [];
         var currentClass = classLabel;

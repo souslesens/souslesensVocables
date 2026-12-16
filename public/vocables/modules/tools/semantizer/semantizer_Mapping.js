@@ -4,7 +4,7 @@ import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Step 6 of Semantizer: the graph of the mapping of each class.
+ * Step 6 of Semantizer: the list of the class mappings and the graph of the class open.
  * @module Semantizer_Mapping
  */
 var Semantizer_Mapping = (function () {
@@ -73,7 +73,6 @@ var Semantizer_Mapping = (function () {
         $("#" + Semantizer.graphDivId).append($("<div id='semantizer_mappingList'>").append(classMappingTable));
     };
 
-    // its property or else its kind
     self.getColumnOptionLabel = function (option) {
         var propertyLabel = { existingProperty: Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
         var optionLabel = propertyLabel || self.labelByMappingKind[option.kind];
@@ -143,7 +142,6 @@ var Semantizer_Mapping = (function () {
     };
 
     self.addColumnToMappingGroup = function (mappingTable, mappingColumn, classLabel) {
-        // the columns of a class grouped by the kind of value they give
         var groupTitleById = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
         var groupId = self.getMappingGroupId(mappingColumn.option, classLabel);
         var group = mappingTable.groups.find((candidateGroup) => candidateGroup.groupId == groupId);
@@ -217,7 +215,7 @@ var Semantizer_Mapping = (function () {
     };
 
     // the class open in levels, as the card groups it: the class, the Id of each table typed by it, every value column on
-    // one line joined to its Id by its property, the groups of each table below; implicit classes are one node
+    // the column line, in staggered rows, joined to its Id by its property, the groups of each table below; implicit classes are one node
     self.drawMappingClassGraph = function (classMappingColumns) {
         // the column line in three staggered rows, so a long label never meets its neighbour of the same row
         var layout = {

@@ -4,13 +4,14 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Steps 1 to 3 of Semantizer: the graph of the classes proposed with their superclass options, and the card of a class proposal.
+ * Steps 1 to 3 of Semantizer, plus the step graph and legend shared by every step: the graph of the classes proposed with their
+ * superclass options, and the card of a class proposal.
  * @module Semantizer_Classes
  */
 var Semantizer_Classes = (function () {
     var self = {};
 
-    // the proposal item whose card is shown and the choices made on it, not applied yet: { proposalId, selectedReadingId,
+    // the id of the proposal item whose card is shown, and the choices made on it, not applied yet: { proposalId, selectedReadingId,
     // selectedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
@@ -105,7 +106,7 @@ var Semantizer_Classes = (function () {
         return decidedReading;
     };
 
-    // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
+    // the local class a superclass option names, added by the user; null for a class of the upper ontologies
     self.getLocalClass = function (parentOption) {
         var localClasses = Semantizer.currentStepProposals.localClasses || [];
         var localClass = localClasses.find((localClassItem) => localClassItem.label == parentOption.parentId) || null;
@@ -150,7 +151,6 @@ var Semantizer_Classes = (function () {
         var nodes = [];
         var edges = [];
         var legendKeys = new Set(["proposalTables"]);
-        // the left edge of the next tree
         var nextTreeLeftX = 0;
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
@@ -351,8 +351,7 @@ var Semantizer_Classes = (function () {
         self.renderClassCard();
     };
 
-    // the card of one class proposal: what one of its rows denotes, laid out from the data its evidence query read, then the
-    // superclass of its class under the reading chosen
+    // the card of one class proposal: what one of its rows denotes, then the superclass of its class under the reading chosen
     self.renderClassCard = function () {
         var classCard = self.currentClassCard;
         var proposalItem = self.getProposalItem(classCard.proposalId);
@@ -376,7 +375,7 @@ var Semantizer_Classes = (function () {
         cardDiv.append(headerPanel);
 
         var cardSectionNumber = 1;
-        // a proposal saved before the readings shared the class of the proposal: each reading has its own class, picked first
+        // readings sharing one class are listed only; readings with a class each are picked first
         var readingClassLabels = new Set(readings.map((reading) => reading.classKey));
         var hasClassPerReading = readingClassLabels.size > 1;
         if (readings.length > 1 && !hasClassPerReading) {

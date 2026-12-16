@@ -591,7 +591,7 @@ var Semantizer = (function () {
         self.decidedSemantizer = decidedSemantizer;
         var stepProposals = decidedSemantizer[aiProposalsKey];
         self.drawWorkflowTabs();
-        // Export.dataTable is shared: another datatable opened since may have replaced the findings
+        // Export.dataTable is shared: another datatable opened since may have replaced the all proposals table
         var isAllProposalsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
         if (isAllProposalsTableOpen) {
             var proposalRows = Semantizer_AllProposalsTable.getAllProposalsTableRows();

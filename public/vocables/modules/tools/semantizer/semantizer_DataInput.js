@@ -52,7 +52,7 @@ var Semantizer_DataInput = (function () {
         });
     };
 
-    // the mapping file of the AI Mapping Modeler holds its databases in options.config
+    // the mapping file of MappingModeler holds its data sources in options.config
     self.loadMappingDataSources = function (callback) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
@@ -90,14 +90,14 @@ var Semantizer_DataInput = (function () {
         UI.clampAndCenterDialog("smallDialogDiv");
     };
 
-    // the database picked in the dialog, called by the React app
+    // called by the React app once a database is picked: adds it to the mapping
     self.createDataBaseSourceMappings = function () {
         Semantizer_GraphPopupMenu.closeSmallDialog();
         var database = self.uploadFormData.selectedDatabase;
         self.addDataSourceToMappingAndOpen("databaseSources", database.id, { name: database.name });
     };
 
-    // the CSV file the dialog uploaded in data/CSV/<source>/, called by the React app
+    // called by the React app once a CSV file is uploaded in data/CSV/<source>/: adds it to the mapping
     self.createCsvSourceMappings = function () {
         Semantizer_GraphPopupMenu.closeSmallDialog();
         self.addDataSourceToMappingAndOpen("csvSources", self.uploadFormData.selectedFiles[0], {});
@@ -315,7 +315,7 @@ var Semantizer_DataInput = (function () {
 
     self.openDatabase = function (databaseId) {
         Semantizer.currentDatabaseId = databaseId;
-        // read again, else the tree would be built again inside the click that opens the database
+        // forces an async read, a cached one would rebuild the tree inside the jstree click
         self.currentDatabaseColumnsByTable = null;
         Semantizer.decidedSemantizer = null;
         Semantizer.currentStepProposals = null;

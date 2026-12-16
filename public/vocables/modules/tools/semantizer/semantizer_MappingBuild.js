@@ -175,9 +175,9 @@ var Semantizer_MappingBuild = (function () {
         return mostProbableOption;
     };
 
-    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, superClassIriOrLabel,
-    // superClassLabel, definition } }, classIri null for a class to create. The local classes the chat added come too, as
-    // new classes
+    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, classSource } }
+    // for an existing class, { classIri: null, superClassIriOrLabel, superClassLabel, superClassSource, definition } for a class
+    // to create. The local classes the user added come too, as new classes
     self.getClassPlan = function (decidedSemantizer, stepReport) {
         var classPlan = {};
         Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
@@ -332,7 +332,7 @@ var Semantizer_MappingBuild = (function () {
         });
     };
 
-    // a class or datatype property written by writeNewResources: its IRI kept for the next resources, its label reported
+    // ends the step of writeNewResources, the label of the resource leading the error
     self.registerWrittenResource = function (error, createdIri, plannedResource, resourceIriByLabel, buildReport, callbackEach) {
         if (error) {
             return callbackEach(plannedResource.label + ": " + AIColumnClassSuggestion.getErrorText(error));
@@ -541,8 +541,7 @@ var Semantizer_MappingBuild = (function () {
         mappingGraph.edges.push(edge);
     };
 
-    // a column node of a table typed by its class; the callers check no node holds this table and column yet.
-    // mappingGraphBuild: the graph being built by getMappingGraph
+    // a column node of a table typed by its class; the callers check no node holds this table and column yet
     self.addColumnNodeTypedByClass = function (mappingGraphBuild, table, column, nodeType, classLabel, columnNodeFields) {
         // the edge MappingModeler draws from a table to its columns
         var tableToColumnEdgeColor = "#8f8a8c";
@@ -603,7 +602,8 @@ var Semantizer_MappingBuild = (function () {
         return referencingColumn;
     };
 
-    // the node of a class on a column of a table, added as a column of the same values as the identifier of the class
+    // the node of a class on a column of a table: its identifier node, the one already there, else a new column of the same
+    // values as its identifier
     self.getOrAddClassColumnNode = function (mappingGraphBuild, classLabel, table, column) {
         var identifierNode = mappingGraphBuild.identifierNodeByClassLabel[classLabel];
         if (identifierNode.data.dataTable == table && identifierNode.data.id == column) {

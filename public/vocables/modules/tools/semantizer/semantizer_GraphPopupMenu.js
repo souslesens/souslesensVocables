@@ -12,7 +12,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.termChoiceTreeColor = Semantizer_Classes.classColorByStep.upperClass;
 
-    // the right click on a class of the graph, or on a relation of step 4: the changes the user makes by hand
+    // the right click on a class or a relation edge, or on the blank canvas to add one: the changes the user makes by hand
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
         var proposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an edge drawing several relations, the one open on the card, else the first
@@ -135,7 +135,6 @@ var Semantizer_GraphPopupMenu = (function () {
         UI.clampAndCenterDialog("smallDialogDiv");
     };
 
-    // formInputs: { fields, tablesByFieldName, inputsByFieldName } of showFormDialog
     self.readFormValues = function (formInputs) {
         var formValues = {};
         formInputs.fields.forEach(function (field) {
@@ -166,7 +165,7 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // a class of steps 1 and 2 or an orchestration class of step 3 the AI missed, with its tables; its superclass is chosen after,
+    // a class of steps 1 and 2 or an event class of step 3 the AI missed, with its tables; its superclass is chosen after,
     // as for any class
     self.showAddClassDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
@@ -186,7 +185,7 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // the tables of a class: changed on step 3, the relations of step 4 are computed again from them
+    // the tables of a class; once relations exist, the server computes them again from these tables
     self.showClassTablesDialog = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_Classes.getProposalItem(proposalId);

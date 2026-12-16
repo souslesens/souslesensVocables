@@ -57,7 +57,6 @@ var Semantizer_MappingCard = (function () {
         return mappingCard;
     };
 
-    // the option of a column applied on its card, else the first option of the AI
     self.getAppliedOrFirstColumnOption = function (columnMapping) {
         var columnOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : columnMapping.options[0];
         return columnOption;
@@ -123,7 +122,6 @@ var Semantizer_MappingCard = (function () {
         return uriExample;
     };
 
-    // a "-" when the prefix ends with no separator
     self.getPrefixWithSeparator = function (prefixUri) {
         // the separators after which util.hasURISeparator adds no "-" to the prefix
         var uriSeparators = ["/", "-", "_", "#", ":"];
@@ -329,7 +327,7 @@ var Semantizer_MappingCard = (function () {
         return columnsDiv;
     };
 
-    // hover texts of a column, a column left out included
+    // evidence, reason and sample of a column, a column left out included
     self.getColumnTexts = function (classMapping, columnsText, columnMapping) {
         if (columnMapping) {
             var evidenceTexts = columnMapping.evidences.map((evidence) => evidence.column + ": " + self.getColumnEvidenceText(evidence));
@@ -440,7 +438,7 @@ var Semantizer_MappingCard = (function () {
         return optionText;
     };
 
-    // the options of the AI for a column, then Other: a property of the ontologies, a new property or another kind, its
+    // the options of a column, those the user added included, then Other: a property of the ontologies, a new property or another kind, its
     // range, date format and class set below once made
     self.getColumnOptionChooser = function (mappingCard, columnsText, columnMapping, classMapping) {
         var chooserDiv = $("<div class='semantizer-optionChooser'>");

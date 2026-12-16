@@ -816,19 +816,22 @@ function addSuperClassOption(storedEntry, isUserAddition, classKey, parentOption
     classEdit.addedSuperClassOptions = (classEdit.addedSuperClassOptions || []).concat([parentOption]);
 }
 
-// an option the user added leaves its list, an option of the AI is marked removed
+// an item the user made leaves its list; one of the AI stays in the proposal, marked by markRemoved in its decision
+function removeItem(userItems, removedItemId, markRemoved) {
+    const userItem = userItems.find((candidateItem) => candidateItem.id == removedItemId);
+    if (!userItem) {
+        return markRemoved();
+    }
+    userItems.splice(userItems.indexOf(userItem), 1);
+}
+
 function removeSuperClassOption(storedEntry, isUserAddition, classKey, removedOption) {
     const classEdit = isUserAddition ? null : getClassEdit(storedEntry, classKey);
     let userOptions = classEdit ? classEdit.addedSuperClassOptions || [] : getUserClassHolder(storedEntry, classKey).classification.parentOptions;
     if (classEdit?.classification) {
         userOptions = classEdit.classification.parentOptions;
     }
-    const userOption = userOptions.find((parentOption) => parentOption.id == removedOption.id);
-    if (userOption) {
-        userOptions.splice(userOptions.indexOf(userOption), 1);
-        return;
-    }
-    classEdit.removedSuperClassOptionIds = (classEdit.removedSuperClassOptionIds || []).concat([removedOption.id]);
+    removeItem(userOptions, removedOption.id, () => (classEdit.removedSuperClassOptionIds = (classEdit.removedSuperClassOptionIds || []).concat([removedOption.id])));
 }
 
 // { summary, entryLabel } of a change of one entry of a step, or { error }: a decision taken or undone, a superclass
@@ -1014,8 +1017,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         summary = "class of " + proposalItem.label + ": " + changedTexts.join(", ");
     } else if (changeName == "undo_decision" && storedEntry.splitFromId) {
         // a class born of a split goes back into the proposal of the class it came from
-        const userEntries = semantizer.userAdditions[step];
-        userEntries.splice(userEntries.indexOf(storedEntry), 1);
+        removeItem(semantizer.userAdditions[step], storedEntry.id, () => {});
         summary = "split of " + (proposalItem.splitFrom || "a removed class") + " undone: " + proposalItem.label + " removed";
     } else if (changeName == "undo_decision") {
         if (!proposalItem.decision && !proposalItem.isClassReplaced) {
@@ -1037,24 +1039,16 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             return { error: proposalItem.label + " has a single reading, remove the entry itself" };
         }
         const userReadings = isUserAddition ? storedEntry.readings : getItemDecision(storedEntry).addedReadings || [];
-        const userReading = userReadings.find((candidateReading) => candidateReading.id == reading.id);
-        if (userReading) {
-            userReadings.splice(userReadings.indexOf(userReading), 1);
-        } else {
-            storedEntry.decision.removedReadingIds = (storedEntry.decision.removedReadingIds || []).concat([reading.id]);
-        }
+        removeItem(userReadings, reading.id, () => (storedEntry.decision.removedReadingIds = (storedEntry.decision.removedReadingIds || []).concat([reading.id])));
         if (proposalItem.decision?.readingId == reading.id) {
             clearChoice(storedEntry, isUserAddition);
         }
         summary = "reading " + reading.label + " removed from " + proposalItem.label;
     } else if (changeName == "remove_entry") {
-        if (isUserAddition) {
-            const userEntries = semantizer.userAdditions[step];
-            userEntries.splice(userEntries.indexOf(storedEntry), 1);
-        } else {
+        removeItem(isUserAddition ? semantizer.userAdditions[step] : [], storedEntry.id, function () {
             clearChoice(storedEntry, false);
             getItemDecision(storedEntry).status = "deleted";
-        }
+        });
         summary = proposalItem.label + " removed from the proposals";
     } else if (changeName == "split_entry") {
         const split = classification?.split;
@@ -1458,24 +1452,17 @@ function changeProposalLink(preparedSource, semantizer, decidedSemantizer, chang
             return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + link.id };
         }
         const userOptions = isUserAddition ? storedLink.propertyOptions : getItemDecision(storedLink).addedPropertyOptions || [];
-        const userOption = userOptions.find((option) => option.id == removedOption.id);
-        if (userOption) {
-            userOptions.splice(userOptions.indexOf(userOption), 1);
-        } else {
-            storedLink.decision.removedPropertyOptionIds = (storedLink.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
-        }
+        removeItem(userOptions, removedOption.id, () => (storedLink.decision.removedPropertyOptionIds = (storedLink.decision.removedPropertyOptionIds || []).concat([removedOption.id])));
         if (link.decision?.propertyIri == removedOption.propertyIri) {
             clearChoice(storedLink, isUserAddition);
         }
         summary = "property removed from the relation " + link.id;
     } else if (changeName == "remove_link") {
-        if (isUserAddition) {
-            semantizer.userAdditions.links.splice(semantizer.userAdditions.links.indexOf(storedLink), 1);
-        } else {
-            // the links computed again from the tables find it by its classes and its key, deleted
+        // the links computed again from the tables find one of the AI by its classes and its key, deleted
+        removeItem(isUserAddition ? semantizer.userAdditions.links : [], storedLink.id, function () {
             clearChoice(storedLink, false);
             getItemDecision(storedLink).status = "deleted";
-        }
+        });
         summary = "relation " + link.id + " removed";
     }
     return { summary, entryLabel: linkId };

@@ -169,59 +169,9 @@ var Semantizer_RelationCard = (function () {
         return $("<span class='masterData-class'>").text(classText);
     };
 
-    // the decision of a link goes in the keys of the database in the mapping, read again right before the write so
-    // that nothing the server wrote meanwhile is lost, like applyDecision does
+    // the decision of a link goes through the server as the changes of the chat do
     self.applyLinkDecision = function (link, decision) {
-        var databaseId = Semantizer.currentDatabaseId;
-        Semantizer_DataInput.readMappingFile(function (error, mapping) {
-            if (error) {
-                return MainController.errorAlert(error);
-            }
-            var databaseSource = mapping.options.config.databaseSources[databaseId];
-            var savedLinksGuess = databaseSource && databaseSource.aiKeys ? databaseSource.aiKeys.linksGuess : null;
-            var savedLink = savedLinksGuess && (savedLinksGuess.links || []).find((savedLinkOfLinks) => savedLinkOfLinks.id == link.id);
-            if (!savedLink) {
-                return MainController.errorAlert("The relations guess of " + databaseId + " is no longer in the mapping: open the database again.");
-            }
-            savedLink.decision = decision;
-            if (!savedLinksGuess.changeLog) {
-                savedLinksGuess.changeLog = [];
-            }
-            savedLinksGuess.changeLog.push({
-                change: "apply_link_decision",
-                entry: savedLink.id,
-                summary: "decided on the card",
-                userRequest: null,
-                rationale: null,
-                queries: [],
-                at: new Date().toISOString(),
-            });
-            $.ajax({
-                type: "POST",
-                url: Config.apiUrl + "/data/file",
-                data: { dir: "graphs/", fileName: Semantizer_DataInput.getMappingFileName(), data: JSON.stringify(mapping, null, 2) },
-                dataType: "json",
-                success: function () {
-                    link.decision = decision;
-                    Semantizer.currentAiKeys.linksGuess = savedLinksGuess;
-                    // a superclass decided just before replaced the guess drawn: the links come from the one saved
-                    Semantizer.currentGuess = savedLinksGuess;
-                    Semantizer_Relations.drawLinksGraph();
-                    // a choice made on the graph opens no card
-                    if (Semantizer.currentLinkCard) {
-                        // the arrow is drawn again from the saved links: the card takes them, the keys of the arrow with it
-                        var arrowLinks = Object.values(Semantizer_Relations.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
-                        Semantizer.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: Semantizer.currentLinkCard.assumption };
-                        self.renderLinkCard();
-                    }
-                    Semantizer.drawWorkflowTabs();
-                    UI.message(CommonBotFunctions.escapeHtml("Choice saved for the relation"));
-                },
-                error: function (saveError) {
-                    MainController.errorAlert(saveError);
-                },
-            });
-        });
+        Semantizer.changeGuessByHand("apply_link_decision", { step: "links", link: link.id, property: decision.propertyIri });
     };
 
     return self;

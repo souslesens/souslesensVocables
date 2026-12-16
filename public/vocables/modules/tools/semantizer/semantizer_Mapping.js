@@ -67,7 +67,7 @@ var Semantizer_Mapping = (function () {
                 $("<td>").text(classMapping.decision ? "applied" : "not applied"),
             );
             classRow.on("click", function () {
-                Semantizer_MappingCard.showMappingCard({ data: { type: "Class", label: classMapping.classLabel } });
+                Semantizer_MappingCard.showMappingCard(classMapping.classId);
             });
             classMappingTable.append(classRow);
         });
@@ -106,7 +106,7 @@ var Semantizer_Mapping = (function () {
                 otherKindColumnCount += 1;
                 return;
             }
-            self.addMappingTableColumn(ownTableView, { columnsText: columnsText, columnMapping: columnMapping, option: pickedOption, chosenOnClassLabel: null }, classMapping.classLabel);
+            self.addMappingTableColumn(ownTableView, { columnsText: columnsText, columnMapping: columnMapping, option: pickedOption, chosenOnClassMapping: null }, classMapping.classLabel);
         });
         classMapping.unmappedColumns.forEach(function (unmappedColumn) {
             if (!mappingCard.userOptionByColumns[unmappedColumn.column]) {
@@ -175,7 +175,7 @@ var Semantizer_Mapping = (function () {
                 if (option.kind != "other") {
                     self.addMappingTableColumn(
                         otherClassTableView,
-                        { columnsText: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, chosenOnClassLabel: otherClassMapping.classLabel },
+                        { columnsText: columnMapping.columns.join(", "), columnMapping: columnMapping, option: option, chosenOnClassMapping: otherClassMapping },
                         classLabel,
                     );
                     return;
@@ -279,7 +279,7 @@ var Semantizer_Mapping = (function () {
                     var optionLabel = self.getColumnOptionLabel(mappingColumn.option);
                     var propertyEdge = { from: identifierNodeId, dashes: true, color: datatypePropertyColor, font: { color: datatypePropertyColor }, arrows: { to: { enabled: true, type: "arrow" } } };
                     // the Id column giving a property of its own instance
-                    if (!mappingColumn.chosenOnClassLabel && mappingColumn.columnsText == identifierColumnsText) {
+                    if (!mappingColumn.chosenOnClassMapping && mappingColumn.columnsText == identifierColumnsText) {
                         propertyEdge.to = identifierNodeId;
                         propertyEdge.label = optionLabel;
                         edges.push(propertyEdge);
@@ -288,7 +288,7 @@ var Semantizer_Mapping = (function () {
                     }
                     // two classes may map one column of a table with two properties: one node each
                     var columnNodeId = "column|" + tableView.table + "|" + mappingColumn.columnsText + "|" + columnNodeCount;
-                    var columnTitle = mappingColumn.chosenOnClassLabel ? "chosen on the " + mappingColumn.chosenOnClassLabel + " card" : "";
+                    var columnTitle = mappingColumn.chosenOnClassMapping ? "chosen on the " + mappingColumn.chosenOnClassMapping.classLabel + " card" : "";
                     var columnRowIndex = columnNodeCount % layout.columnRowCount;
                     var columnHalfWidth = (Math.max(mappingColumn.columnsText.length, optionLabel.length) * layout.labelCharWidth) / 2;
                     var rowRightX = rowRightXs[columnRowIndex] === undefined ? nextX : rowRightXs[columnRowIndex] + columnHalfWidth + layout.columnMargin;

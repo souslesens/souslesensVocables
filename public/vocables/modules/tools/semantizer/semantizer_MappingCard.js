@@ -11,12 +11,8 @@ var Semantizer_MappingCard = (function () {
     // { classId, instance, optionIdByColumns, userOptionByColumns, openedColumnsText }
     self.currentMappingCard = null;
 
-    self.showMappingCard = function (node) {
-        if (!node || !node.data || node.data.type != "Class") {
-            return;
-        }
-        var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classLabel == node.data.label);
-        self.currentMappingCard = self.buildMappingCard(classMapping);
+    self.showMappingCard = function (classId) {
+        self.currentMappingCard = self.buildMappingCard(self.getClassMapping(classId));
         self.renderMappingCard();
     };
 
@@ -306,7 +302,7 @@ var Semantizer_MappingCard = (function () {
                 }
                 var groupTable = $("<table class='semantizer-cardFields'>");
                 group.mappingColumns.forEach(function (mappingColumn) {
-                    var columnRows = mappingColumn.chosenOnClassLabel
+                    var columnRows = mappingColumn.chosenOnClassMapping
                         ? self.getOtherClassColumnRow(mappingCard, mappingColumn)
                         : self.getMappingColumnRows(mappingCard, mappingColumn.columnsText, mappingColumn.columnMapping);
                     groupTable.append(columnRows);
@@ -361,8 +357,8 @@ var Semantizer_MappingCard = (function () {
         var openedOptionChooser = null;
         group.mappingColumns.forEach(function (mappingColumn) {
             var columnChip = $("<button type='button' class='semantizer-optionChip'>").text(mappingColumn.columnsText);
-            if (mappingColumn.chosenOnClassLabel) {
-                chipsDiv.append(columnChip.prop("disabled", true).attr("title", "chosen on the " + mappingColumn.chosenOnClassLabel + " card"));
+            if (mappingColumn.chosenOnClassMapping) {
+                chipsDiv.append(columnChip.prop("disabled", true).attr("title", "chosen on the " + mappingColumn.chosenOnClassMapping.classLabel + " card"));
                 return;
             }
             var isOpened = mappingCard.openedColumnsText == mappingColumn.columnsText;
@@ -390,10 +386,10 @@ var Semantizer_MappingCard = (function () {
             .text(mappingColumn.columnsText)
             .attr("title", columnTooltipTexts.evidenceText);
         var ownerButton = $("<button type='button' class='semantizer-optionChip'>").text(
-            "on the " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.chosenOnClassLabel) + " card",
+            "on the " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.chosenOnClassMapping.classLabel) + " card",
         );
         ownerButton.on("click", function () {
-            self.showMappingCard({ data: { type: "Class", label: mappingColumn.chosenOnClassLabel } });
+            self.showMappingCard(mappingColumn.chosenOnClassMapping.classId);
         });
         var optionText = $("<span>").text(Semantizer_Mapping.getColumnOptionLabel(mappingColumn.option) + " ");
         var otherClassColumnRow = $("<tr>").append($("<td class='semantizer-cardFieldName'>").append(columnNameSpan), $("<td>").append(optionText, ownerButton));

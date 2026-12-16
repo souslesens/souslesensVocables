@@ -424,7 +424,7 @@ var Semantizer_Classes = (function () {
                 }
                 var readingBox = $("<div class='semantizer-optionBox'>").append(
                     self.getOptionButton(reading.id == classCard.currentSelectedReadingId, titleElements, [["", self.getRowIsText(reading)]], function () {
-                        self.pickClassCardReading(classCard, reading.id);
+                        self.pickClassCardReading(reading.id);
                     }),
                     self.getReadingDetails(reading),
                 );
@@ -463,7 +463,7 @@ var Semantizer_Classes = (function () {
                     ["Impact", parentOption.impact],
                 ];
                 var superClassButton = self.getOptionButton(isSelected, [$("<span class='semantizer-class'>").text(parentLabel), probabilityGauge], superClassFields, function () {
-                    self.pickClassCardSuperClass(classCard, parentOption.parentId);
+                    self.pickClassCardSuperClass(parentOption.parentId);
                 });
                 superClassDiv.append(superClassButton.toggleClass("semantizer-pointedOption", parentOption.parentId == classCard.pointedSuperClassId));
             });
@@ -551,14 +551,14 @@ var Semantizer_Classes = (function () {
         return readingDetailsDiv;
     };
 
-    self.pickClassCardReading = function (classCard, readingId) {
-        classCard.currentSelectedReadingId = readingId;
-        classCard.currentSelectedSuperClassId = null;
+    self.pickClassCardReading = function (readingId) {
+        self.currentClassCard.currentSelectedReadingId = readingId;
+        self.currentClassCard.currentSelectedSuperClassId = null;
         self.renderClassCard();
     };
 
-    self.pickClassCardSuperClass = function (classCard, superClassId) {
-        classCard.currentSelectedSuperClassId = superClassId;
+    self.pickClassCardSuperClass = function (superClassId) {
+        self.currentClassCard.currentSelectedSuperClassId = superClassId;
         self.renderClassCard();
     };
 

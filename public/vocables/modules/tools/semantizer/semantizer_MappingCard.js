@@ -95,12 +95,10 @@ var Semantizer_MappingCard = (function () {
         return evidenceText;
     };
 
-    // a select of the columns of the table, none included for an optional field
-    self.getColumnSelect = function (tableColumns, selectedColumn, hasNoneOption) {
+    // a select of the columns of the table, none first
+    self.getColumnSelect = function (tableColumns, selectedColumn) {
         var columnSelect = $("<select>");
-        if (hasNoneOption) {
-            columnSelect.append($("<option>").val("").text("none"));
-        }
+        columnSelect.append($("<option>").val("").text("none"));
         tableColumns.forEach((tableColumn) => columnSelect.append($("<option>").val(tableColumn).text(tableColumn)));
         columnSelect.val(selectedColumn || "");
         return columnSelect;
@@ -209,7 +207,7 @@ var Semantizer_MappingCard = (function () {
         classMapping.unmappedColumns.forEach((unmappedColumn) => (evidenceByColumn[unmappedColumn.column] = unmappedColumn.evidence));
         var tableColumns = Object.keys(evidenceByColumn);
         var identifierColumnsText = instance.identifierColumns.join(", ");
-        var identifierSelect = self.getColumnSelect(tableColumns, identifierColumnsText, true);
+        var identifierSelect = self.getColumnSelect(tableColumns, identifierColumnsText);
         // a composite identifier stays as the AI or the applied mapping gave it
         if (instance.identifierColumns.length > 1) {
             identifierSelect.append($("<option>").val(identifierColumnsText).text(identifierColumnsText));
@@ -256,7 +254,7 @@ var Semantizer_MappingCard = (function () {
             self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
         });
         self.refreshInstanceUriControls(instance, identifierEvidence, uriControls);
-        var labelSelect = self.getColumnSelect(tableColumns, instance.labelColumn, true);
+        var labelSelect = self.getColumnSelect(tableColumns, instance.labelColumn);
         labelSelect.attr("title", self.getColumnEvidenceText(evidenceByColumn[instance.labelColumn]));
         labelSelect.on("change", function () {
             instance.labelColumn = labelSelect.val() || null;

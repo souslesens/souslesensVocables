@@ -175,7 +175,7 @@ var Semantizer_MappingBuild = (function () {
         return mostProbableOption;
     };
 
-    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, superClassId,
+    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, superClassIriOrLabel,
     // superClassLabel, definition } }, classIri null for a class to create. The local classes the chat added come too, as
     // new classes
     self.getClassPlan = function (decidedSemantizer, stepReport) {
@@ -188,7 +188,7 @@ var Semantizer_MappingBuild = (function () {
             (stepProposals.localClasses || []).forEach(function (localClass) {
                 classPlan[localClass.label] = {
                     classIri: null,
-                    superClassId: localClass.superClassId,
+                    superClassIriOrLabel: localClass.superClassId,
                     superClassLabel: localClass.superClassLabel,
                     superClassSource: localClass.superClassSource,
                     definition: localClass.definition,
@@ -223,7 +223,7 @@ var Semantizer_MappingBuild = (function () {
                 var definition = (reading && reading.definition) || proposalItem.definition;
                 classPlan[classLabel] = {
                     classIri: null,
-                    superClassId: superClassOption.parentId,
+                    superClassIriOrLabel: superClassOption.parentId,
                     superClassLabel: superClassOption.parentLabel,
                     superClassSource: superClassOption.parentSource,
                     definition: definition,
@@ -241,10 +241,10 @@ var Semantizer_MappingBuild = (function () {
         var classDepthByLabel = {};
         newClassLabels.forEach(function (classLabel) {
             var classDepth = 0;
-            var plannedSuperClass = classPlan[classPlan[classLabel].superClassId];
+            var plannedSuperClass = classPlan[classPlan[classLabel].superClassIriOrLabel];
             while (plannedSuperClass && classDepth < newClassLabels.length) {
                 classDepth++;
-                plannedSuperClass = classPlan[plannedSuperClass.superClassId];
+                plannedSuperClass = classPlan[plannedSuperClass.superClassIriOrLabel];
             }
             classDepthByLabel[classLabel] = classDepth;
         });
@@ -296,7 +296,7 @@ var Semantizer_MappingBuild = (function () {
                     }
                     if (plannedResource.resourceType == "owl:Class") {
                         var plannedClass = classPlan[plannedResource.label];
-                        var superClassIri = resourceIriByLabel[plannedClass.superClassId] || plannedClass.superClassId;
+                        var superClassIri = resourceIriByLabel[plannedClass.superClassIriOrLabel] || plannedClass.superClassIriOrLabel;
                         // the predicate given keeps getResourceTriples from reading one left in a dialog of Lineage
                         var classTriples = Lineage_createResource.getResourceTriples(source, "owl:Class", null, plannedResource.label, superClassIri, "rdf:type", "owl:Class");
                         if (plannedClass.definition) {

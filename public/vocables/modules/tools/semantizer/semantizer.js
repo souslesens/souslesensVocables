@@ -473,7 +473,7 @@ var Semantizer = (function () {
             return Semantizer_MappingBuild.showBuildPanel();
         }
         if (workflowStep.isOntologyStep) {
-            return Semantizer_OntologyBuild.showOntologyPanel();
+            return Semantizer_OntologyBuild.showOntologyStep();
         }
         var stepProposals = self.decidedSemantizer[workflowStep.aiProposalsKey];
         if (stepProposals) {

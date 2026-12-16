@@ -61,7 +61,7 @@ var Semantizer_Mapping = (function () {
         var listTable = $("<table class='masterData-mappingList'>").append($("<tr>").append(headerCells));
         sortedMappings.forEach(function (classMapping) {
             var classRow = $("<tr>").append(
-                $("<td>").append($("<span class='masterData-class'>").text(Semantizer_Classes.getClassLabel(Semantizer.currentSource, classMapping.classLabel))),
+                $("<td>").append($("<span class='masterData-class'>").text(Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel))),
                 $("<td>").text(classMapping.isImplicit ? "one per row" : classMapping.columnMappings.length),
                 $("<td>").text(classMapping.table),
                 $("<td>").text(classMapping.decision ? "applied" : "not applied"),
@@ -76,7 +76,7 @@ var Semantizer_Mapping = (function () {
 
     // the label of an option, its property or else its kind
     self.getMappingOptionName = function (option) {
-        var propertyText = { existingProperty: Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
+        var propertyText = { existingProperty: Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
         var optionName = propertyText || self.mappingKindLabels[option.kind];
         return optionName;
     };
@@ -135,7 +135,7 @@ var Semantizer_Mapping = (function () {
         var groupKey = self.getMappingGroupKey(mappingColumn.option, classLabel);
         if (!tableView.groupByKey[groupKey]) {
             var isOnOtherClass = groupKey.indexOf("on|") == 0;
-            var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
+            var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.option.onClass) : mappingGroupTitles[groupKey];
             tableView.groupByKey[groupKey] = { groupKey: groupKey, title: groupTitle, mappingColumns: [] };
             tableView.groups.push(tableView.groupByKey[groupKey]);
         }
@@ -245,7 +245,7 @@ var Semantizer_Mapping = (function () {
         var nodes = [];
         var edges = [];
         var keyNodes = [];
-        var legendKeys = new Set(["rdfType", Semantizer_Classes.getClassKind(classMapping.classLabel)]);
+        var legendKeys = new Set(["rdfType", Semantizer_Classes.getClassStep(classMapping.classLabel)]);
         var classNodeId = "class|" + classMapping.classLabel;
         var nextX = 0;
         var columnIndex = 0;
@@ -353,9 +353,9 @@ var Semantizer_Mapping = (function () {
         var classX = (keyNodes[0].x + keyNodes[keyNodes.length - 1].x) / 2;
         nodes.push({
             id: classNodeId,
-            label: Semantizer_Classes.getClassLabel(Semantizer.currentSource, classMapping.classLabel),
+            label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
             shape: Semantizer_Classes.getLegendItem("Class").shape,
-            color: Semantizer_Classes.getClassKindColor(classMapping.classLabel),
+            color: Semantizer_Classes.getClassColor(classMapping.classLabel),
             x: classX,
             y: layout.classY,
         });

@@ -246,14 +246,14 @@ var Semantizer = (function () {
         };
         var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
-            var classification = Semantizer_Classes.getClassification(card.entry, card.readingIndex);
+            var classification = Semantizer_Classes.getReadingClassification(card.proposalItem, card.readingIndex);
             var parentOptions = classification.parentOptions || [];
-            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.superClassId);
+            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.pickedSuperClassId);
             screen.openCard = {
-                entry: card.entry.label,
+                entry: card.proposalItem.label,
                 readingSelected: card.readings[card.readingIndex].label,
                 superClassSelected: chosenParent ? chosenParent.parentLabel : null,
-                decisionSaved: card.entry.decision || null,
+                decisionSaved: card.proposalItem.decision || null,
             };
         }
         if (Semantizer_RelationCard.currentLinkCard && $("#semantizer_card").children().length > 0) {
@@ -588,16 +588,16 @@ var Semantizer = (function () {
         if (!card) {
             return;
         }
-        var changedEntry = self.getStepItems(stepProposals).find((proposalItem) => proposalItem.label == card.entry.label);
+        var changedEntry = self.getStepItems(stepProposals).find((proposalItem) => proposalItem.label == card.proposalItem.label);
         if (!changedEntry) {
             return self.closeCard();
         }
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
-        var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
+        var pickedSuperClassId = card.proposalItem.decision ? null : card.pickedSuperClassId;
         var readingIndex = changedEntry.decision ? Semantizer_Classes.getDecidedReadingIndex(changedEntry) : card.readingIndex;
         var superClassId = changedEntry.decision ? changedEntry.decision.superClassId : pickedSuperClassId;
-        Semantizer_Classes.currentClassCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, superClassId: superClassId };
-        Semantizer_Classes.renderEntryCard();
+        Semantizer_Classes.currentClassCard = { proposalItem: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, pickedSuperClassId: superClassId };
+        Semantizer_Classes.renderClassCard();
     };
 
     // a change of the change_proposal tool of the chat, made by the user from the graph or a card; the proposals come back as

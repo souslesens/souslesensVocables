@@ -21,14 +21,14 @@ var Semantizer_GraphPopupMenu = (function () {
         var html = "";
         if (self.popupMenuEntry) {
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showClassChoiceDialog()">Choose the class</span>';
-            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameEntry()">Rename</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.renameClass()">Rename</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showDefinitionDialog()">Definition</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showEntryTablesDialog()">Tables</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddReadingDialog()">Add a reading</span>';
             if (Semantizer_Classes.getReadings(self.popupMenuEntry).length > 1) {
                 html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showRemoveReadingDialog()">Remove a reading</span>';
             }
-            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeEntry()">Remove</span>';
+            html += '    <span class="popupMenuItem" onclick="Semantizer_Classes.removeProposalItem()">Remove</span>';
         } else if (self.popupMenuLink) {
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showLinkPropertyDetails()">Property details</span>';
             html += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
@@ -178,7 +178,7 @@ var Semantizer_GraphPopupMenu = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var currentTables = Semantizer_Classes.getEntryDataNames(proposalItem).filter((dataName) => Object.hasOwn(columnsByTable, dataName));
+            var currentTables = Semantizer_Classes.getProposalDataNames(proposalItem).filter((dataName) => Object.hasOwn(columnsByTable, dataName));
             var fields = [
                 {
                     name: "tables",
@@ -197,7 +197,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showDefinitionDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.popupMenuEntry;
-        var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getEntryReadingIndex(proposalItem)];
+        var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getReadingIndexToChange(proposalItem)];
         var fields = [{ name: "definition", label: "Definition of the class of " + proposalItem.label, kind: "textarea", value: reading.definition || proposalItem.definition }];
         self.showFormDialog("Definition of " + proposalItem.label, fields, function (values) {
             Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, definition: values.definition }, self.closeChoiceDialog);
@@ -390,18 +390,18 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showClassChoiceDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.popupMenuEntry;
-        var readingIndex = Semantizer_Classes.getEntryReadingIndex(proposalItem);
+        var readingIndex = Semantizer_Classes.getReadingIndexToChange(proposalItem);
         var reading = Semantizer_Classes.getReadings(proposalItem)[readingIndex];
-        var classification = Semantizer_Classes.getClassification(proposalItem, readingIndex);
+        var classification = Semantizer_Classes.getReadingClassification(proposalItem, readingIndex);
         var classColor = Semantizer_Classes.getLegendItem("Class").color;
         var proposalNodes = [];
         if (classification.classKind == "existingClass") {
-            var existingClassText = "is " + Semantizer_Classes.getClassLabel(classification.classSource, classification.classLabel);
+            var existingClassText = "is " + Semantizer_Classes.getSourcePrefixedLabel(classification.classSource, classification.classLabel);
             proposalNodes.push({ id: "aiProposal|existingClass", parent: "aiProposal", text: AIColumnClassSuggestion.getTreeNodeText(existingClassText, classColor), data: { isExistingClass: true } });
         }
         var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
         parentOptions.forEach(function (parentOption, parentIndex) {
-            var parentText = "subclass of " + Semantizer_Classes.getClassLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
+            var parentText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + AIColumnClassSuggestion.getProbabilityText(parentOption);
             proposalNodes.push({
                 id: "aiProposal|" + parentIndex,
                 parent: "aiProposal",
@@ -488,7 +488,7 @@ var Semantizer_GraphPopupMenu = (function () {
         var proposalNodes = Semantizer_Relations.getVisibleLinkOptions(link).map(function (option, optionIndex) {
             var optionText =
                 Semantizer_Relations.getAssumptionText(option) +
-                Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel) +
+                Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel) +
                 (option.inverse ? " (inverse)" : "") +
                 AIColumnClassSuggestion.getProbabilityText(option);
             var proposalNode = {

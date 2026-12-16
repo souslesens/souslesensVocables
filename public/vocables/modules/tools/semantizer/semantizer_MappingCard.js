@@ -128,7 +128,7 @@ var Semantizer_MappingCard = (function () {
         cardDiv.empty();
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
-            $("<div class='masterData-optionTitle'>").text(Semantizer_Classes.getClassLabel(Semantizer.currentSource, classMapping.classLabel)),
+            $("<div class='masterData-optionTitle'>").text(Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel)),
             $("<div>").text("Table " + classMapping.table + (classMapping.otherTables.length > 0 ? ", also " + classMapping.otherTables.join(", ") : "")),
         );
         if (classMapping.error) {
@@ -373,7 +373,7 @@ var Semantizer_MappingCard = (function () {
             .text(mappingColumn.columnsKey)
             .attr("title", columnHelp.evidenceText);
         var ownerButton = $("<button type='button' class='masterData-optionChip'>").text(
-            "on the " + Semantizer_Classes.getClassLabel(Semantizer.currentSource, mappingColumn.ownerClassLabel) + " card",
+            "on the " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.ownerClassLabel) + " card",
         );
         ownerButton.on("click", function () {
             self.showMappingCard({ data: { type: "Class", label: mappingColumn.ownerClassLabel } });
@@ -474,7 +474,7 @@ var Semantizer_MappingCard = (function () {
         var mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
         var propertySearchResultCount = 8;
         var classMapping = cardState.classMapping;
-        var classText = Semantizer_Classes.getClassLabel(Semantizer.currentSource, classMapping.classLabel);
+        var classText = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);
         var otherDiv = $("<div class='masterData-panel'>").append($("<div class='masterData-optionTitle'>").text("Something else: what should " + columnsKey + " become?"));
         var propertySearch = $("<input type='text' placeholder='search a property of the ontologies'>").css("width", "100%");
         var propertyResults = $("<div>");
@@ -497,7 +497,7 @@ var Semantizer_MappingCard = (function () {
                 var shownIris = matchingIris.slice(0, propertySearchResultCount);
                 shownIris.forEach(function (propertyIri) {
                     var property = propertyByIri[propertyIri];
-                    var propertyText = Semantizer_Classes.getClassLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
+                    var propertyText = Semantizer_Classes.getSourcePrefixedLabel(property.source, property.label) + (property.range ? " (" + property.range + ")" : "");
                     var propertyButton = $("<button type='button' class='masterData-optionChip'>").text(propertyText).attr("title", propertyIri);
                     propertyButton.on("click", function () {
                         self.setMappingUserOption(cardState, columnsKey, {

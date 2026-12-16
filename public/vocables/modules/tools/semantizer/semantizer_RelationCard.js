@@ -120,7 +120,7 @@ var Semantizer_RelationCard = (function () {
             var isSelected = Boolean(link.decision) && option.propertyIri == link.decision.propertyIri;
             var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", option.probability + "%");
             var probability = $("<div class='masterData-probability'>").append($("<div class='masterData-probabilityBar'>").append(probabilityFill), $("<span>").text(option.probability + "%"));
-            var optionTitle = Semantizer_Classes.getClassLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
+            var optionTitle = Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel) + (option.inverse ? " (inverse)" : "");
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
             optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));

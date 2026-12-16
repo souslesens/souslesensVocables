@@ -96,10 +96,10 @@ var Semantizer_Relations = (function () {
                     sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
                     self.superClassOptionsByClass[classLabel] = sortedParentOptions;
                 }
-                var nodeLabel = Semantizer_Classes.getClassLabel(classification.classKind == "existingClass" ? classification.classSource : Semantizer.currentSource, classLabel);
+                var nodeLabel = Semantizer_Classes.getSourcePrefixedLabel(classification.classKind == "existingClass" ? classification.classSource : Semantizer.currentSource, classLabel);
                 linkClasses.push({
                     label: classLabel,
-                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
+                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     isEvent: aiProposalsKey == "events",
                     aiProposalsKey: aiProposalsKey,
                     ringRank: linkRingOrder.indexOf(aiProposalsKey),
@@ -126,7 +126,7 @@ var Semantizer_Relations = (function () {
                 id: classNodeId,
                 label: linkClass.nodeLabel,
                 shape: classLegendItem.shape,
-                color: Semantizer_Classes.classKindColors[linkClass.aiProposalsKey],
+                color: Semantizer_Classes.classColorByStep[linkClass.aiProposalsKey],
                 x: classPosition.x,
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,

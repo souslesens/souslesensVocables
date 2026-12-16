@@ -4,62 +4,60 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Steps 1 to 3 of Semantizer: the graph of the classes proposed with their superclass options, and the card of an entry.
+ * Steps 1 to 3 of Semantizer: the graph of the classes proposed with their superclass options, and the card of a class proposal.
  * @module Semantizer_Classes
  */
 var Semantizer_Classes = (function () {
     var self = {};
 
-    // the decisions on the entry whose card is shown: { entry, readings, readingIndex, superClassId }
+    // the decisions on the proposal item whose card is shown: { proposalItem, readings, readingIndex, pickedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
-    // the label of a class as the AI Mapping Modeler writes it, prefixed by its source; a class the server
-    // found in none of the upper ontologies keeps its bare label
-    self.getClassLabel = function (source, label) {
+    // a class the server found in none of the upper ontologies keeps its bare label
+    self.getSourcePrefixedLabel = function (source, label) {
         var classLabel = source ? AIMappingModeler.getClassLabelInTool(source, label) : label;
         return classLabel;
     };
 
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
-    self.classKindColors = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
+    self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
 
     // the color of a class of steps 1 to 3 by its label, blue for any other class
-    self.getClassKindColor = function (classLabel) {
-        var classKindColor = self.classKindColors[self.getClassKind(classLabel)];
-        return classKindColor;
+    self.getClassColor = function (classLabel) {
+        var classColor = self.classColorByStep[self.getClassStep(classLabel)];
+        return classColor;
     };
 
-    // the key of classKindColors of a class by its label
-    self.getClassKind = function (classLabel) {
-        var classStepKey = ["masterData", "coreReferenceData", "events"].find(function (aiProposalsKey) {
-            var stepProposals = Semantizer.decidedSemantizer[aiProposalsKey];
+    self.getClassStep = function (classLabel) {
+        var classStep = ["masterData", "coreReferenceData", "events"].find(function (stepName) {
+            var stepProposals = Semantizer.decidedSemantizer[stepName];
             return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem, stepProposals) == classLabel);
         });
-        var classKind = classStepKey || "upperClass";
+        var classKind = classStep || "upperClass";
         return classKind;
     };
 
-    // every node and edge the graphs of the steps may draw, by legend key, in the order of the legend
+    // every node and edge the graphs of the steps may draw, in the order of the legend
     self.getStepLegendItems = function () {
-        var classKindLabels = { masterData: "Master data", coreReferenceData: "Core reference data", events: "Orchestration class", upperClass: "Class of the upper ontologies" };
+        var classStepLabels = { masterData: "Master data", coreReferenceData: "Core reference data", events: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         var stepLegendItems = {
-            entry: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
-            unclassifiedEntry: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
-            newClass: { section: "nodes", label: "Proposed class", color: self.classKindColors[workflowStep.aiProposalsKey], swatch: "box" },
-            importedClass: { section: "nodes", label: "Existing class", color: self.classKindColors[workflowStep.aiProposalsKey], swatch: "frame" },
+            proposalData: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
+            unclassifiedProposal: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
+            newClass: { section: "nodes", label: "Proposed class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "box" },
+            existingClass: { section: "nodes", label: "Existing class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "frame" },
             table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
-            masterData: { section: "nodes", label: classKindLabels.masterData, color: self.classKindColors.masterData, swatch: "box" },
-            coreReferenceData: { section: "nodes", label: classKindLabels.coreReferenceData, color: self.classKindColors.coreReferenceData, swatch: "box" },
-            events: { section: "nodes", label: "Orchestration class", color: self.classKindColors.events, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.events, swatch: "frame" },
+            masterData: { section: "nodes", label: classStepLabels.masterData, color: self.classColorByStep.masterData, swatch: "box" },
+            coreReferenceData: { section: "nodes", label: classStepLabels.coreReferenceData, color: self.classColorByStep.coreReferenceData, swatch: "box" },
+            events: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
-            upperClass: { section: "nodes", label: "Upper class", color: self.classKindColors.upperClass, swatch: "box" },
+            upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
             columnTarget: { section: "nodes", label: "Value class", color: self.getLegendItem("Class").color, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "box" },
             valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueColumnColor, swatch: "ellipse" },
@@ -76,8 +74,8 @@ var Semantizer_Classes = (function () {
     };
 
     // after the canvas of vis.js, which would cover a legend added before it
-    // extraEdgeItems follow the edges of the step, as the superclasses the arrows of a focused class are proposed under
-    self.renderStepLegend = function (legendKeys, extraEdgeItems) {
+    // superClassAssumptionLegendItems follow the edges of the step, as the superclasses the edges of a focused class are proposed under
+    self.renderStepLegend = function (legendKeys, superClassAssumptionLegendItems) {
         var legendItems = { nodes: [], edges: [] };
         var stepLegendItemEntries = Object.entries(self.getStepLegendItems());
         stepLegendItemEntries.forEach(function ([legendKey, stepLegendItem]) {
@@ -92,7 +90,7 @@ var Semantizer_Classes = (function () {
             }
             legendItems[stepLegendItem.section].push(legendItem);
         });
-        legendItems.edges = legendItems.edges.concat(extraEdgeItems || []);
+        legendItems.edges = legendItems.edges.concat(superClassAssumptionLegendItems || []);
         // drawn again on each click of a class: a legend the user closed stays closed
         var shownLegend = LegendOverlayWidget.instances[Semantizer.graphDivId];
         var isLegendExpanded = shownLegend ? shownLegend.expanded : true;
@@ -101,19 +99,19 @@ var Semantizer_Classes = (function () {
     };
 
     // the nodes look as the mapping graph draws a column and a class
-    self.getLegendItem = function (label) {
-        var legendItem = AIMappingModeler.legendItemsArray.find((legendItemOfMapping) => legendItemOfMapping.label == label);
+    self.getLegendItem = function (nodeType) {
+        var legendItem = AIMappingModeler.legendItemsArray.find((legendItemOfMapping) => legendItemOfMapping.label == nodeType);
         return legendItem;
     };
 
-    // a proposal saved before the readings holds no reading: its class is the entry itself
+    // a proposal saved before the readings holds no reading: its class is the proposal item itself
     self.getReadings = function (proposalItem) {
-        var defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: proposalItem.definition, classKey: proposalItem.label };
-        var readings = proposalItem.readings || [defaultReading];
+        var proposalAsReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: proposalItem.definition, classKey: proposalItem.label };
+        var readings = proposalItem.readings || [proposalAsReading];
         return readings;
     };
 
-    // the index among its readings of the reading decided for an entry, the first one while undecided
+    // the index among its readings of the reading decided for a proposal item, the first one while undecided
     self.getDecidedReadingIndex = function (proposalItem) {
         var decidedReadingId = proposalItem.decision ? proposalItem.decision.readingId : null;
         var readingIndex = self.getReadings(proposalItem).findIndex((reading) => reading.id == decidedReadingId);
@@ -124,12 +122,12 @@ var Semantizer_Classes = (function () {
     // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
     self.getLocalClass = function (parentOption) {
         var localClasses = Semantizer.currentStepProposals.localClasses || [];
-        var localClass = localClasses.find((candidateClass) => candidateClass.label == parentOption.parentId) || null;
+        var localClass = localClasses.find((localClassItem) => localClassItem.label == parentOption.parentId) || null;
         return localClass;
     };
 
     // the classification of the reading chosen, the one the data point to most until a choice is applied
-    self.getClassification = function (proposalItem, readingIndex) {
+    self.getReadingClassification = function (proposalItem, readingIndex) {
         var reading = self.getReadings(proposalItem)[readingIndex];
         var classificationByClass = Semantizer.currentStepProposals.classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
@@ -140,17 +138,17 @@ var Semantizer_Classes = (function () {
     };
 
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
-    // them; a proposal saved without tables takes those step 3 found for its class, else the entry label
-    self.getEntryDataNames = function (proposalItem) {
-        var stepThreeTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem, Semantizer.currentStepProposals)];
-        var dataNames = [proposalItem.tables, proposalItem.columns, stepThreeTables].find((names) => names && names.length > 0);
+    // them; a proposal saved without tables takes those step 3 found for its class, else the proposal label
+    self.getProposalDataNames = function (proposalItem) {
+        var eventsStepTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem, Semantizer.currentStepProposals)];
+        var dataNames = [proposalItem.tables, proposalItem.columns, eventsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
         return dataNames || [proposalItem.label];
     };
 
-    // drawn as the mapping graph draws a mapped column: the entry at the bottom, its class above it, and for a new class
-    // its possible superclasses above the class, dashed until one is applied, one tree per entry
+    // drawn as the mapping graph draws a mapped column: the proposal data node at the bottom, its class above it, and for a new class
+    // its possible superclasses above the class, dashed until one is applied, one tree per proposal item
     self.drawStepGraph = function () {
-        // only the mapping step has its legend, its list and its back button over the graph
+        // the legend of the last step, the mapping list and its back button
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "links") {
@@ -163,13 +161,13 @@ var Semantizer_Classes = (function () {
         var columnLegendItem = self.getLegendItem("Column");
         var nodes = [];
         var edges = [];
-        var legendKeys = new Set(["entry"]);
+        var legendKeys = new Set(["proposalData"]);
         // the left edge of the next tree
-        var treeX = 0;
+        var nextTreeLeftX = 0;
         Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
-            var classification = self.getClassification(proposalItem, self.getDecidedReadingIndex(proposalItem));
-            var isImportedClass = classification.classKind == "existingClass";
+            var classification = self.getReadingClassification(proposalItem, self.getDecidedReadingIndex(proposalItem));
+            var isExistingClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
             // an applied superclass leaves the other options out
@@ -178,81 +176,81 @@ var Semantizer_Classes = (function () {
             }
             // the tree is centered in its own slots, so that its options never reach into the tree before it
             var treeWidth = Math.max(1, parentOptions.length) * Semantizer.superClassSpacing;
-            var treeCenterX = treeX + treeWidth / 2;
-            treeX += treeWidth;
-            var entryNodeId = "entry|" + proposalItem.label;
-            var entryDataNames = self.getEntryDataNames(proposalItem);
+            var treeCenterX = nextTreeLeftX + treeWidth / 2;
+            nextTreeLeftX += treeWidth;
+            var proposalDataNodeId = "proposalData|" + proposalItem.label;
+            var proposalDataNames = self.getProposalDataNames(proposalItem);
             nodes.push({
-                id: entryNodeId,
-                label: entryDataNames[0],
+                id: proposalDataNodeId,
+                label: proposalDataNames[0],
                 shape: columnLegendItem.shape,
                 color: columnLegendItem.color,
                 x: treeCenterX,
                 y: 200,
-                // an entry the model could not classify is no class yet
+                // a proposal the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { id: entryNodeId, label: proposalItem.label, type: "Column", proposalId: proposalItem.id },
-                title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + entryDataNames.join(", ")]),
+                data: { id: proposalDataNodeId, label: proposalItem.label, type: "Column", proposalId: proposalItem.id },
+                title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalDataNames.join(", ")]),
             });
             if (isUnclassified) {
-                legendKeys.add("unclassifiedEntry");
+                legendKeys.add("unclassifiedProposal");
                 return;
             }
-            legendKeys.add(isImportedClass ? "importedClass" : "newClass");
+            legendKeys.add(isExistingClass ? "existingClass" : "newClass");
             legendKeys.add("rdfType");
-            var classLabel = isImportedClass
-                ? self.getClassLabel(classification.classSource, classification.classLabel)
-                : self.getClassLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
-            var classNodeId = entryNodeId + "|class";
+            var classLabel = isExistingClass
+                ? self.getSourcePrefixedLabel(classification.classSource, classification.classLabel)
+                : self.getSourcePrefixedLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
+            var classNodeId = proposalDataNodeId + "|class";
             nodes.push({
                 id: classNodeId,
                 label: classLabel,
                 shape: classLegendItem.shape,
-                color: self.classKindColors[Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey],
+                color: self.classColorByStep[Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey],
                 x: treeCenterX,
                 y: 0,
-                borderWidth: isImportedClass ? 3 : 1,
-                data: { id: isImportedClass ? classification.classId : classNodeId, label: classLabel, type: "Class", proposalId: proposalItem.id },
+                borderWidth: isExistingClass ? 3 : 1,
+                data: { id: isExistingClass ? classification.classId : classNodeId, label: classLabel, type: "Class", proposalId: proposalItem.id },
             });
-            edges.push(AIMappingColumnsGraph.getClassEdge(entryNodeId, classNodeId, "", "rdf:type"));
+            edges.push(AIMappingColumnsGraph.getClassEdge(proposalDataNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
-            parentOptions.forEach(function (parentOption, parentIndex) {
-                var parentNodeId = classNodeId + "|" + parentOption.parentId;
-                var parentLabel = self.getClassLabel(parentOption.parentSource, parentOption.parentLabel);
-                var parentX = treeCenterX + (parentIndex - (parentOptions.length - 1) / 2) * Semantizer.superClassSpacing;
+            parentOptions.forEach(function (parentOption, parentOptionIndex) {
+                var superClassNodeId = classNodeId + "|" + parentOption.parentId;
+                var superClassLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
+                var superClassX = treeCenterX + (parentOptionIndex - (parentOptions.length - 1) / 2) * Semantizer.superClassSpacing;
                 nodes.push({
-                    id: parentNodeId,
-                    label: parentLabel,
+                    id: superClassNodeId,
+                    label: superClassLabel,
                     shape: classLegendItem.shape,
-                    color: self.classKindColors.upperClass,
-                    x: parentX,
+                    color: self.classColorByStep.upperClass,
+                    x: superClassX,
                     y: -200,
-                    data: { id: parentOption.parentId, label: parentLabel, type: "Class" },
+                    data: { id: parentOption.parentId, label: superClassLabel, type: "Class" },
                 });
-                var isApplied = decision.superClassId == parentOption.parentId;
+                var isAppliedSuperClass = decision.superClassId == parentOption.parentId;
                 legendKeys.add("upperClass");
-                legendKeys.add(isApplied ? "subClassOf" : "possibleSuperClass");
-                var optionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, parentNodeId, isApplied ? "" : parentOption.probability + "%", "rdfs:subClassOf");
-                optionEdge.dashes = !isApplied;
-                optionEdge.title = self.getTooltip([parentOption.definition, parentOption.impact]);
-                edges.push(optionEdge);
+                legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
+                var superClassOptionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
+                superClassOptionEdge.dashes = !isAppliedSuperClass;
+                superClassOptionEdge.title = self.getTooltip([parentOption.definition, parentOption.impact]);
+                edges.push(superClassOptionEdge);
                 // a local class shows its own superclass above it
                 var localClass = self.getLocalClass(parentOption);
                 if (!localClass) {
                     return;
                 }
-                var localSuperClassNodeId = parentNodeId + "|" + localClass.superClassId;
-                var localSuperClassLabel = self.getClassLabel(localClass.superClassSource, localClass.superClassLabel);
+                var localSuperClassNodeId = superClassNodeId + "|" + localClass.superClassId;
+                var localSuperClassLabel = self.getSourcePrefixedLabel(localClass.superClassSource, localClass.superClassLabel);
                 nodes.push({
                     id: localSuperClassNodeId,
                     label: localSuperClassLabel,
                     shape: classLegendItem.shape,
-                    color: self.classKindColors.upperClass,
-                    x: parentX,
+                    color: self.classColorByStep.upperClass,
+                    x: superClassX,
                     y: -400,
                     data: { id: localClass.superClassId, label: localSuperClassLabel, type: "Class" },
                 });
-                edges.push(AIMappingColumnsGraph.getClassEdge(parentNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
+                edges.push(AIMappingColumnsGraph.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
             });
         });
 
@@ -261,7 +259,7 @@ var Semantizer_Classes = (function () {
         }
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
-            onclickFn: self.showEntryCard,
+            onclickFn: self.showClassCard,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
@@ -270,7 +268,7 @@ var Semantizer_Classes = (function () {
             if (Semantizer.stepGraph == stepGraph) {
                 self.renderStepLegend(legendKeys);
             }
-            self.setStartView(stepGraph, Date.now());
+            self.setStepGraphStartView(stepGraph, Date.now());
         });
     };
 
@@ -285,24 +283,24 @@ var Semantizer_Classes = (function () {
 
     // the network fits its whole extent several times after its opening, too far out to read: the view is set on the
     // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
-    self.setStartView = function (stepGraph, startViewTime) {
+    self.setStepGraphStartView = function (stepGraph, drawStartTime) {
         var startViewScale = 0.8;
         // in ms, the time the graph takes to end the fits of its opening
         var startViewDuration = 4000;
-        if (Semantizer.stepGraph != stepGraph || Date.now() - startViewTime > startViewDuration) {
+        if (Semantizer.stepGraph != stepGraph || Date.now() - drawStartTime > startViewDuration) {
             return;
         }
         var graphWidth = $("#" + Semantizer.graphDivId).width();
         stepGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
         stepGraph.network.once("afterDrawing", function () {
-            self.setStartView(stepGraph, startViewTime);
+            self.setStepGraphStartView(stepGraph, drawStartTime);
         });
     };
 
-    // the classification decided for one entry of steps 1 to 3, read in its own step: the links graph shows the proposals of step 4
+    // the classification decided for one proposal item of steps 1 to 3, read in its own step: the relations graph shows the proposals of step 4
     self.getDecidedClassification = function (proposalItem, stepProposals) {
         var reading = proposalItem.readings ? proposalItem.readings[self.getDecidedReadingIndex(proposalItem)] : null;
-        // a proposal saved before the readings: its class is the entry itself, as the server reads it
+        // a proposal saved before the readings: its class is the proposal item itself, as the server reads it
         if (!reading) {
             return {};
         }
@@ -310,7 +308,7 @@ var Semantizer_Classes = (function () {
         return classification;
     };
 
-    // the label the links of the server name the class of an entry by: its class, or the entry itself while unclassified
+    // the label the relations of the server name the class of a proposal item by: its class, or the proposal item itself while unclassified
     self.getDecidedClassLabel = function (proposalItem, stepProposals) {
         var classification = self.getDecidedClassification(proposalItem, stepProposals);
         var isClassNamed = classification.classKind == "newClass" || classification.classKind == "existingClass";
@@ -318,17 +316,17 @@ var Semantizer_Classes = (function () {
         return classLabel;
     };
 
-    // the proposal item an entry or a class node draws, null for any other node or edge, or one no longer in the proposals
+    // the proposal item a proposal data node or a class node draws, null for any other node or edge, or one no longer in the proposals
     self.getNodeProposalItem = function (nodeOrEdge) {
         if (!nodeOrEdge || !nodeOrEdge.data || !nodeOrEdge.data.proposalId) {
             return null;
         }
         var stepItems = Semantizer.getStepItems(Semantizer.currentStepProposals);
-        var proposalItem = stepItems.find((stepItem) => stepItem.id == nodeOrEdge.data.proposalId);
+        var proposalItem = stepItems.find((stepProposalItem) => stepProposalItem.id == nodeOrEdge.data.proposalId);
         return proposalItem || null;
     };
 
-    self.showEntryCard = function (node) {
+    self.showClassCard = function (node) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.getNodeProposalItem(node);
         // a superclass, an edge or the blank canvas
@@ -337,113 +335,113 @@ var Semantizer_Classes = (function () {
         }
         var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
         Semantizer_RelationCard.currentLinkCard = null;
-        self.currentClassCard = { entry: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), superClassId: superClassId };
-        self.renderEntryCard();
+        self.currentClassCard = { proposalItem: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), pickedSuperClassId: superClassId };
+        self.renderClassCard();
     };
 
-    // the card of one entry: what one of its rows denotes, laid out from the data its evidence query read, then the
+    // the card of one class proposal: what one of its rows denotes, laid out from the data its evidence query read, then the
     // superclass of its class under the reading chosen
-    self.renderEntryCard = function () {
-        var card = self.currentClassCard;
-        var entry = card.entry;
+    self.renderClassCard = function () {
+        var classCard = self.currentClassCard;
+        var proposalItem = classCard.proposalItem;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
-        var classification = self.getClassification(entry, card.readingIndex);
-        var localClassLabel = (classification.classKind == "newClass" && classification.classLabel) || entry.label;
-        var classLabel = self.getClassLabel(Semantizer.currentSource, localClassLabel);
+        var classification = self.getReadingClassification(proposalItem, classCard.readingIndex);
+        var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || proposalItem.label;
+        var classLabel = self.getSourcePrefixedLabel(Semantizer.currentSource, bareClassLabel);
         var headerPanel = $("<div class='masterData-panel'>");
         headerPanel.append(
             $("<span class='masterData-class'>").text(classLabel),
             Semantizer_Relations.getFieldsTable([
-                ["Definition", entry.definition],
-                ["Tables", (entry.tables || []).join(", ")],
-                ["Columns", (entry.columns || []).join(", ")],
-                ["Also claimed", (entry.contestedTables || []).join(", ")],
-                ["Data", entry.hasNoData ? "none, no relation" : null],
+                ["Definition", proposalItem.definition],
+                ["Tables", (proposalItem.tables || []).join(", ")],
+                ["Columns", (proposalItem.columns || []).join(", ")],
+                ["Also claimed", (proposalItem.contestedTables || []).join(", ")],
+                ["Data", proposalItem.hasNoData ? "none, no relation" : null],
             ]),
         );
         cardDiv.append(headerPanel);
 
-        var stepNumber = 1;
-        // a proposal saved before the readings shared the class of the entry: each reading has its own class, picked first
-        var readingClassKeys = new Set(card.readings.map((reading) => reading.classKey));
-        var isReadingPickedFirst = readingClassKeys.size > 1;
-        if (card.readings.length > 1 && !isReadingPickedFirst) {
-            var rowsDiv = $("<div class='masterData-stepContent'>");
-            rowsDiv.append($("<div class='masterData-step'>").text("One row is"));
-            card.readings.forEach(function (reading) {
+        var cardSectionNumber = 1;
+        // a proposal saved before the readings shared the class of the proposal: each reading has its own class, picked first
+        var readingClassLabels = new Set(classCard.readings.map((reading) => reading.classKey));
+        var hasClassPerReading = readingClassLabels.size > 1;
+        if (classCard.readings.length > 1 && !hasClassPerReading) {
+            var readingListDiv = $("<div class='masterData-stepContent'>");
+            readingListDiv.append($("<div class='masterData-step'>").text("One row is"));
+            classCard.readings.forEach(function (reading) {
                 var readingBox = $("<div class='masterData-readingBox'>").append(
                     $("<div>").append($("<b>").text(reading.label + ": "), $("<span>").text(self.getRowIsText(reading))),
-                    self.getReadingEvidence(reading),
+                    self.getReadingDetails(reading),
                 );
-                rowsDiv.append(readingBox);
+                readingListDiv.append(readingBox);
             });
-            cardDiv.append(rowsDiv);
+            cardDiv.append(readingListDiv);
         }
-        if (isReadingPickedFirst) {
-            var readingsDiv = $("<div class='masterData-stepContent'>");
-            readingsDiv.append(self.getStepTitle(stepNumber, "One row is"));
-            stepNumber++;
-            card.readings.forEach(function (reading, readingIndex) {
+        if (hasClassPerReading) {
+            var readingChoiceDiv = $("<div class='masterData-stepContent'>");
+            readingChoiceDiv.append(self.getCardSectionTitle(cardSectionNumber, "One row is"));
+            cardSectionNumber++;
+            classCard.readings.forEach(function (reading, readingIndex) {
                 var titleElements = [$("<span>").text(reading.label)];
                 // the first reading is the one the data point to most
                 if (readingIndex == 0) {
                     titleElements.push($("<span class='masterData-badge'>").text("Data point here"));
                 }
                 var readingBox = $("<div class='masterData-readingBox'>").append(
-                    self.getOptionButton(readingIndex == card.readingIndex, titleElements, [["", self.getRowIsText(reading)]], function () {
-                        self.pickEntryCardReading(card, readingIndex);
+                    self.getOptionButton(readingIndex == classCard.readingIndex, titleElements, [["", self.getRowIsText(reading)]], function () {
+                        self.pickClassCardReading(classCard, readingIndex);
                     }),
-                    self.getReadingEvidence(reading),
+                    self.getReadingDetails(reading),
                 );
-                readingsDiv.append(readingBox);
+                readingChoiceDiv.append(readingBox);
             });
-            cardDiv.append(readingsDiv);
+            cardDiv.append(readingChoiceDiv);
         }
 
         var superClassDiv = $("<div class='masterData-stepContent'>");
-        superClassDiv.append(self.getStepTitle(stepNumber, "Superclass"));
-        var writtenText = "nothing chosen yet";
-        var isChoiceOpen = classification.classKind == "newClass";
+        superClassDiv.append(self.getCardSectionTitle(cardSectionNumber, "Superclass"));
+        var willBeWrittenText = "nothing chosen yet";
+        var isSuperClassChoiceOpen = classification.classKind == "newClass";
         if (classification.classKind == "existingClass") {
-            var importedLabel = self.getClassLabel(classification.classSource, classification.classLabel);
-            superClassDiv.append($("<div class='masterData-note'>").text(importedLabel + " already denotes it: taken as it is, no new class and no superclass."));
-            writtenText = classLabel + " is " + importedLabel;
-        } else if (!isChoiceOpen) {
+            var existingClassLabel = self.getSourcePrefixedLabel(classification.classSource, classification.classLabel);
+            superClassDiv.append($("<div class='masterData-note'>").text(existingClassLabel + " already denotes it: taken as it is, no new class and no superclass."));
+            willBeWrittenText = classLabel + " is " + existingClassLabel;
+        } else if (!isSuperClassChoiceOpen) {
             superClassDiv.append($("<div class='masterData-note'>").text("Not classified: " + classification.reason));
         } else {
             classification.parentOptions.forEach(function (parentOption) {
-                var parentLabel = self.getClassLabel(parentOption.parentSource, parentOption.parentLabel);
-                var isSelected = card.superClassId == parentOption.parentId;
+                var parentLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
+                var isSelected = classCard.pickedSuperClassId == parentOption.parentId;
                 if (isSelected) {
-                    writtenText = classLabel + " subClassOf " + parentLabel;
+                    willBeWrittenText = classLabel + " subClassOf " + parentLabel;
                 }
                 var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", parentOption.probability + "%");
-                var probability = $("<div class='masterData-probability'>").append(
+                var probabilityGauge = $("<div class='masterData-probability'>").append(
                     $("<div class='masterData-probabilityBar'>").append(probabilityFill),
                     $("<span>").text(parentOption.probability + "%"),
                 );
                 var localClass = self.getLocalClass(parentOption);
                 // a reading named only when the row may denote several things
                 var superClassFields = [
-                    ["If a row is", parentOption.readings && card.readings.length > 1 ? parentOption.readings.join(", ") : null],
+                    ["If a row is", parentOption.readings && classCard.readings.length > 1 ? parentOption.readings.join(", ") : null],
                     ["Under", localClass ? localClass.superClassLabel : null],
                     ["Impact", parentOption.impact],
                 ];
-                var superClassButton = self.getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probability], superClassFields, function () {
-                    self.pickEntryCardSuperClass(card, parentOption.parentId);
+                var superClassButton = self.getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probabilityGauge], superClassFields, function () {
+                    self.pickClassCardSuperClass(classCard, parentOption.parentId);
                 });
-                superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == card.pointedSuperClassId));
+                superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == classCard.pointedSuperClassId));
             });
         }
         cardDiv.append(superClassDiv);
 
         var split = classification.split;
-        if (split && !entry.decision) {
-            var splitParentLabel = self.getClassLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
+        if (split && !proposalItem.decision) {
+            var splitParentLabel = self.getSourcePrefixedLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
             var splitButton = $("<button type='button' class='masterData-applyButton'>").text("Split into two classes");
             splitButton.on("click", function () {
-                Semantizer.changeProposalByHand("split_entry", { entry: entry.label });
+                Semantizer.changeProposalByHand("split_entry", { entry: proposalItem.label });
             });
             cardDiv.append(
                 $("<div class='masterData-stepContent'>").append(
@@ -458,39 +456,39 @@ var Semantizer_Classes = (function () {
         }
 
         var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
-        applyButton.prop("disabled", isChoiceOpen && !card.superClassId);
+        applyButton.prop("disabled", isSuperClassChoiceOpen && !classCard.pickedSuperClassId);
         applyButton.on("click", function () {
-            Semantizer.applyClassDecision(entry, { readingIndex: card.readingIndex, superClassId: card.superClassId });
+            Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: classCard.pickedSuperClassId });
         });
-        // nothing written yet: every superclass goes on to the links, which settle it
-        var leaveOpenButton = $("<button type='button' class='masterData-applyButton'>").text("Leave open until the relations");
-        leaveOpenButton.prop("disabled", !isChoiceOpen || Boolean(entry.decision));
-        leaveOpenButton.on("click", function () {
-            Semantizer.applyClassDecision(entry, { readingIndex: card.readingIndex, superClassId: null, isLeftToLinks: true });
+        // nothing written yet: every superclass goes on to the relations, which settle it
+        var leaveToRelationsButton = $("<button type='button' class='masterData-applyButton'>").text("Leave open until the relations");
+        leaveToRelationsButton.prop("disabled", !isSuperClassChoiceOpen || Boolean(proposalItem.decision));
+        leaveToRelationsButton.on("click", function () {
+            Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: null, isLeftToLinks: true });
         });
-        if (entry.decision && entry.decision.isLeftToLinks) {
-            writtenText = "nothing yet, the relations settle the superclass";
+        if (proposalItem.decision && proposalItem.decision.isLeftToLinks) {
+            willBeWrittenText = "nothing yet, the relations settle the superclass";
         }
-        // back to the options of the AI, the upper class taken as the class included
-        var isClassReplaced = Boolean(entry.isClassReplaced);
+        // also undoes a class replaced by hand
+        var isClassReplaced = Boolean(proposalItem.isClassReplaced);
         // on a class born of a split, the undo gives the split back to the class it came from
-        var undoButton = $("<button type='button' class='masterData-applyButton'>").text(entry.splitFrom ? "Undo the split" : "Undo the choice");
-        undoButton.prop("disabled", !entry.decision && !isClassReplaced && !entry.splitFrom);
+        var undoButton = $("<button type='button' class='masterData-applyButton'>").text(proposalItem.splitFrom ? "Undo the split" : "Undo the choice");
+        undoButton.prop("disabled", !proposalItem.decision && !isClassReplaced && !proposalItem.splitFrom);
         undoButton.on("click", function () {
-            Semantizer.changeProposalByHand("undo_decision", { entry: entry.label });
+            Semantizer.changeProposalByHand("undo_decision", { entry: proposalItem.label });
         });
         var footer = $("<div class='masterData-footer'>");
         footer.append(
-            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written"), $("<span>").text(writtenText)),
-            $("<div class='masterData-footerButtons'>").append(undoButton, leaveOpenButton, applyButton),
+            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written"), $("<span>").text(willBeWrittenText)),
+            $("<div class='masterData-footerButtons'>").append(undoButton, leaveToRelationsButton, applyButton),
         );
         cardDiv.append(footer);
-        Semantizer.openCard(entry.label);
+        Semantizer.openCard(proposalItem.label);
     };
 
-    self.getStepTitle = function (stepNumber, title) {
-        var stepTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(stepNumber), $("<span>").text(title));
-        return stepTitle;
+    self.getCardSectionTitle = function (sectionNumber, title) {
+        var cardSectionTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(sectionNumber), $("<span>").text(title));
+        return cardSectionTitle;
     };
 
     self.getOptionButton = function (isSelected, titleElements, fields, onPick) {
@@ -501,8 +499,8 @@ var Semantizer_Classes = (function () {
     };
 
     // one box per reading: what the data say, its example rows and the question for the business folded under it
-    self.getReadingEvidence = function (reading) {
-        var readingEvidence = $("<div class='masterData-readingEvidence'>");
+    self.getReadingDetails = function (reading) {
+        var readingDetailsDiv = $("<div class='masterData-readingEvidence'>");
         var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer_Relations.getFieldsTable([["In the data", reading.inData]]));
         if (reading.example) {
             var exampleTable = $("<table class='masterData-evidenceTable'>");
@@ -515,22 +513,21 @@ var Semantizer_Classes = (function () {
             moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
         }
         moreDetails.append(Semantizer_Relations.getFieldsTable([["Ask the business", reading.askBusiness]]));
-        readingEvidence.append(moreDetails);
-        return readingEvidence;
+        readingDetailsDiv.append(moreDetails);
+        return readingDetailsDiv;
     };
 
-    self.pickEntryCardReading = function (card, readingIndex) {
-        card.readingIndex = readingIndex;
-        card.superClassId = null;
-        self.renderEntryCard();
+    self.pickClassCardReading = function (classCard, readingIndex) {
+        classCard.readingIndex = readingIndex;
+        classCard.pickedSuperClassId = null;
+        self.renderClassCard();
     };
 
-    self.pickEntryCardSuperClass = function (card, superClassId) {
-        card.superClassId = superClassId;
-        self.renderEntryCard();
+    self.pickClassCardSuperClass = function (classCard, superClassId) {
+        classCard.pickedSuperClassId = superClassId;
+        self.renderClassCard();
     };
 
-    // what one row is under a reading, without the "One row is" its title already says
     self.getRowIsText = function (reading) {
         // the start a reading of the model repeats, which the card already writes
         var rowIsPrefixRegex = /^one row is\s+/i;
@@ -538,18 +535,18 @@ var Semantizer_Classes = (function () {
         return rowIsText;
     };
 
-    // the reading a change acts on: the one picked on the card of the entry, else the one decided, else the first
-    self.getEntryReadingIndex = function (proposalItem) {
-        var isCardOfEntry = Boolean(self.currentClassCard) && self.currentClassCard.entry.label == proposalItem.label;
-        var readingIndex = isCardOfEntry ? self.currentClassCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
+    // the reading a change acts on: the one picked on the class card, else the one decided, else the first
+    self.getReadingIndexToChange = function (proposalItem) {
+        var isClassCardOfProposal = Boolean(self.currentClassCard) && self.currentClassCard.proposalItem.label == proposalItem.label;
+        var readingIndex = isClassCardOfProposal ? self.currentClassCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
         return readingIndex;
     };
 
-    self.renameEntry = function () {
+    self.renameClass = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_GraphPopupMenu.popupMenuEntry;
-        var readingIndex = self.getEntryReadingIndex(proposalItem);
-        var classification = self.getClassification(proposalItem, readingIndex);
+        var readingIndex = self.getReadingIndexToChange(proposalItem);
+        var classification = self.getReadingClassification(proposalItem, readingIndex);
         var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
         if (!newLabel) {
             return;
@@ -558,7 +555,7 @@ var Semantizer_Classes = (function () {
         Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, newLabel: newLabel });
     };
 
-    self.removeEntry = function () {
+    self.removeProposalItem = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = Semantizer_GraphPopupMenu.popupMenuEntry;
         if (!confirm("Remove " + proposalItem.label + " from the proposals?")) {

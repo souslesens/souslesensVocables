@@ -77,11 +77,11 @@ var Semantizer_AllProposalsTable = (function () {
             if (proposalNodes.length == 0) {
                 return UI.message(findingTarget.proposalItem.label + " is no longer in the proposals");
             }
-            Semantizer_Classes.showEntryCard(proposalNodes[0]);
+            Semantizer_Classes.showClassCard(proposalNodes[0]);
             if (suggestionChip) {
-                Semantizer_Classes.currentClassCard.superClassId = suggestionChip.parentId;
+                Semantizer_Classes.currentClassCard.pickedSuperClassId = suggestionChip.parentId;
                 Semantizer_Classes.currentClassCard.pointedSuperClassId = suggestionChip.parentId;
-                Semantizer_Classes.renderEntryCard();
+                Semantizer_Classes.renderClassCard();
             }
         }
         var pointedOption = $("#semantizer_card .masterData-pointed")[0];

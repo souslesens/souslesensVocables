@@ -520,7 +520,7 @@ var Semantizer = (function () {
         }
         if (workflowStep.aiProposalsKey != "mapping") {
             var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("Everything the AI found");
-            findingsButton.on("click", Semantizer_AllProposalsTable.showAiFindings);
+            findingsButton.on("click", Semantizer_AllProposalsTable.showAllProposalsTable);
             helpPanel.append(findingsButton);
         }
         if (workflowStep.aiProposalsKey == "links") {
@@ -551,7 +551,7 @@ var Semantizer = (function () {
         // Export.dataTable is shared: another datatable opened since may have replaced the findings
         var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".aiFindings-table:visible");
         if (isFindingsTableOpen) {
-            var findingRows = Semantizer_AllProposalsTable.getAiFindingRows();
+            var findingRows = Semantizer_AllProposalsTable.getAllProposalsTableRows();
             Export.dataTable.clear().rows.add(findingRows).draw(false);
         }
         var changedStepIndex = self.workflowSteps.findIndex((workflowStep) => workflowStep.aiProposalsKey == aiProposalsKey);

@@ -35,9 +35,9 @@ var Semantizer_Relations = (function () {
     // between the label and its superclass button, and between the button and the border of the box
     self.superClassButtonGap = 5;
 
-    // the explanation panel of the links step: the classes of steps 1 to 3 with their superclasses, the links between them
-    self.showLinksExplanation = function (explanation) {
-        explanation.prepend(
+    // the help panel of the links step: the classes of steps 1 to 3 with their superclasses, the links between them
+    self.showLinksHelpPanel = function (helpPanel) {
+        helpPanel.prepend(
             $("<div class='masterData-note'>").append(
                 $("<div>").text("- Click a class: it alone with its relations"),
                 $("<div>").text("- Click outside: all classes again"),
@@ -46,12 +46,12 @@ var Semantizer_Relations = (function () {
                 $("<div>").text("- Thick arrow: property chosen"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
+        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         var classesWithoutTables = (Semantizer.decidedSemantizer.events || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
-            explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
+            helpPanel.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
-        $("#semantizer_explanation").empty().append(explanation);
+        $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };

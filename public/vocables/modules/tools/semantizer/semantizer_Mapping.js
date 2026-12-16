@@ -25,20 +25,20 @@ var Semantizer_Mapping = (function () {
     };
     self.mappingValueColumnColor = "#dddddd";
 
-    self.showMappingExplanation = function (explanation) {
+    self.showMappingHelpPanel = function (helpPanel) {
         var mappingProposals = Semantizer.currentStepProposals;
-        explanation.prepend(
+        helpPanel.prepend(
             $("<div class='masterData-note'>").append(
                 $("<div>").text("- Click a class: check its mapping, then apply"),
                 $("<div>").text("- Hover a column: what the data shows"),
                 $("<div>").text("- Hover its ?: why the AI chose it"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
+        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         if (mappingProposals.classesWithoutTables.length > 0) {
-            explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingProposals.classesWithoutTables.join(", ") + ": they have no mapping."));
+            helpPanel.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingProposals.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
-        $("#semantizer_explanation").empty().append(explanation);
+        $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };

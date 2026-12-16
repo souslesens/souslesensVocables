@@ -67,7 +67,7 @@ var AIMappingBuild = (function () {
             });
         });
         buildPanel.append(buildButton, $("<div id='aiMappingBuild_report'>"));
-        $("#semantizer_explanation").empty().append(buildPanel);
+        $("#semantizer_helpPanel").empty().append(buildPanel);
     };
 
     // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
@@ -139,7 +139,7 @@ var AIMappingBuild = (function () {
             );
         });
         ontologyPanel.append(writeButton, writtenText);
-        $("#semantizer_explanation").empty().append(ontologyPanel);
+        $("#semantizer_helpPanel").empty().append(ontologyPanel);
         Semantizer.clearStepGraph();
         // the layout and fonts of the Lineage whiteboard
         var visjsOptions = {

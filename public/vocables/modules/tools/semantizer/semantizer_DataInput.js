@@ -138,7 +138,7 @@ var Semantizer_DataInput = (function () {
     self.addDataSourceToMapping = function (sourceType, dataSourceId, dataSourceConfig) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
-                return Semantizer.showExplanation(error);
+                return Semantizer.showHelpMessage(error);
             }
             var sourceConfig = Config.sources[Semantizer.currentSource];
             // the mapping MappingModeler starts a source with
@@ -180,7 +180,7 @@ var Semantizer_DataInput = (function () {
                     }
                 },
                 error: function (saveError) {
-                    Semantizer.showExplanation("Data source not added to the mapping: " + AIColumnClassSuggestion.getErrorText(saveError));
+                    Semantizer.showHelpMessage("Data source not added to the mapping: " + AIColumnClassSuggestion.getErrorText(saveError));
                 },
             });
         });
@@ -212,7 +212,7 @@ var Semantizer_DataInput = (function () {
             openAll: true,
             selectTreeNodeFn: function (event, obj) {
                 if (obj.node.data.type == "csvSource") {
-                    return Semantizer.showExplanation("The AI steps read a database or a SQL schema file, not a CSV file yet.");
+                    return Semantizer.showHelpMessage("The AI steps read a database or a SQL schema file, not a CSV file yet.");
                 }
                 if (obj.node.data.type == "databaseSource" && obj.node.id != Semantizer.currentDatabaseId) {
                     self.openDatabase(obj.node.id);
@@ -319,7 +319,7 @@ var Semantizer_DataInput = (function () {
         $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);
         Semantizer.endAiWait("");
         Semantizer.closeCard();
-        Semantizer.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
+        Semantizer.showHelpMessage("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
         Semantizer.clearStepGraph();
         SemantizerChat.hide();
         Semantizer.prepareSource(databaseId);

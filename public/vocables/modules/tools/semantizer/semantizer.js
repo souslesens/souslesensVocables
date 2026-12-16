@@ -119,12 +119,12 @@ var Semantizer = (function () {
                 $("#semantizer_deleteAllButton").on("click", self.deleteSemantizer);
                 Semantizer_DataInput.readMappingDatabases(function (error) {
                     if (error) {
-                        return self.showExplanation("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
+                        return self.showHelpMessage("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
                     }
                     Semantizer_DataInput.loadDataSourcesJstree();
                     var databaseIds = Object.keys(self.databaseSources);
                     if (databaseIds.length == 0) {
-                        return self.showExplanation(
+                        return self.showHelpMessage(
                             "The mapping of " +
                                 self.currentSource +
                                 " holds no data source yet: right-click databaseSources to add the database the AI reads, or sqlSchemaFiles to add a SQL schema file.",
@@ -133,7 +133,7 @@ var Semantizer = (function () {
                     if (databaseIds.length == 1) {
                         return Semantizer_DataInput.openDatabase(databaseIds[0]);
                     }
-                    self.showExplanation("Click the database the AI reads.");
+                    self.showHelpMessage("Click the database the AI reads.");
                 });
             });
         });
@@ -353,7 +353,7 @@ var Semantizer = (function () {
     self.readProposals = function (databaseId) {
         self.requestProposals(databaseId, function (error, proposals) {
             if (error) {
-                return self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
+                return self.showHelpMessage("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
             }
             // another database was opened meanwhile
             if (self.currentDatabaseId != databaseId) {
@@ -361,7 +361,7 @@ var Semantizer = (function () {
             }
             if (proposals.databaseAnalysisStatus == "failed") {
                 self.endAiWait("");
-                return self.showExplanation("The AI found no keys in this database: " + proposals.databaseAnalysisError);
+                return self.showHelpMessage("The AI found no keys in this database: " + proposals.databaseAnalysisError);
             }
             var masterDataProposals = proposals.decidedSemantizer ? proposals.decidedSemantizer.masterData : null;
             if (proposals.databaseAnalysisStatus == "done" && masterDataProposals) {
@@ -370,7 +370,7 @@ var Semantizer = (function () {
             }
             if (proposals.databaseAnalysisStatus == "done") {
                 self.endAiWait("");
-                return self.showExplanation("The AI found the keys of this database but proposed no master data: open it again to retry.");
+                return self.showHelpMessage("The AI found the keys of this database but proposed no master data: open it again to retry.");
             }
             // running, or not started yet while the preparation is on its way: the end of the analysis comes by socket, see showDatabaseAnalysisStep
         });
@@ -418,8 +418,8 @@ var Semantizer = (function () {
     };
 
     // texts of the model or of the server, never read as html
-    self.showExplanation = function (explanationText) {
-        $("#semantizer_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
+    self.showHelpMessage = function (helpMessage) {
+        $("#semantizer_helpPanel").empty().append($("<div class='masterData-note'>").text(helpMessage));
     };
 
     // the proposals of a step, or the button generating them for a step without proposals yet
@@ -444,7 +444,7 @@ var Semantizer = (function () {
         self.clearStepGraph();
         var runPanel = $("<div class='masterData-panel'>");
         runPanel.append($("<div>").text(workflowStep.generationText), self.getStepRunButton("Propose the " + workflowStep.entryNoun, stepIndex));
-        $("#semantizer_explanation").empty().append(runPanel);
+        $("#semantizer_helpPanel").empty().append(runPanel);
     };
 
     self.clearStepGraph = function () {
@@ -492,7 +492,7 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 self.endAiWait("");
-                self.showExplanation("The " + workflowStep.entryNoun + " are not proposed: " + AIColumnClassSuggestion.getErrorText(error));
+                self.showHelpMessage("The " + workflowStep.entryNoun + " are not proposed: " + AIColumnClassSuggestion.getErrorText(error));
             },
         });
     };
@@ -506,7 +506,7 @@ var Semantizer = (function () {
             var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
             self.endAiWait(workflowStep.label + " proposed in " + totalDuration);
         }
-        var explanation = $("<div class='masterData-panel'>");
+        var helpPanel = $("<div class='masterData-panel'>");
         // step 1 has no route of its own: the master data come with the database analysis, run again by the reset
         if (self.currentStepIndex > 0) {
             var confirmationText = "Propose the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
@@ -516,28 +516,28 @@ var Semantizer = (function () {
                 confirmationText +=
                     "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 6 is not updated.";
             }
-            explanation.append(self.getStepRunButton("Propose them again, their decisions are lost", self.currentStepIndex, confirmationText));
+            helpPanel.append(self.getStepRunButton("Propose them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }
         if (workflowStep.aiProposalsKey != "mapping") {
             var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("Everything the AI found");
             findingsButton.on("click", Semantizer_AllProposalsTable.showAiFindings);
-            explanation.append(findingsButton);
+            helpPanel.append(findingsButton);
         }
         if (workflowStep.aiProposalsKey == "links") {
-            return Semantizer_Relations.showLinksExplanation(explanation);
+            return Semantizer_Relations.showLinksHelpPanel(helpPanel);
         }
         if (workflowStep.aiProposalsKey == "mapping") {
-            return Semantizer_Mapping.showMappingExplanation(explanation);
+            return Semantizer_Mapping.showMappingHelpPanel(helpPanel);
         }
-        explanation.prepend(
+        helpPanel.prepend(
             $("<div class='masterData-note'>").append(
                 $("<div>").text("- Click: decide the class"),
                 $("<div>").text("- Right click: change, rename, remove"),
                 $("<div>").text("- Undecided: kept for later"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterData.domain)));
-        $("#semantizer_explanation").empty().append(explanation);
+        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterData.domain)));
+        $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };

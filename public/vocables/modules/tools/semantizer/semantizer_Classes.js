@@ -26,7 +26,7 @@ var Semantizer_Classes = (function () {
 
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
-        var itemStepName = Semantizer_MappingBuild.classStepNames.find(function (stepName) {
+        var itemStepName = Semantizer.classStepNames.find(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItemId);
         });

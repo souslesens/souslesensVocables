@@ -60,7 +60,7 @@ var Semantizer_Relations = (function () {
         var graphClasses = [];
         self.decidedSuperClassByClassLabel = {};
         self.superClassOptionsByClassLabel = {};
-        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
+        Semantizer.classStepNames.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;
@@ -1032,7 +1032,7 @@ var Semantizer_Relations = (function () {
     // chosen in step 4 is a trial: the next generation of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
-        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
+        Semantizer.classStepNames.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             if (isDecisionApplied || !stepProposals) {
                 return;

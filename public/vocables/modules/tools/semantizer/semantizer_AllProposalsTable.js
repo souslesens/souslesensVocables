@@ -128,7 +128,7 @@ var Semantizer_AllProposalsTable = (function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
         var tablesByClassLabel = (decidedSemantizer.events || {}).classTables || {};
-        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
+        Semantizer.classStepNames.forEach(function (stepName) {
             var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;

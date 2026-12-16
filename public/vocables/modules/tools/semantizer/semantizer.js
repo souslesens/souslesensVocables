@@ -91,6 +91,8 @@ var Semantizer = (function () {
         { label: "Build", isBuildStep: true },
     ];
     self.currentStepIndex = 0;
+    // the aiProposalsKey of the steps proposing classes, in their order
+    self.classStepNames = ["masterData", "coreReferenceData", "events"];
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;

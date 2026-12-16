@@ -23,8 +23,6 @@ import Semantizer_Mapping from "./semantizer_Mapping.js";
 var Semantizer_MappingBuild = (function () {
     var self = {};
 
-    self.classStepNames = ["masterData", "coreReferenceData", "events"];
-
     self.showBuildPanel = function () {
         Semantizer.clearStepGraph();
         var buildPanel = $("<div class='semantizer-panel'>");
@@ -182,7 +180,7 @@ var Semantizer_MappingBuild = (function () {
     // new classes
     self.getClassPlan = function (decidedSemantizer, report) {
         var classPlan = {};
-        self.classStepNames.forEach(function (stepName) {
+        Semantizer.classStepNames.forEach(function (stepName) {
             var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;
@@ -378,7 +376,6 @@ var Semantizer_MappingBuild = (function () {
         var classMappings = decidedSemantizer.mapping.classMappings;
         var mappedPropertyKinds = ["existingProperty", "newProperty"];
         var mappingGraph = { nodes: [], edges: [] };
-        var drawnPropertyEdgeSignatures = {};
         // by label: two labels may share the IRI of one existing class, and the nodes written to the mapping file carry no label
         var identifierNodeByClassLabel = {};
         var columnsByTable = {};
@@ -513,20 +510,16 @@ var Semantizer_MappingBuild = (function () {
             var subjectNode = propertyOption.inverse ? toNode : fromNode;
             var objectNode = propertyOption.inverse ? fromNode : toNode;
             // the same relation proposed twice, from two keys of one table, is drawn once
-            var propertyEdgeSignature = subjectNode.id + " " + propertyOption.propertyIri + " " + objectNode.id;
-            if (drawnPropertyEdgeSignatures[propertyEdgeSignature]) {
+            var isPropertyEdgeDrawn = mappingGraph.edges.some((edge) => edge.from == subjectNode.id && edge.to == objectNode.id && edge.data && edge.data.id == propertyOption.propertyIri);
+            if (isPropertyEdgeDrawn) {
                 return;
             }
-            drawnPropertyEdgeSignatures[propertyEdgeSignature] = true;
             var property = { source: propertyOption.propertySource };
             var edge = MappingColumnsGraph.getVisjsObjectPropertyEdge(subjectNode.id, objectNode.id, propertyOption.propertyLabel, "arrow", property, propertyOption.propertyIri);
             self.addMappingEdge(mappingGraph, edge);
         });
         return mappingGraph;
     };
-
-    // lengths of the random ids MappingModeler gives
-    self.mappingRandomIdLength = { columnNode: 8, edge: 5 };
 
     self.addMappingNode = function (mappingGraph, node) {
         if (mappingGraph.nodes.some((addedNode) => addedNode.id == node.id)) {
@@ -536,7 +529,9 @@ var Semantizer_MappingBuild = (function () {
     };
 
     self.addMappingEdge = function (mappingGraph, edge) {
-        edge.id = common.getRandomHexaId(self.mappingRandomIdLength.edge);
+        // the length of the random edge ids MappingModeler gives
+        var edgeIdLength = 5;
+        edge.id = common.getRandomHexaId(edgeIdLength);
         mappingGraph.edges.push(edge);
     };
 
@@ -545,11 +540,13 @@ var Semantizer_MappingBuild = (function () {
     self.addMappingColumnNode = function (mappingGraphBuild, table, column, nodeType, classLabel, columnNodeFields) {
         // the edge MappingModeler draws from a table to its columns
         var tableToColumnEdgeColor = "#8f8a8c";
+        // the length of the random column node ids MappingModeler gives
+        var columnNodeIdLength = 8;
         var mappingGraph = mappingGraphBuild.mappingGraph;
         var legendItem = Semantizer_Classes.getLegendItem(nodeType == "VirtualColumn" ? "VirtualColumn" : "Column");
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var columnNode = {
-            id: common.getRandomHexaId(self.mappingRandomIdLength.columnNode),
+            id: common.getRandomHexaId(columnNodeIdLength),
             label: column,
             shape: legendItem.shape,
             color: legendItem.color,

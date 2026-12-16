@@ -95,6 +95,7 @@ var Semantizer = (function () {
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
         self.currentDatabaseId = null;
+        Semantizer_DataInput.currentDatabaseColumnsByTable = null;
         self.currentStepProposals = null;
         Lineage_sources.loadedSources = {};
         UI.initMenuBar(function () {
@@ -147,6 +148,12 @@ var Semantizer = (function () {
     };
 
     // a step is reached once the step before it has its proposals: an undecided class goes on with its alternatives
+    // a database added without a name shows its id
+    self.getDatabaseName = function (databaseId) {
+        var databaseName = self.databaseSources[databaseId].name || databaseId;
+        return databaseName;
+    };
+
     self.isStepReached = function (stepIndex) {
         // the keys of the database are still read
         if (!self.decidedSemantizer) {
@@ -198,6 +205,7 @@ var Semantizer = (function () {
     self.unload = function () {
         self.endAiWait("");
         self.currentDatabaseId = null;
+        Semantizer_DataInput.currentDatabaseColumnsByTable = null;
         SemantizerChat.unmount();
         $("#semantizer_card").dialog("destroy").remove();
     };
@@ -244,7 +252,7 @@ var Semantizer = (function () {
     // what the chat sees of the screen: the database and the card open, with the choices shown on it
     self.getChatContext = function () {
         var screen = {
-            database: self.databaseSources[self.currentDatabaseId].name || self.currentDatabaseId,
+            database: self.getDatabaseName(self.currentDatabaseId),
             step: self.getStepAiProposalsKey(self.currentStepIndex),
             openCard: null,
         };
@@ -290,7 +298,7 @@ var Semantizer = (function () {
         if (!databaseId) {
             return;
         }
-        var databaseName = self.databaseSources[databaseId].name || databaseId;
+        var databaseName = self.getDatabaseName(databaseId);
         var confirmationText =
             "Delete everything the AI found and decided on " +
             databaseName +

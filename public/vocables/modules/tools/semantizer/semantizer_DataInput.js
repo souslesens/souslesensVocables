@@ -17,10 +17,8 @@ var Semantizer_DataInput = (function () {
     self.createApp = null;
     // sets createApp, see mainapp/src/semantizer-upload-app.tsx
     import("/assets/semantizer_upload_app.js");
-    // { databaseId, columnsByTable } of the database open, read by the popup menus of the user additions
-    self.currentDatabaseColumns = null;
-    // the database whose schema the dialog draws, whose tables show their sample rows from the graph
-    self.schemaDialogDatabase = null;
+    // the columns by table of the database open, filled by loadCurrentDatabaseColumns
+    self.currentDatabaseColumnsByTable = null;
     // { fileName: { ... } }, the CSV files of the mapping of the source
     self.csvSources = {};
 
@@ -61,10 +59,15 @@ var Semantizer_DataInput = (function () {
                 return callback(error);
             }
             var mappingConfig = mapping && mapping.options && mapping.options.config;
-            Semantizer.databaseSources = (mappingConfig && mappingConfig.databaseSources) || {};
-            self.csvSources = (mappingConfig && mappingConfig.csvSources) || {};
+            self.setMappingDataSources(mappingConfig);
             callback();
         });
+    };
+
+    // mappingConfig: options.config of the mapping file, null for a source never mapped
+    self.setMappingDataSources = function (mappingConfig) {
+        Semantizer.databaseSources = (mappingConfig && mappingConfig.databaseSources) || {};
+        self.csvSources = (mappingConfig && mappingConfig.csvSources) || {};
     };
 
     // the dialog MappingModeler adds a database ("database") or uploads a CSV file ("file") with
@@ -174,8 +177,7 @@ var Semantizer_DataInput = (function () {
                 data: { dir: "graphs/", fileName: self.getMappingFileName(), data: JSON.stringify(mappingToSave, null, 2) },
                 dataType: "json",
                 success: function () {
-                    Semantizer.databaseSources = mappingConfig.databaseSources || {};
-                    self.csvSources = mappingConfig.csvSources || {};
+                    self.setMappingDataSources(mappingConfig);
                     self.loadDataSourcesJstree();
                     if (dataSourceType == "databaseSources") {
                         self.openDatabase(dataSourceId);
@@ -198,14 +200,13 @@ var Semantizer_DataInput = (function () {
         ];
         Object.keys(Semantizer.databaseSources).forEach(function (databaseId) {
             var parentBranchId = Semantizer.databaseSources[databaseId].schemaFile ? "sqlSchemaFiles" : "databaseSources";
-            jstreeNodes.push({ id: databaseId, text: Semantizer.databaseSources[databaseId].name || databaseId, parent: parentBranchId, data: { type: "databaseSource" } });
+            jstreeNodes.push({ id: databaseId, text: Semantizer.getDatabaseName(databaseId), parent: parentBranchId, data: { type: "databaseSource" } });
         });
         Object.keys(self.csvSources).forEach(function (csvFileName) {
             jstreeNodes.push({ id: csvFileName, text: csvFileName, parent: "csvSources", type: "CSV", data: { type: "csvSource" } });
         });
         // the tables of the database open only, as MappingModeler lists those of the database selected
-        var isCurrentDatabaseColumnsRead = self.currentDatabaseColumns && self.currentDatabaseColumns.databaseId == Semantizer.currentDatabaseId;
-        var currentDatabaseTables = isCurrentDatabaseColumnsRead ? Object.keys(self.currentDatabaseColumns.columnsByTable) : [];
+        var currentDatabaseTables = self.currentDatabaseColumnsByTable ? Object.keys(self.currentDatabaseColumnsByTable) : [];
         currentDatabaseTables.forEach(function (tableName) {
             var tableNodeId = Semantizer.currentDatabaseId + "|" + tableName;
             jstreeNodes.push({
@@ -254,9 +255,9 @@ var Semantizer_DataInput = (function () {
     };
 
     // AIMappingModeler empties that config when it opens
-    self.setAiDataSourceManagerConfig = function () {
+    self.setAiDataSourceManagerConfig = function (currentDataSource) {
         AIDataSourceManager.currentSlsvSource = Semantizer.currentSource;
-        AIDataSourceManager.currentConfig = { csvSources: self.csvSources, currentDataSource: self.schemaDialogDatabase };
+        AIDataSourceManager.currentConfig = { csvSources: self.csvSources, currentDataSource: currentDataSource };
     };
 
     // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found;
@@ -292,13 +293,12 @@ var Semantizer_DataInput = (function () {
                 if (focusTable && !schemaDatabase.tables[focusTable]) {
                     return UI.message("No table " + focusTable + " in the database");
                 }
-                self.schemaDialogDatabase = schemaDatabase;
-                self.setAiDataSourceManagerConfig();
+                self.setAiDataSourceManagerConfig(schemaDatabase);
                 var schemaDialogDivId = isFocusTableOnly ? "smallDialogDiv" : "mainDialogDiv";
                 var schemaGraphDivId = isFocusTableOnly ? "semantizer_tableSchemaGraphDiv" : "semantizer_schemaGraphDiv";
                 var schemaGraphSizeStyle = isFocusTableOnly ? "width: 60vw; height: 60vh" : "width: 90vw; height: 80vh";
                 $("#" + schemaDialogDivId).html("<div id='" + schemaGraphDivId + "' style='" + schemaGraphSizeStyle + "'></div>");
-                var schemaTitle = isFocusTableOnly ? "Table " + focusTable + " and its keys" : "Schema of " + (Semantizer.databaseSources[databaseId].name || databaseId);
+                var schemaTitle = isFocusTableOnly ? "Table " + focusTable + " and its keys" : "Schema of " + Semantizer.getDatabaseName(databaseId);
                 UI.openDialog(schemaDialogDivId, { title: schemaTitle });
                 AIDatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, focusTable, isFocusTableOnly);
             },
@@ -307,19 +307,21 @@ var Semantizer_DataInput = (function () {
 
     // tableNode: a table of a database or a CSV file of the tree
     self.showSampleData = function (tableNode) {
-        self.setAiDataSourceManagerConfig();
+        // the schema dialog may still be open, reading its sample rows from the database it set
+        var schemaDialogDatabase = AIDataSourceManager.currentConfig && AIDataSourceManager.currentConfig.currentDataSource;
+        self.setAiDataSourceManagerConfig(schemaDialogDatabase);
         AIMappingModeler.showSampleData(tableNode);
     };
 
     self.openDatabase = function (databaseId) {
         Semantizer.currentDatabaseId = databaseId;
         // read again, else the tree would be built again inside the click that opens the database
-        self.currentDatabaseColumns = null;
+        self.currentDatabaseColumnsByTable = null;
         Semantizer.decidedSemantizer = null;
         Semantizer.currentStepProposals = null;
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
-        $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);
+        $("#semantizer_databaseName").text(Semantizer.getDatabaseName(databaseId));
         Semantizer.endAiWait("");
         Semantizer.closeCard();
         Semantizer.showHelpMessage("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
@@ -364,8 +366,8 @@ var Semantizer_DataInput = (function () {
 
     // read once per database
     self.loadCurrentDatabaseColumns = function (callback) {
-        if (self.currentDatabaseColumns && self.currentDatabaseColumns.databaseId == Semantizer.currentDatabaseId) {
-            return callback(null, self.currentDatabaseColumns.columnsByTable);
+        if (self.currentDatabaseColumnsByTable) {
+            return callback(null, self.currentDatabaseColumnsByTable);
         }
         var databaseId = Semantizer.currentDatabaseId;
         self.readDatabaseSchema(databaseId, function (error, databaseSchema) {
@@ -376,7 +378,7 @@ var Semantizer_DataInput = (function () {
             if (Semantizer.currentDatabaseId != databaseId) {
                 return;
             }
-            self.currentDatabaseColumns = { databaseId: databaseId, columnsByTable: databaseSchema.tables };
+            self.currentDatabaseColumnsByTable = databaseSchema.tables;
             callback(null, databaseSchema.tables);
         });
     };

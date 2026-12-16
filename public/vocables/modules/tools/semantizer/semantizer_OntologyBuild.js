@@ -23,7 +23,7 @@ var Semantizer_OntologyBuild = (function () {
     // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
-        var ontologyReport = { mostProbableOptionLines: [], notBuilt: [] };
+        var ontologyReport = { mostProbableOptionLines: [], notBuiltLines: [] };
         var classPlan = Semantizer_MappingBuild.getClassPlan(decidedSemantizer, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='semantizer-panel'>");
@@ -37,7 +37,7 @@ var Semantizer_OntologyBuild = (function () {
         );
         var reportLists = [
             { title: "Most probable option taken", lines: ontologyReport.mostProbableOptionLines },
-            { title: "Left out", lines: ontologyReport.notBuilt },
+            { title: "Left out", lines: ontologyReport.notBuiltLines },
         ];
         Semantizer_MappingBuild.appendReportLists(ontologyPanel, reportLists);
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
@@ -51,7 +51,7 @@ var Semantizer_OntologyBuild = (function () {
         }
         writeButton.on("click", function () {
             writeButton.prop("disabled", true);
-            var writeReport = { createdResources: [], createdRestrictions: [] };
+            var writeReport = { createdResourceLabels: [], createdRestrictions: [] };
             var source = Semantizer.currentSource;
             var resourceIriByLabel = {};
             async.series(
@@ -71,7 +71,7 @@ var Semantizer_OntologyBuild = (function () {
                     if (error) {
                         return MainController.errorAlert(error);
                     }
-                    var createdClasses = writeReport.createdResources;
+                    var createdClasses = writeReport.createdResourceLabels;
                     var createdRestrictions = writeReport.createdRestrictions;
                     var classesText = createdClasses.length > 0 ? "Classes created in the source: " + createdClasses.join(", ") + "." : "Every class was already in the source.";
                     var restrictionsText =
@@ -234,7 +234,7 @@ var Semantizer_OntologyBuild = (function () {
     // one restriction per relation edge of the ontology graph, written and cached as Lineage does without its dialog; a
     // restriction the source or its imports hold on the same classes and property is reused, so a write run again creates
     // none twice
-    // writeReport: { createdResources, createdRestrictions } of the write button
+    // writeReport: { createdResourceLabels, createdRestrictions } of the write button
     self.writeRestrictions = function (source, ontologyGraph, classPlan, resourceIriByLabel, writeReport, callback) {
         var restrictionEdges = ontologyGraph.edges.filter((edge) => edge.data.propertyId);
         // no subject would read every restriction of the source
@@ -246,9 +246,9 @@ var Semantizer_OntologyBuild = (function () {
         var plannedRestrictions = restrictionEdges.map(function (edge) {
             var plannedRestriction = {
                 edge: edge,
-                subjectClassIri: Semantizer_MappingBuild.getWrittenClassIri(classPlan, resourceIriByLabel, edge.from),
+                subjectClassIri: Semantizer_MappingBuild.getPlannedClassIri(classPlan, resourceIriByLabel, edge.from),
                 propertyIri: edge.data.propertyId,
-                targetClassIri: Semantizer_MappingBuild.getWrittenClassIri(classPlan, resourceIriByLabel, edge.to),
+                targetClassIri: Semantizer_MappingBuild.getPlannedClassIri(classPlan, resourceIriByLabel, edge.to),
             };
             return plannedRestriction;
         });

@@ -138,11 +138,11 @@ var Semantizer_AllGuessesTable = (function () {
     // [[class, table chips, suggestion chips, reason, definition, step index, decision, finding target]], in the order of
     // the columns of showAiFindings; the finding target, past the last column, is what a click on the row opens
     self.getAiFindingRows = function () {
-        var aiKeys = Semantizer.currentAiKeys;
+        var decidedSemantizer = Semantizer.decidedSemantizer;
         var findingRows = [];
-        var classTables = (aiKeys.eventsGuess || {}).classTables || {};
+        var classTables = (decidedSemantizer.eventsGuess || {}).classTables || {};
         AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
-            var stepGuess = aiKeys[guessKey];
+            var stepGuess = decidedSemantizer[guessKey];
             if (!stepGuess) {
                 return;
             }
@@ -165,7 +165,7 @@ var Semantizer_AllGuessesTable = (function () {
             });
         });
         var linksStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == "linksGuess");
-        ((aiKeys.linksGuess || {}).links || []).forEach(function (link) {
+        ((decidedSemantizer.linksGuess || {}).links || []).forEach(function (link) {
             var linkTables = link.foreignKey ? [link.foreignKey.table, link.foreignKey.referencedTable] : [link.sameRowTable].filter(Boolean);
             var tableChips = linkTables.map((table) => ({ label: table }));
             var propertyOptions = link.propertyOptions || [];

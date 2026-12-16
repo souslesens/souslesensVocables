@@ -34,7 +34,7 @@ var Semantizer_Mapping = (function () {
                 $("<div>").text("- Hover its ?: why the AI chose it"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.currentAiKeys.masterDataGuess.domain)));
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterDataGuess.domain)));
         if (mappingGuess.classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingGuess.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
@@ -167,7 +167,7 @@ var Semantizer_Mapping = (function () {
                 return;
             }
             otherMapping.columnMappings.forEach(function (columnMapping) {
-                var option = columnMapping.options[columnMapping.decision ? columnMapping.decision.optionIndex : 0];
+                var option = columnMapping.decision ? columnMapping.options.find((candidateOption) => candidateOption.id == columnMapping.decision.optionId) : columnMapping.options[0];
                 if (!option || option.onClass != classLabel || option.kind == "unmapped") {
                     return;
                 }

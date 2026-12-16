@@ -46,8 +46,8 @@ var Semantizer_Relations = (function () {
                 $("<div>").text("- Thick arrow: property chosen"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.currentAiKeys.masterDataGuess.domain)));
-        var classesWithoutTables = (Semantizer.currentAiKeys.eventsGuess || {}).classesWithoutTables || [];
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterDataGuess.domain)));
+        var classesWithoutTables = (Semantizer.decidedSemantizer.eventsGuess || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
@@ -75,7 +75,7 @@ var Semantizer_Relations = (function () {
         self.decidedSuperClassByClass = {};
         self.superClassOptionsByClass = {};
         ["masterDataGuess", "importantClassesGuess", "eventsGuess"].forEach(function (guessKey) {
-            var stepGuess = Semantizer.currentAiKeys[guessKey];
+            var stepGuess = Semantizer.decidedSemantizer[guessKey];
             if (!stepGuess) {
                 return;
             }
@@ -894,7 +894,7 @@ var Semantizer_Relations = (function () {
         }
         var foreignKey = link.foreignKey;
         var columnMatches = foreignKey.columns.map((column, columnIndex) => foreignKey.table + "." + column + " = " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[columnIndex]);
-        var aiPrimaryKeys = (Semantizer.currentAiKeys && Semantizer.currentAiKeys.primaryKeys) || [];
+        var aiPrimaryKeys = (Semantizer.decidedSemantizer && Semantizer.decidedSemantizer.primaryKeys) || [];
         var isAiPrimaryKey = aiPrimaryKeys.some((primaryKey) => primaryKey.table == foreignKey.referencedTable && primaryKey.columns.join(",") == foreignKey.referencedColumns.join(","));
         var keyNature = (isAiPrimaryKey ? "AI PK" : "PK") + " / " + (foreignKey.foundInData ? "AI FK" : "FK");
         var keyText = columnMatches.join(", ") + " (" + keyNature + ")";
@@ -979,7 +979,7 @@ var Semantizer_Relations = (function () {
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
         AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
-            var classGuess = Semantizer.currentAiKeys[guessKey];
+            var classGuess = Semantizer.decidedSemantizer[guessKey];
             if (isDecisionApplied || !classGuess) {
                 return;
             }
@@ -993,7 +993,7 @@ var Semantizer_Relations = (function () {
                 return;
             }
             isDecisionApplied = true;
-            var readingIndex = classEntry.decision ? classEntry.decision.readingIndex : 0;
+            var readingIndex = Semantizer_Classes.getDecidedReadingIndex(classEntry);
             var classStep = Semantizer.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
             var decision = assumedParent
                 ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true }

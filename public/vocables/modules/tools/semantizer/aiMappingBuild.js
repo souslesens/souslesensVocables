@@ -73,10 +73,10 @@ var AIMappingBuild = (function () {
     // the domain ontology of steps 1 to 4 drawn before the mapping, the choices of the user else the most probable options,
     // and the button writing its classes and restrictions in the source
     self.showOntologyPanel = function () {
-        var aiKeys = Semantizer.currentAiKeys;
+        var decidedSemantizer = Semantizer.decidedSemantizer;
         var ontologyReport = { createdResources: [], createdRestrictions: [], defaults: [], notBuilt: [], noProposalLinks: [] };
-        var classPlan = self.getClassPlan(aiKeys, ontologyReport);
-        var ontologyGraph = self.getOntologyGraph(aiKeys, classPlan, ontologyReport);
+        var classPlan = self.getClassPlan(decidedSemantizer, ontologyReport);
+        var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyReport);
         var ontologyPanel = $("<div class='masterData-panel'>");
         ontologyPanel.append(
             $("<div class='masterData-note'>").append(
@@ -169,7 +169,7 @@ var AIMappingBuild = (function () {
         }
         var html = "";
         if (nodeOrEdge.data.noProposalLinkId) {
-            Semantizer_GraphPopupMenu.popupMenuLink = Semantizer.currentAiKeys.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+            Semantizer_GraphPopupMenu.popupMenuLink = Semantizer.decidedSemantizer.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeLink()">Remove</span>';
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
@@ -206,7 +206,7 @@ var AIMappingBuild = (function () {
 
     // { nodes, edges } of the domain ontology: each class of the plan and its superclass, the relations of step 4 between
     // them with their property, decided else the most probable one fitting the superclasses of the plan
-    self.getOntologyGraph = function (aiKeys, classPlan, ontologyReport) {
+    self.getOntologyGraph = function (decidedSemantizer, classPlan, ontologyReport) {
         var nodes = [];
         var edges = [];
         var nodeIds = {};
@@ -246,7 +246,7 @@ var AIMappingBuild = (function () {
                 data: { type: "rdfs:subClassOf" },
             });
         });
-        var links = (aiKeys.linksGuess || {}).links || [];
+        var links = (decidedSemantizer.linksGuess || {}).links || [];
         links.forEach(function (link) {
             if (!classPlan[link.fromClass] || !classPlan[link.toClass]) {
                 return;
@@ -313,13 +313,13 @@ var AIMappingBuild = (function () {
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
-        var aiKeys = Semantizer.currentAiKeys;
+        var decidedSemantizer = Semantizer.decidedSemantizer;
         var source = Semantizer.currentSource;
-        if (!aiKeys.mappingGuess) {
+        if (!decidedSemantizer.mappingGuess) {
             return callback("Guess the mapping of step 6 first");
         }
         var buildReport = { createdResources: [], defaults: [], notBuilt: [] };
-        var classPlan = self.getClassPlan(aiKeys, buildReport);
+        var classPlan = self.getClassPlan(decidedSemantizer, buildReport);
         var mapping = null;
         var isMappingKept = false;
         var resourceIriByLabel = {};
@@ -354,7 +354,7 @@ var AIMappingBuild = (function () {
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    self.writeNewResources(source, classPlan, aiKeys.mappingGuess, buildReport, function (error, iriByLabel) {
+                    self.writeNewResources(source, classPlan, decidedSemantizer.mappingGuess, buildReport, function (error, iriByLabel) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -366,7 +366,7 @@ var AIMappingBuild = (function () {
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    var mappingGraph = self.getMappingGraph(aiKeys, classPlan, resourceIriByLabel, buildReport);
+                    var mappingGraph = self.getMappingGraph(decidedSemantizer, classPlan, resourceIriByLabel, buildReport);
                     mapping.nodes = mappingGraph.nodes;
                     mapping.edges = mappingGraph.edges;
                     // MappingModeler lays out a graph without positions in levels
@@ -417,10 +417,10 @@ var AIMappingBuild = (function () {
     // one class per class label of steps 1 to 3, several entries may hold the same: { classLabel: { classIri, superClassId,
     // superClassLabel, definition } }, classIri null for a class to create. The local classes the chat added come too, as
     // new classes
-    self.getClassPlan = function (aiKeys, buildReport) {
+    self.getClassPlan = function (decidedSemantizer, buildReport) {
         var classPlan = {};
         self.classGuessKeys.forEach(function (guessKey) {
-            var guess = aiKeys[guessKey];
+            var guess = decidedSemantizer[guessKey];
             if (!guess) {
                 return;
             }
@@ -448,7 +448,7 @@ var AIMappingBuild = (function () {
                     return;
                 }
                 var decision = guessEntry.decision || {};
-                var reading = Semantizer_Classes.getReadings(guessEntry)[decision.readingIndex || 0];
+                var reading = Semantizer_Classes.getReadings(guessEntry)[Semantizer_Classes.getDecidedReadingIndex(guessEntry)];
                 var parentOptions = classification.parentOptions || [];
                 var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassParent) {
@@ -674,7 +674,7 @@ var AIMappingBuild = (function () {
 
     // the option the user applied on the card of step 6, else the most probable one
     self.getColumnOption = function (columnMapping) {
-        var decidedOption = columnMapping.decision ? columnMapping.options[columnMapping.decision.optionIndex] : null;
+        var decidedOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : null;
         if (decidedOption) {
             return decidedOption;
         }
@@ -692,10 +692,10 @@ var AIMappingBuild = (function () {
     // its value columns as datatype properties of that column; the relations of step 4 as object property edges between
     // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
     // definedInColumn by its identifier column so both give one URI
-    self.getMappingGraph = function (aiKeys, classPlan, resourceIriByLabel, buildReport) {
+    self.getMappingGraph = function (decidedSemantizer, classPlan, resourceIriByLabel, buildReport) {
         var datasourceId = Semantizer.currentDatabaseId;
         var source = Semantizer.currentSource;
-        var classMappings = aiKeys.mappingGuess.classMappings;
+        var classMappings = decidedSemantizer.mappingGuess.classMappings;
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var virtualColumnLegendItem = Semantizer_Classes.getLegendItem("VirtualColumn");
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
@@ -705,7 +705,7 @@ var AIMappingBuild = (function () {
         var identifierNodeByClass = {};
         var columnNodeByTableColumn = {};
         var tableColumns = {};
-        var detectedForeignKeys = aiKeys.foreignKeys || [];
+        var detectedForeignKeys = decidedSemantizer.foreignKeys || [];
 
         var addNode = function (node) {
             if (graphIds[node.id]) {
@@ -868,7 +868,7 @@ var AIMappingBuild = (function () {
             });
         });
 
-        var links = aiKeys.linksGuess ? aiKeys.linksGuess.links : [];
+        var links = decidedSemantizer.linksGuess ? decidedSemantizer.linksGuess.links : [];
         links.forEach(function (link) {
             var linkText = link.fromClass + " -> " + link.toClass;
             var linkChoice = self.getLinkChoice(link, classPlan);

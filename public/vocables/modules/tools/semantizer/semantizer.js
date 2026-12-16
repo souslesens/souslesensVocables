@@ -34,8 +34,8 @@ var Semantizer = (function () {
     // { databaseId: { name, ... } }, the databases of the mapping of the source
     self.databaseSources = {};
     self.currentDatabaseId = null;
-    // the AI keys of the database opened, holding the guess of each step
-    self.currentAiKeys = null;
+    // the semantizer of the database opened as the server decides it, holding the guess of each step with its decisions
+    self.decidedSemantizer = null;
     // the guess of the step shown
     self.currentGuess = null;
     self.guessGraph = null;
@@ -125,7 +125,7 @@ var Semantizer = (function () {
             SemantizerChat.mount();
             $("#lateralPanelDiv").load("./modules/tools/semantizer/html/semantizerLeftPanel.html", function () {
                 self.initCardDialog();
-                $("#semantizer_deleteAllButton").on("click", self.deleteAllAiKeys);
+                $("#semantizer_deleteAllButton").on("click", self.deleteSemantizer);
                 Semantizer_DataInput.readMappingDatabases(function (error) {
                     if (error) {
                         return self.showExplanation("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -157,14 +157,14 @@ var Semantizer = (function () {
     // a step is reached once the step before it is guessed: an undecided class goes on with its alternatives
     self.isStepReached = function (stepIndex) {
         // the keys of the database are still read
-        if (!self.currentAiKeys) {
+        if (!self.decidedSemantizer) {
             return false;
         }
         if (stepIndex == 0) {
             return true;
         }
         // the ontology step guesses nothing: the step after it waits for the guess before it
-        var isReached = Boolean(self.currentAiKeys[self.getLastGuessedStepBefore(stepIndex).guessKey]);
+        var isReached = Boolean(self.decidedSemantizer[self.getLastGuessedStepBefore(stepIndex).guessKey]);
         return isReached;
     };
 
@@ -271,7 +271,7 @@ var Semantizer = (function () {
             screen.openCard = {
                 classMapping: Semantizer_MappingCard.currentMappingCard.classMapping.classLabel,
                 instancePicked: Semantizer_MappingCard.currentMappingCard.instance,
-                optionIndexPickedByColumns: Semantizer_MappingCard.currentMappingCard.optionIndexByColumns,
+                optionIdPickedByColumns: Semantizer_MappingCard.currentMappingCard.optionIdByColumns,
                 userOptionPickedByColumns: Semantizer_MappingCard.currentMappingCard.userOptionByColumns,
                 applied: Boolean(Semantizer_MappingCard.currentMappingCard.classMapping.decision),
             };
@@ -281,7 +281,7 @@ var Semantizer = (function () {
     };
 
     // the keys, the guesses with their decisions and the chat of the database go, then the AI reads it again from scratch
-    self.deleteAllAiKeys = function () {
+    self.deleteSemantizer = function () {
         var databaseId = self.currentDatabaseId;
         if (!databaseId) {
             return;
@@ -354,16 +354,16 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                if (tableKeys.aiKeysStatus == "failed") {
+                if (tableKeys.keyDetectionStatus == "failed") {
                     self.endAiWait("");
-                    return self.showExplanation("The AI found no keys in this database: " + tableKeys.aiKeysError);
+                    return self.showExplanation("The AI found no keys in this database: " + tableKeys.keyDetectionError);
                 }
-                var masterDataGuess = tableKeys.aiKeys ? tableKeys.aiKeys.masterDataGuess : null;
-                if (tableKeys.aiKeysStatus == "done" && masterDataGuess) {
-                    self.currentAiKeys = tableKeys.aiKeys;
+                var masterDataGuess = tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.masterDataGuess : null;
+                if (tableKeys.keyDetectionStatus == "done" && masterDataGuess) {
+                    self.decidedSemantizer = tableKeys.decidedSemantizer;
                     return self.showStep(0);
                 }
-                if (tableKeys.aiKeysStatus == "done") {
+                if (tableKeys.keyDetectionStatus == "done") {
                     self.endAiWait("");
                     return self.showExplanation("The AI found the keys of this database but guessed no master data: open it again to retry the guess.");
                 }
@@ -436,7 +436,7 @@ var Semantizer = (function () {
         if (workflowStep.isOntologyStep) {
             return AIMappingBuild.showOntologyPanel();
         }
-        var guess = self.currentAiKeys[workflowStep.guessKey];
+        var guess = self.decidedSemantizer[workflowStep.guessKey];
         if (guess) {
             return self.showGuess(guess);
         }
@@ -483,9 +483,10 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                self.currentAiKeys[workflowStep.guessKey] = result[workflowStep.guessKey];
-                // the next steps the server kept up with a step guessed again
-                Object.entries(result.nextGuesses || {}).forEach(([nextGuessKey, nextGuess]) => (self.currentAiKeys[nextGuessKey] = nextGuess));
+                self.decidedSemantizer = result.decidedSemantizer;
+                if (result.droppedLinksText) {
+                    UI.message(CommonBotFunctions.escapeHtml(result.droppedLinksText));
+                }
                 self.showStep(stepIndex);
             },
             error: function (error) {
@@ -534,18 +535,17 @@ var Semantizer = (function () {
                 $("<div>").text("- Undecided: kept for later"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.currentAiKeys.masterDataGuess.domain)));
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterDataGuess.domain)));
         $("#semantizer_explanation").empty().append(explanation);
         Semantizer_Classes.drawGuessGraph();
         SemantizerChat.show();
     };
 
-    // the guess of a step the chat changed on the user's request: the graph of the step shown is drawn again, and the card
-    // open shows the change
-    self.replaceGuess = function (guessKey, guess, nextGuesses) {
-        self.currentAiKeys[guessKey] = guess;
-        // the next steps the server carried the change to
-        Object.entries(nextGuesses || {}).forEach(([nextGuessKey, nextGuess]) => (self.currentAiKeys[nextGuessKey] = nextGuess));
+    // the semantizer as decided once the chat or a card changed the guess of the step of guessKey: the graph of the step
+    // shown is drawn again, and the card open shows the change
+    self.replaceGuess = function (guessKey, decidedSemantizer) {
+        self.decidedSemantizer = decidedSemantizer;
+        var guess = decidedSemantizer[guessKey];
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the findings
         var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".aiFindings-table:visible");
@@ -593,8 +593,9 @@ var Semantizer = (function () {
         }
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
         var pickedSuperClassId = card.entry.decision ? null : card.superClassId;
-        var decision = changedEntry.decision || { readingIndex: card.readingIndex, superClassId: pickedSuperClassId };
-        self.entryCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: decision.readingIndex, superClassId: decision.superClassId };
+        var readingIndex = changedEntry.decision ? Semantizer_Classes.getDecidedReadingIndex(changedEntry) : card.readingIndex;
+        var superClassId = changedEntry.decision ? changedEntry.decision.superClassId : pickedSuperClassId;
+        self.entryCard = { entry: changedEntry, readings: Semantizer_Classes.getReadings(changedEntry), readingIndex: readingIndex, superClassId: superClassId };
         Semantizer_Classes.renderEntryCard();
     };
 
@@ -618,7 +619,7 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                self.replaceGuess(result.guessKey, result.guess, result.nextGuesses);
+                self.replaceGuess(result.guessKey, result.decidedSemantizer);
                 UI.message(CommonBotFunctions.escapeHtml(result.summary));
                 if (callback) {
                     callback();

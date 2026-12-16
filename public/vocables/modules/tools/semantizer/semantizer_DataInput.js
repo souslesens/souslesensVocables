@@ -313,7 +313,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentDatabaseId = databaseId;
         // read again, else the tree would be built again inside the click that opens the database
         self.databaseColumns = null;
-        Semantizer.currentAiKeys = null;
+        Semantizer.decidedSemantizer = null;
         Semantizer.currentGuess = null;
         Semantizer.entryCard = null;
         Semantizer.currentLinkCard = null;

@@ -132,7 +132,7 @@ var SemantizerChat = (function () {
             ChatBotInterface.setWorking(true, "Thinking");
         } else if (streamEvent.type == "guessChange") {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(streamEvent.summary));
-            Semantizer.replaceGuess(streamEvent.guessKey, streamEvent.guess, streamEvent.nextGuesses);
+            Semantizer.replaceGuess(streamEvent.guessKey, streamEvent.decidedSemantizer);
         } else if (streamEvent.type == "resultTable") {
             self.showResultTable(streamEvent);
         } else if (streamEvent.type == "answer") {

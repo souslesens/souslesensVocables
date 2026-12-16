@@ -30,7 +30,7 @@ var Semantizer_Classes = (function () {
     // the key of classKindColors of a class by its label
     self.getClassKind = function (classLabel) {
         var classGuessKey = ["masterDataGuess", "importantClassesGuess", "eventsGuess"].find(function (guessKey) {
-            var guess = Semantizer.currentAiKeys[guessKey];
+            var guess = Semantizer.decidedSemantizer[guessKey];
             return guess && Semantizer.getGuessEntries(guess).some((guessEntry) => self.getDecidedClassLabel(guessEntry, guess) == classLabel);
         });
         var classKind = classGuessKey || "upperClass";
@@ -110,6 +110,14 @@ var Semantizer_Classes = (function () {
         return readings;
     };
 
+    // the index among its readings of the reading decided for an entry, the first one while undecided
+    self.getDecidedReadingIndex = function (guessEntry) {
+        var decidedReadingId = guessEntry.decision ? guessEntry.decision.readingId : null;
+        var readingIndex = self.getReadings(guessEntry).findIndex((reading) => reading.id == decidedReadingId);
+        var decidedReadingIndex = Math.max(readingIndex, 0);
+        return decidedReadingIndex;
+    };
+
     // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
     self.getLocalClass = function (parentOption) {
         var localClasses = Semantizer.currentGuess.localClasses || [];
@@ -131,7 +139,7 @@ var Semantizer_Classes = (function () {
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
     // them; a guess saved without tables takes those step 3 found for its class, else the entry label
     self.getEntryDataNames = function (guessEntry) {
-        var stepThreeTables = ((Semantizer.currentAiKeys.eventsGuess || {}).classTables || {})[self.getDecidedClassLabel(guessEntry, Semantizer.currentGuess)];
+        var stepThreeTables = ((Semantizer.decidedSemantizer.eventsGuess || {}).classTables || {})[self.getDecidedClassLabel(guessEntry, Semantizer.currentGuess)];
         var dataNames = [guessEntry.tables, guessEntry.columns, stepThreeTables].find((names) => names && names.length > 0);
         return dataNames || [guessEntry.label];
     };
@@ -157,8 +165,8 @@ var Semantizer_Classes = (function () {
         var treeX = 0;
         Semantizer.entryByNodeId = {};
         Semantizer.getGuessEntries(Semantizer.currentGuess).forEach(function (guessEntry) {
-            var decision = guessEntry.decision || { readingIndex: 0, superClassId: null };
-            var classification = self.getClassification(guessEntry, decision.readingIndex);
+            var decision = guessEntry.decision || { superClassId: null };
+            var classification = self.getClassification(guessEntry, self.getDecidedReadingIndex(guessEntry));
             var isImportedClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
@@ -293,8 +301,7 @@ var Semantizer_Classes = (function () {
 
     // the classification decided for one entry of steps 1 to 3, read in its own guess: the links graph shows the guess of step 4
     self.getDecidedClassification = function (guessEntry, guess) {
-        var decision = guessEntry.decision || { readingIndex: 0 };
-        var reading = guessEntry.readings ? guessEntry.readings[decision.readingIndex] : null;
+        var reading = guessEntry.readings ? guessEntry.readings[self.getDecidedReadingIndex(guessEntry)] : null;
         // a guess saved before the readings: its class is the entry itself, as the server reads it
         if (!reading) {
             return {};
@@ -318,9 +325,9 @@ var Semantizer_Classes = (function () {
         if (!guessEntry) {
             return;
         }
-        var decision = guessEntry.decision || { readingIndex: 0, superClassId: null };
+        var superClassId = guessEntry.decision ? guessEntry.decision.superClassId : null;
         Semantizer.currentLinkCard = null;
-        Semantizer.entryCard = { entry: guessEntry, readings: self.getReadings(guessEntry), readingIndex: decision.readingIndex, superClassId: decision.superClassId };
+        Semantizer.entryCard = { entry: guessEntry, readings: self.getReadings(guessEntry), readingIndex: self.getDecidedReadingIndex(guessEntry), superClassId: superClassId };
         self.renderEntryCard();
     };
 
@@ -455,7 +462,7 @@ var Semantizer_Classes = (function () {
             writtenText = "nothing yet, the relations settle the superclass";
         }
         // back to the options of the AI, the upper class taken as the class included
-        var isClassReplaced = card.readings.some((reading) => reading.replacedClassification);
+        var isClassReplaced = Boolean(entry.isClassReplaced);
         // on a class born of a split, the undo gives the split back to the class it came from
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text(entry.splitFrom ? "Undo the split" : "Undo the choice");
         undoButton.prop("disabled", !entry.decision && !isClassReplaced && !entry.splitFrom);
@@ -524,8 +531,7 @@ var Semantizer_Classes = (function () {
     // the reading a change acts on: the one picked on the card of the entry, else the one decided, else the first
     self.getEntryReadingIndex = function (guessEntry) {
         var isCardOfEntry = Boolean(Semantizer.entryCard) && Semantizer.entryCard.entry.label == guessEntry.label;
-        var decidedReadingIndex = guessEntry.decision ? guessEntry.decision.readingIndex : 0;
-        var readingIndex = isCardOfEntry ? Semantizer.entryCard.readingIndex : decidedReadingIndex;
+        var readingIndex = isCardOfEntry ? Semantizer.entryCard.readingIndex : self.getDecidedReadingIndex(guessEntry);
         return readingIndex;
     };
 

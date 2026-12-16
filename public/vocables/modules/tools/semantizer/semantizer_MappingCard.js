@@ -25,14 +25,15 @@ var Semantizer_MappingCard = (function () {
         // a class the model failed on has no instance yet
         var emptyInstance = { identifierColumns: [], uriType: "fromLabel", prefixURI: "", suffixURI: "", labelColumn: null, reason: "" };
         var appliedInstance = classMapping.decision ? classMapping.decision.instance : classMapping.instance || emptyInstance;
-        var optionIndexByColumns = {};
+        var optionIdByColumns = {};
         classMapping.columnMappings.forEach(function (columnMapping) {
-            optionIndexByColumns[columnMapping.columns.join(", ")] = columnMapping.decision ? columnMapping.decision.optionIndex : 0;
+            var firstOption = columnMapping.options[0];
+            optionIdByColumns[columnMapping.columns.join(", ")] = columnMapping.decision ? columnMapping.decision.optionId : firstOption && firstOption.id;
         });
         var cardState = {
             classMapping: classMapping,
             instance: JSON.parse(JSON.stringify(appliedInstance)),
-            optionIndexByColumns: optionIndexByColumns,
+            optionIdByColumns: optionIdByColumns,
             userOptionByColumns: {},
             openedColumnsKey: null,
         };
@@ -45,7 +46,7 @@ var Semantizer_MappingCard = (function () {
         if (userOption) {
             return userOption;
         }
-        var pickedOption = columnMapping ? columnMapping.options[cardState.optionIndexByColumns[columnsKey]] : null;
+        var pickedOption = columnMapping ? columnMapping.options.find((option) => option.id == cardState.optionIdByColumns[columnsKey]) : null;
         return pickedOption;
     };
 
@@ -136,9 +137,9 @@ var Semantizer_MappingCard = (function () {
         var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
         applyButton.on("click", function () {
             var columnChoices = [];
-            for (const [columnsKey, optionIndex] of Object.entries(cardState.optionIndexByColumns)) {
-                if (!cardState.userOptionByColumns[columnsKey]) {
-                    columnChoices.push({ columns: columnsKey, optionIndex: optionIndex });
+            for (const [columnsKey, optionId] of Object.entries(cardState.optionIdByColumns)) {
+                if (optionId && !cardState.userOptionByColumns[columnsKey]) {
+                    columnChoices.push({ columns: columnsKey, optionId: optionId });
                 }
             }
             for (const [columnsKey, userOption] of Object.entries(cardState.userOptionByColumns)) {
@@ -428,8 +429,8 @@ var Semantizer_MappingCard = (function () {
         var classMapping = cardState.classMapping;
         var chooserDiv = $("<div class='masterData-optionChooser'>");
         var aiOptions = columnMapping ? columnMapping.options : [];
-        aiOptions.forEach(function (option, optionIndex) {
-            var isSelected = !cardState.userOptionByColumns[columnsKey] && cardState.optionIndexByColumns[columnsKey] == optionIndex;
+        aiOptions.forEach(function (option) {
+            var isSelected = !cardState.userOptionByColumns[columnsKey] && cardState.optionIdByColumns[columnsKey] == option.id;
             var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
             var probabilityParts = [];
             if (option.probability !== null && option.probability !== undefined) {
@@ -456,7 +457,7 @@ var Semantizer_MappingCard = (function () {
             }
             optionButton.on("click", function () {
                 delete cardState.userOptionByColumns[columnsKey];
-                cardState.optionIndexByColumns[columnsKey] = optionIndex;
+                cardState.optionIdByColumns[columnsKey] = option.id;
                 self.renderMappingCard();
             });
             chooserDiv.append(optionButton);

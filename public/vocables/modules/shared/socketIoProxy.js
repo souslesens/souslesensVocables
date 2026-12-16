@@ -29,6 +29,9 @@ socket.on("aiKeyDetection", function (keyDetectionStep) {
         Semantizer.showKeyDetectionStep(keyDetectionStep);
         return;
     }
+    if (keyDetectionStep.isFinished) {
+        return;
+    }
     AIDataSourceManager.showKeyDetectionStep(keyDetectionStep);
 });
 

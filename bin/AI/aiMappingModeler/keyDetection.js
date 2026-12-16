@@ -609,6 +609,8 @@ function startKeyDetection(source, databaseId, userInfo) {
             if (detection.error) {
                 console.warn("[aiMappingModeler/keyDetection] " + databaseId + ": " + detection.error);
             }
+            // the pages read the keys once, instead of polling
+            detection.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, isFinished: true }));
         });
 }
 

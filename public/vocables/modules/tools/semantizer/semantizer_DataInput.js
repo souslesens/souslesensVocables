@@ -310,7 +310,6 @@ var Semantizer_DataInput = (function () {
     };
 
     self.openDatabase = function (databaseId) {
-        clearTimeout(Semantizer.tableKeysPollTimer);
         Semantizer.currentDatabaseId = databaseId;
         // read again, else the tree would be built again inside the click that opens the database
         self.databaseColumns = null;

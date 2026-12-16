@@ -24,7 +24,6 @@ var Semantizer = (function () {
     var self = {};
 
     self.graphDivId = "semantizer_graphDiv";
-    self.tableKeysPollTimer = null;
     // the operation under way, told beside the message line: its last step, its start, the timer of its elapsed time
     self.progressStepText = "";
     self.progressStartTime = null;
@@ -201,7 +200,6 @@ var Semantizer = (function () {
     };
 
     self.unload = function () {
-        clearTimeout(self.tableKeysPollTimer);
         self.endProgress("");
         self.currentDatabaseId = null;
         SemantizerChat.unmount();
@@ -349,8 +347,6 @@ var Semantizer = (function () {
     };
 
     self.readTableKeys = function (databaseId) {
-        // between two readings of the keys while the AI detects them and guesses the master data
-        var tableKeysPollDelay = 5000;
         $.ajax({
             type: "GET",
             url: self.getTableKeysUrl(databaseId),
@@ -373,10 +369,7 @@ var Semantizer = (function () {
                     self.endProgress("");
                     return self.showExplanation("The AI found the keys of this database but guessed no master data: open it again to retry the guess.");
                 }
-                // running, or not started yet while the preparation is on its way
-                self.tableKeysPollTimer = setTimeout(function () {
-                    self.readTableKeys(databaseId);
-                }, tableKeysPollDelay);
+                // running, or not started yet while the preparation is on its way: the end of the detection comes by socket, see showKeyDetectionStep
             },
             error: function (error) {
                 self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -388,6 +381,9 @@ var Semantizer = (function () {
     self.showKeyDetectionStep = function (keyDetectionStep) {
         if (keyDetectionStep.databaseId != self.currentDatabaseId) {
             return;
+        }
+        if (keyDetectionStep.isFinished) {
+            return self.readTableKeys(keyDetectionStep.databaseId);
         }
         self.showProgressStep(keyDetectionStep.message);
     };

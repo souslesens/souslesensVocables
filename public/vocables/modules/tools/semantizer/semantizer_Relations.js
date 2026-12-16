@@ -21,6 +21,8 @@ var Semantizer_Relations = (function () {
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph; the gap between the label and its
     // superclass button, and between the button and the border of the box
     self.superClassButtonLayout = { size: 20, gap: 5 };
+    // the default font of vis, as KGquery_graph measures it; bold, as vis draws a selected node
+    self.nodeLabelFont = "bold 14px arial,verdana,sans-serif";
 
     self.showRelationsHelpPanel = function (helpPanel) {
         helpPanel.prepend(
@@ -113,7 +115,7 @@ var Semantizer_Relations = (function () {
                 borderWidth: graphClass.isEvent ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
                 widthConstraint: self.superClassOptionsByClassLabel[graphClass.label]
-                    ? { minimum: self.getNodeLabelWidth(graphClass.nodeLabel) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
+                    ? { minimum: self.getLabelWidth(graphClass.nodeLabel, self.nodeLabelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
                     : undefined,
                 shapeProperties: { borderDashes: graphClass.isDecided ? false : [4, 4] },
                 // the ring position stays in data: x and y follow the focus
@@ -292,12 +294,11 @@ var Semantizer_Relations = (function () {
         }
     };
 
-    // the width of the longest line of a node label, in the default font of vis, as KGquery_graph measures it; bold, as
-    // vis draws a selected node
-    self.getNodeLabelWidth = function (nodeLabel) {
+    // the width of the longest line of a label drawn in a font, in canvas pixels
+    self.getLabelWidth = function (label, font) {
         var canvasContext = document.createElement("canvas").getContext("2d");
-        canvasContext.font = "bold 14px arial,verdana,sans-serif";
-        var labelLines = nodeLabel.split("\n");
+        canvasContext.font = font;
+        var labelLines = label.split("\n");
         var lineWidths = labelLines.map((labelLine) => canvasContext.measureText(labelLine).width);
         var labelWidth = Math.max(...lineWidths);
         return labelWidth;
@@ -335,7 +336,7 @@ var Semantizer_Relations = (function () {
                     return superClassButton.hide();
                 }
                 var nodePosition = network.getPositions([classNodeId])[classNodeId];
-                var labelWidth = self.getNodeLabelWidth(Semantizer.stepGraph.data.nodes.get(classNodeId).label);
+                var labelWidth = self.getLabelWidth(Semantizer.stepGraph.data.nodes.get(classNodeId).label, self.nodeLabelFont);
                 var buttonPosition = network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + self.superClassButtonLayout.gap, y: nodePosition.y });
                 superClassButton.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize, backgroundSize: "contain" });
             });
@@ -714,8 +715,6 @@ var Semantizer_Relations = (function () {
         var pointStep = 8;
         var tangentHalfSpan = 0.05;
         var network = Semantizer.stepGraph.network;
-        var measureContext = document.createElement("canvas").getContext("2d");
-        measureContext.font = edgeLabelFont;
         var shownLabels = relationEdges.map(function (relationEdge) {
             var edgeType = network.body.edges[relationEdge.id].edgeType;
             // the direction of the line at its middle, from two points on each side of it
@@ -723,9 +722,8 @@ var Semantizer_Relations = (function () {
             var tangentStart = edgeType.getPoint(0.5 - tangentHalfSpan);
             var tangentEnd = edgeType.getPoint(0.5 + tangentHalfSpan);
             var tangentLength = Math.hypot(tangentEnd.x - tangentStart.x, tangentEnd.y - tangentStart.y) || 1;
+            var labelWidth = self.getLabelWidth(relationEdge.label, edgeLabelFont);
             var labelLines = relationEdge.label.split("\n");
-            var lineWidths = labelLines.map((labelLine) => measureContext.measureText(labelLine).width);
-            var labelWidth = Math.max(...lineWidths);
             var labelPoints = [];
             for (var distanceFromStart = 0; distanceFromStart <= labelWidth; distanceFromStart += pointStep) {
                 var distanceFromCenter = distanceFromStart - labelWidth / 2;

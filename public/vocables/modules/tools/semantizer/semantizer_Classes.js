@@ -349,9 +349,9 @@ var Semantizer_Classes = (function () {
         var classification = self.getReadingClassification(proposalItem, classCard.readingIndex);
         var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || proposalItem.label;
         var classLabel = self.getSourcePrefixedLabel(Semantizer.currentSource, bareClassLabel);
-        var headerPanel = $("<div class='masterData-panel'>");
+        var headerPanel = $("<div class='semantizer-panel'>");
         headerPanel.append(
-            $("<span class='masterData-class'>").text(classLabel),
+            $("<span class='semantizer-class'>").text(classLabel),
             Semantizer_Relations.getFieldsTable([
                 ["Definition", proposalItem.definition],
                 ["Tables", (proposalItem.tables || []).join(", ")],
@@ -367,10 +367,10 @@ var Semantizer_Classes = (function () {
         var readingClassLabels = new Set(classCard.readings.map((reading) => reading.classKey));
         var hasClassPerReading = readingClassLabels.size > 1;
         if (classCard.readings.length > 1 && !hasClassPerReading) {
-            var readingListDiv = $("<div class='masterData-stepContent'>");
-            readingListDiv.append($("<div class='masterData-step'>").text("One row is"));
+            var readingListDiv = $("<div class='semantizer-cardSection'>");
+            readingListDiv.append($("<div class='semantizer-cardSectionTitle'>").text("One row is"));
             classCard.readings.forEach(function (reading) {
-                var readingBox = $("<div class='masterData-readingBox'>").append(
+                var readingBox = $("<div class='semantizer-optionBox'>").append(
                     $("<div>").append($("<b>").text(reading.label + ": "), $("<span>").text(self.getRowIsText(reading))),
                     self.getReadingDetails(reading),
                 );
@@ -379,16 +379,16 @@ var Semantizer_Classes = (function () {
             cardDiv.append(readingListDiv);
         }
         if (hasClassPerReading) {
-            var readingChoiceDiv = $("<div class='masterData-stepContent'>");
+            var readingChoiceDiv = $("<div class='semantizer-cardSection'>");
             readingChoiceDiv.append(self.getCardSectionTitle(cardSectionNumber, "One row is"));
             cardSectionNumber++;
             classCard.readings.forEach(function (reading, readingIndex) {
                 var titleElements = [$("<span>").text(reading.label)];
                 // the first reading is the one the data point to most
                 if (readingIndex == 0) {
-                    titleElements.push($("<span class='masterData-badge'>").text("Data point here"));
+                    titleElements.push($("<span class='semantizer-badge'>").text("Data point here"));
                 }
-                var readingBox = $("<div class='masterData-readingBox'>").append(
+                var readingBox = $("<div class='semantizer-optionBox'>").append(
                     self.getOptionButton(readingIndex == classCard.readingIndex, titleElements, [["", self.getRowIsText(reading)]], function () {
                         self.pickClassCardReading(classCard, readingIndex);
                     }),
@@ -399,16 +399,16 @@ var Semantizer_Classes = (function () {
             cardDiv.append(readingChoiceDiv);
         }
 
-        var superClassDiv = $("<div class='masterData-stepContent'>");
+        var superClassDiv = $("<div class='semantizer-cardSection'>");
         superClassDiv.append(self.getCardSectionTitle(cardSectionNumber, "Superclass"));
         var willBeWrittenText = "nothing chosen yet";
         var isSuperClassChoiceOpen = classification.classKind == "newClass";
         if (classification.classKind == "existingClass") {
             var existingClassLabel = self.getSourcePrefixedLabel(classification.classSource, classification.classLabel);
-            superClassDiv.append($("<div class='masterData-note'>").text(existingClassLabel + " already denotes it: taken as it is, no new class and no superclass."));
+            superClassDiv.append($("<div class='semantizer-note'>").text(existingClassLabel + " already denotes it: taken as it is, no new class and no superclass."));
             willBeWrittenText = classLabel + " is " + existingClassLabel;
         } else if (!isSuperClassChoiceOpen) {
-            superClassDiv.append($("<div class='masterData-note'>").text("Not classified: " + classification.reason));
+            superClassDiv.append($("<div class='semantizer-note'>").text("Not classified: " + classification.reason));
         } else {
             classification.parentOptions.forEach(function (parentOption) {
                 var parentLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
@@ -416,9 +416,9 @@ var Semantizer_Classes = (function () {
                 if (isSelected) {
                     willBeWrittenText = classLabel + " subClassOf " + parentLabel;
                 }
-                var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", parentOption.probability + "%");
-                var probabilityGauge = $("<div class='masterData-probability'>").append(
-                    $("<div class='masterData-probabilityBar'>").append(probabilityFill),
+                var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", parentOption.probability + "%");
+                var probabilityGauge = $("<div class='semantizer-probability'>").append(
+                    $("<div class='semantizer-probabilityBar'>").append(probabilityFill),
                     $("<span>").text(parentOption.probability + "%"),
                 );
                 var localClass = self.getLocalClass(parentOption);
@@ -428,10 +428,10 @@ var Semantizer_Classes = (function () {
                     ["Under", localClass ? localClass.superClassLabel : null],
                     ["Impact", parentOption.impact],
                 ];
-                var superClassButton = self.getOptionButton(isSelected, [$("<span class='masterData-class'>").text(parentLabel), probabilityGauge], superClassFields, function () {
+                var superClassButton = self.getOptionButton(isSelected, [$("<span class='semantizer-class'>").text(parentLabel), probabilityGauge], superClassFields, function () {
                     self.pickClassCardSuperClass(classCard, parentOption.parentId);
                 });
-                superClassDiv.append(superClassButton.toggleClass("masterData-pointed", parentOption.parentId == classCard.pointedSuperClassId));
+                superClassDiv.append(superClassButton.toggleClass("semantizer-pointedOption", parentOption.parentId == classCard.pointedSuperClassId));
             });
         }
         cardDiv.append(superClassDiv);
@@ -439,13 +439,13 @@ var Semantizer_Classes = (function () {
         var split = classification.split;
         if (split && !proposalItem.decision) {
             var splitParentLabel = self.getSourcePrefixedLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
-            var splitButton = $("<button type='button' class='masterData-applyButton'>").text("Split into two classes");
+            var splitButton = $("<button type='button' class='semantizer-cardButton'>").text("Split into two classes");
             splitButton.on("click", function () {
                 Semantizer.changeProposalByHand("split_entry", { entry: proposalItem.label });
             });
             cardDiv.append(
-                $("<div class='masterData-stepContent'>").append(
-                    $("<div class='masterData-step'>").text("Two meanings at once?"),
+                $("<div class='semantizer-cardSection'>").append(
+                    $("<div class='semantizer-cardSectionTitle'>").text("Two meanings at once?"),
                     Semantizer_Relations.getFieldsTable([
                         ["Second class", split.newLabel + " subClassOf " + splitParentLabel],
                         ["Why", split.reason],
@@ -455,13 +455,13 @@ var Semantizer_Classes = (function () {
             );
         }
 
-        var applyButton = $("<button type='button' class='masterData-applyButton'>").text("Apply");
+        var applyButton = $("<button type='button' class='semantizer-cardButton'>").text("Apply");
         applyButton.prop("disabled", isSuperClassChoiceOpen && !classCard.pickedSuperClassId);
         applyButton.on("click", function () {
             Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: classCard.pickedSuperClassId });
         });
         // nothing written yet: every superclass goes on to the relations, which settle it
-        var leaveToRelationsButton = $("<button type='button' class='masterData-applyButton'>").text("Leave open until the relations");
+        var leaveToRelationsButton = $("<button type='button' class='semantizer-cardButton'>").text("Leave open until the relations");
         leaveToRelationsButton.prop("disabled", !isSuperClassChoiceOpen || Boolean(proposalItem.decision));
         leaveToRelationsButton.on("click", function () {
             Semantizer.applyClassDecision(proposalItem, { readingIndex: classCard.readingIndex, superClassId: null, isLeftToLinks: true });
@@ -472,35 +472,35 @@ var Semantizer_Classes = (function () {
         // also undoes a class replaced by hand
         var isClassReplaced = Boolean(proposalItem.isClassReplaced);
         // on a class born of a split, the undo gives the split back to the class it came from
-        var undoButton = $("<button type='button' class='masterData-applyButton'>").text(proposalItem.splitFrom ? "Undo the split" : "Undo the choice");
+        var undoButton = $("<button type='button' class='semantizer-cardButton'>").text(proposalItem.splitFrom ? "Undo the split" : "Undo the choice");
         undoButton.prop("disabled", !proposalItem.decision && !isClassReplaced && !proposalItem.splitFrom);
         undoButton.on("click", function () {
             Semantizer.changeProposalByHand("undo_decision", { entry: proposalItem.label });
         });
-        var footer = $("<div class='masterData-footer'>");
+        var footer = $("<div class='semantizer-footer'>");
         footer.append(
-            $("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written"), $("<span>").text(willBeWrittenText)),
-            $("<div class='masterData-footerButtons'>").append(undoButton, leaveToRelationsButton, applyButton),
+            $("<div>").append($("<span class='semantizer-writtenLabel'>").text("Will be written"), $("<span>").text(willBeWrittenText)),
+            $("<div class='semantizer-footerButtons'>").append(undoButton, leaveToRelationsButton, applyButton),
         );
         cardDiv.append(footer);
         Semantizer.openCard(proposalItem.label);
     };
 
     self.getCardSectionTitle = function (sectionNumber, title) {
-        var cardSectionTitle = $("<div class='masterData-step'>").append($("<span class='masterData-stepNumber'>").text(sectionNumber), $("<span>").text(title));
+        var cardSectionTitle = $("<div class='semantizer-cardSectionTitle'>").append($("<span class='semantizer-cardSectionNumber'>").text(sectionNumber), $("<span>").text(title));
         return cardSectionTitle;
     };
 
     self.getOptionButton = function (isSelected, titleElements, fields, onPick) {
-        var optionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-        optionButton.append($("<div class='masterData-optionTitle'>").append($("<span class='masterData-radio'>"), titleElements), Semantizer_Relations.getFieldsTable(fields));
+        var optionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isSelected);
+        optionButton.append($("<div class='semantizer-optionTitle'>").append($("<span class='semantizer-radio'>"), titleElements), Semantizer_Relations.getFieldsTable(fields));
         optionButton.on("click", onPick);
         return optionButton;
     };
 
     // one box per reading: what the data say, its example rows and the question for the business folded under it
     self.getReadingDetails = function (reading) {
-        var readingDetailsDiv = $("<div class='masterData-readingEvidence'>");
+        var readingDetailsDiv = $("<div class='semantizer-readingDetails'>");
         var moreDetails = $("<details>").append($("<summary>").text("More details"), Semantizer_Relations.getFieldsTable([["In the data", reading.inData]]));
         if (reading.example) {
             var exampleTable = $("<table class='masterData-evidenceTable'>");
@@ -510,7 +510,7 @@ var Semantizer_Classes = (function () {
                 var valueCells = exampleRow.map((value) => $("<td>").text(value));
                 exampleTable.append($("<tr>").append(valueCells));
             });
-            moreDetails.append($("<div class='masterData-evidence'>").append(exampleTable));
+            moreDetails.append($("<div class='semantizer-evidence'>").append(exampleTable));
         }
         moreDetails.append(Semantizer_Relations.getFieldsTable([["Ask the business", reading.askBusiness]]));
         readingDetailsDiv.append(moreDetails);

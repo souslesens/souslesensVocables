@@ -419,7 +419,7 @@ var Semantizer = (function () {
 
     // texts of the model or of the server, never read as html
     self.showHelpMessage = function (helpMessage) {
-        $("#semantizer_helpPanel").empty().append($("<div class='masterData-note'>").text(helpMessage));
+        $("#semantizer_helpPanel").empty().append($("<div class='semantizer-note'>").text(helpMessage));
     };
 
     // the proposals of a step, or the button generating them for a step without proposals yet
@@ -442,7 +442,7 @@ var Semantizer = (function () {
             return self.showStepProposals(stepProposals);
         }
         self.clearStepGraph();
-        var runPanel = $("<div class='masterData-panel'>");
+        var runPanel = $("<div class='semantizer-panel'>");
         runPanel.append($("<div>").text(workflowStep.generationText), self.getStepRunButton("Propose the " + workflowStep.entryNoun, stepIndex));
         $("#semantizer_helpPanel").empty().append(runPanel);
     };
@@ -506,7 +506,7 @@ var Semantizer = (function () {
             var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
             self.endAiWait(workflowStep.label + " proposed in " + totalDuration);
         }
-        var helpPanel = $("<div class='masterData-panel'>");
+        var helpPanel = $("<div class='semantizer-panel'>");
         // step 1 has no route of its own: the master data come with the database analysis, run again by the reset
         if (self.currentStepIndex > 0) {
             var confirmationText = "Propose the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
@@ -519,7 +519,7 @@ var Semantizer = (function () {
             helpPanel.append(self.getStepRunButton("Propose them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }
         if (workflowStep.aiProposalsKey != "mapping") {
-            var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("Everything the AI found");
+            var findingsButton = $("<button type='button' class='semantizer-cardButton'>").text("Everything the AI found");
             findingsButton.on("click", Semantizer_AllProposalsTable.showAllProposalsTable);
             helpPanel.append(findingsButton);
         }
@@ -530,7 +530,7 @@ var Semantizer = (function () {
             return Semantizer_Mapping.showMappingHelpPanel(helpPanel);
         }
         helpPanel.prepend(
-            $("<div class='masterData-note'>").append(
+            $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Click: decide the class"),
                 $("<div>").text("- Right click: change, rename, remove"),
                 $("<div>").text("- Undecided: kept for later"),
@@ -549,7 +549,7 @@ var Semantizer = (function () {
         var stepProposals = decidedSemantizer[aiProposalsKey];
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the findings
-        var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".aiFindings-table:visible");
+        var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
         if (isFindingsTableOpen) {
             var findingRows = Semantizer_AllProposalsTable.getAllProposalsTableRows();
             Export.dataTable.clear().rows.add(findingRows).draw(false);

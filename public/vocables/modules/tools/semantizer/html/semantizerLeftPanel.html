@@ -10,18 +10,18 @@
         flex-direction: column;
         gap: 14px;
     }
-    .masterData-databaseBar {
+    .semantizer-databaseBar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
     }
-    .masterData-databaseName {
+    .semantizer-databaseName {
         font-size: 16px;
         font-weight: bold;
     }
-    /* one proposal of a card, its details folded under "More details" */
-    .masterData-readingBox {
+    /* one reading or property option of a card, its details folded under "More details" */
+    .semantizer-optionBox {
         background: #ffffff;
         border: 1px solid #c9d3d6;
         border-radius: 10px;
@@ -30,11 +30,11 @@
         flex-direction: column;
         gap: 6px;
     }
-    .masterData-readingBox summary {
+    .semantizer-optionBox summary {
         cursor: pointer;
         color: #3557a8;
     }
-    .masterData-panel {
+    .semantizer-panel {
         background: #e9eeef;
         border-radius: 14px;
         padding: 12px 14px;
@@ -42,12 +42,12 @@
         flex-direction: column;
         gap: 8px;
     }
-    .masterData-legendLine {
+    .semantizer-legendLine {
         display: flex;
         align-items: center;
         gap: 8px;
     }
-    .masterData-help {
+    .semantizer-help {
         display: inline-block;
         width: 16px;
         height: 16px;
@@ -58,7 +58,7 @@
         font-size: 11px;
         cursor: help;
     }
-    .masterData-optionChip {
+    .semantizer-optionChip {
         border: 1px solid #c9d3d6;
         background: #ffffff;
         border-radius: 12px;
@@ -67,29 +67,29 @@
         cursor: pointer;
         text-align: left;
     }
-    .masterData-optionChip:hover,
-    .masterData-optionChipOpened {
+    .semantizer-optionChip:hover,
+    .semantizer-optionChipOpened {
         border-color: #3e3efc;
     }
-    .masterData-optionChipUser {
+    .semantizer-optionChipUser {
         background: #eef0ff;
     }
-    .masterData-optionChip:disabled {
+    .semantizer-optionChip:disabled {
         color: #7a8a8e;
         cursor: default;
     }
-    .masterData-optionChooser {
+    .semantizer-optionChooser {
         display: flex;
         flex-direction: column;
         gap: 6px;
         padding: 6px 0 10px;
     }
-    .masterData-uriExample {
+    .semantizer-uriExample {
         font-family: monospace;
         font-size: 12px;
         word-break: break-all;
     }
-    .masterData-uriBuilder {
+    .semantizer-uriBuilder {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
@@ -97,7 +97,7 @@
         font-family: monospace;
         font-size: 12px;
     }
-    .masterData-uriBuilder input {
+    .semantizer-uriBuilder input {
         border: none;
         border-radius: 14px;
         background: #ffffff;
@@ -105,32 +105,32 @@
         font-family: monospace;
         color: #3e3efc;
     }
-    .masterData-uriBase {
+    .semantizer-uriBase {
         color: #7a8a8e;
     }
-    .masterData-uriValue {
+    .semantizer-uriValue {
         border-radius: 3px;
         padding: 2px 6px;
         color: #3d2e00;
     }
-    .masterData-tableTitle {
+    .semantizer-tableTitle {
         font-weight: bold;
         color: #6f6f6f;
         padding-top: 6px;
     }
-    .masterData-group {
+    .semantizer-group {
         display: flex;
         flex-direction: column;
         gap: 2px;
     }
-    .masterData-groupTitle {
+    .semantizer-groupTitle {
         display: flex;
         justify-content: space-between;
         font-weight: bold;
         border-bottom: 1px solid #d4dadc;
         padding-bottom: 2px;
     }
-    .masterData-otherChoice {
+    .semantizer-otherChoice {
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -138,7 +138,7 @@
         border-radius: 14px;
         background: #ffffff;
     }
-    .masterData-otherKind {
+    .semantizer-otherKind {
         display: grid;
         grid-template-columns: 140px 1fr;
         gap: 8px;
@@ -149,12 +149,12 @@
         padding: 4px 8px;
         cursor: pointer;
     }
-    .masterData-hint {
+    .semantizer-hint {
         color: #7a8a8e;
         font-size: 12px;
     }
     /* what one row gives for a choice, under the choice */
-    .masterData-example {
+    .semantizer-example {
         color: #3557a8;
         font-size: 11px;
         font-style: italic;
@@ -165,16 +165,16 @@
         overflow: auto;
         height: 100%;
     }
-    .masterData-mappingList {
+    .semantizer-classMappingList {
         border-collapse: collapse;
     }
-    .masterData-mappingList th,
-    .masterData-mappingList td {
+    .semantizer-classMappingList th,
+    .semantizer-classMappingList td {
         padding: 6px 14px;
         text-align: left;
         border-bottom: 1px solid #e3e8ea;
     }
-    .masterData-mappingList tr:hover td {
+    .semantizer-classMappingList tr:hover td {
         background: #f2f7f9;
         cursor: pointer;
     }
@@ -183,40 +183,40 @@
         top: 10px;
         left: 10px;
     }
-    .masterData-class {
+    .semantizer-class {
         background: #00afef;
         color: #000000;
         padding: 3px 8px;
         border-radius: 3px;
         align-self: flex-start;
     }
-    .masterData-column {
+    .semantizer-column {
         color: #000000;
         padding: 3px 8px;
         border-radius: 3px;
     }
-    .masterData-dashed {
+    .semantizer-dashed {
         border-top: 2px dashed #00afef;
         width: 30px;
     }
-    .masterData-fields td {
+    .semantizer-cardFields td {
         padding: 2px 0 6px;
         line-height: 1.45;
         vertical-align: top;
     }
-    .masterData-fields td.masterData-fieldName {
+    .semantizer-cardFields td.semantizer-cardFieldName {
         color: #3e3efc;
         padding-right: 10px;
         white-space: nowrap;
     }
-    .masterData-step {
+    .semantizer-cardSectionTitle {
         display: flex;
         align-items: center;
         gap: 10px;
         font-size: 14px;
         font-weight: bold;
     }
-    .masterData-stepNumber {
+    .semantizer-cardSectionNumber {
         width: 22px;
         height: 22px;
         border-radius: 50%;
@@ -228,12 +228,12 @@
         justify-content: center;
         flex-shrink: 0;
     }
-    .masterData-stepContent {
+    .semantizer-cardSection {
         display: flex;
         flex-direction: column;
         gap: 10px;
     }
-    .masterData-evidence {
+    .semantizer-evidence {
         overflow-x: auto;
     }
     .masterData-evidenceTable {
@@ -253,7 +253,7 @@
         border-top: 1px solid #e3e8ea;
         padding: 3px 8px;
     }
-    .masterData-option {
+    .semantizer-option {
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -269,7 +269,7 @@
         font-size: 13px;
         color: #374649;
     }
-    .masterData-arrowPopup {
+    .semantizer-relationEdgePopup {
         position: fixed;
         z-index: 1000;
         display: none;
@@ -283,7 +283,7 @@
         font-size: 12px;
         color: #374649;
     }
-    .masterData-arrowPopupOption {
+    .semantizer-relationEdgePopupOption {
         display: block;
         width: 100%;
         margin-top: 4px;
@@ -296,15 +296,15 @@
         font-size: 12px;
         color: #374649;
     }
-    .masterData-arrowPopupOption:hover {
+    .semantizer-relationEdgePopupOption:hover {
         border-color: #3e3efc;
         background: #eef0ff;
     }
-    .masterData-option.masterData-selected {
+    .semantizer-option.semantizer-selected {
         border: 2px solid #3e3efc;
         background: #eef0ff;
     }
-    .masterData-optionTitle {
+    .semantizer-optionTitle {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -312,7 +312,7 @@
         font-size: 14px;
         font-weight: bold;
     }
-    .masterData-radio {
+    .semantizer-radio {
         width: 16px;
         height: 16px;
         border-radius: 50%;
@@ -321,11 +321,11 @@
         flex-shrink: 0;
         background: #ffffff;
     }
-    .masterData-selected .masterData-radio {
+    .semantizer-selected .semantizer-radio {
         background: #3e3efc;
         box-shadow: inset 0 0 0 3px #ffffff;
     }
-    .masterData-badge {
+    .semantizer-badge {
         font-size: 11px;
         font-weight: normal;
         color: #ffffff;
@@ -333,41 +333,41 @@
         padding: 2px 8px;
         border-radius: 10px;
     }
-    .masterData-probability {
+    .semantizer-probability {
         display: flex;
         align-items: center;
         gap: 8px;
         font-weight: bold;
     }
-    .masterData-probabilityBar {
+    .semantizer-probabilityBar {
         width: 90px;
         height: 6px;
         border-radius: 3px;
         background: #d4dadc;
         overflow: hidden;
     }
-    .masterData-probabilityFill {
+    .semantizer-probabilityFill {
         height: 6px;
         background: #3e3efc;
     }
-    .masterData-note {
+    .semantizer-note {
         background: #f8f8f8;
         border: 1px dashed #b8c2c5;
         border-radius: 10px;
         padding: 8px 12px;
     }
-    .masterData-footer {
+    .semantizer-footer {
         display: flex;
         flex-direction: column;
         gap: 10px;
         border-top: 1px solid #d4dadc;
         padding-top: 12px;
     }
-    .masterData-writtenLabel {
+    .semantizer-writtenLabel {
         color: #3e3efc;
         margin-right: 8px;
     }
-    .masterData-applyButton {
+    .semantizer-cardButton {
         align-self: flex-end;
         font-size: 14px;
         font-weight: bold;
@@ -378,12 +378,12 @@
         color: #ffffff;
         background: linear-gradient(to right, #009cea, #4139fd);
     }
-    .masterData-applyButton:disabled {
+    .semantizer-cardButton:disabled {
         background: #b8c2c5;
         cursor: not-allowed;
     }
     /* Undo the choice beside Apply, at the end of the card */
-    .masterData-footerButtons {
+    .semantizer-footerButtons {
         display: flex;
         justify-content: flex-end;
         gap: 8px;
@@ -416,22 +416,22 @@
         cursor: not-allowed;
     }
     /* the datatable of everything the AI found */
-    .aiFindings-table td {
+    .allProposals-table td {
         vertical-align: top;
         font-size: 12px;
     }
-    .aiFindings-text {
+    .allProposals-textColumn {
         min-width: 180px;
     }
-    /* one suggestion per line, the most probable first */
-    .aiFindings-suggestions {
+    /* one option per line, the most probable first */
+    .allProposals-options {
         min-width: 200px;
     }
-    .aiFindings-suggestions .aiFindings-chip {
+    .allProposals-options .allProposals-chip {
         display: table;
         white-space: normal;
     }
-    .aiFindings-chip {
+    .allProposals-chip {
         display: inline-block;
         margin: 2px 4px 2px 0;
         padding: 2px 8px;
@@ -440,35 +440,35 @@
         color: #374649;
         white-space: nowrap;
     }
-    .aiFindings-decidedChip {
+    .allProposals-decidedChip {
         background: #3e3efc;
         color: #ffffff;
         font-weight: bold;
     }
-    .aiFindings-probability {
+    .allProposals-probability {
         opacity: 0.7;
         font-size: 11px;
     }
-    .aiFindings-class,
-    .aiFindings-tables .aiFindings-chip,
-    .aiFindings-suggestions .aiFindings-chip {
+    .allProposals-class,
+    .allProposals-tables .allProposals-chip,
+    .allProposals-options .allProposals-chip {
         cursor: pointer;
     }
-    .aiFindings-class:hover {
+    .allProposals-class:hover {
         color: #3e3efc;
         text-decoration: underline;
     }
-    /* the choice clicked in the findings table, to be validated in the card */
-    .masterData-pointed {
+    /* the option clicked in the all proposals table, to be validated in the card */
+    .semantizer-pointedOption {
         box-shadow: 0 0 0 3px #ffb000;
     }
-    .aiFindings-separator {
+    .allProposals-separator {
         display: none;
     }
 </style>
 <div id="semantizer_leftPanel">
-    <div class="masterData-databaseBar">
-        <span class="masterData-databaseName" id="semantizer_databaseName"></span>
+    <div class="semantizer-databaseBar">
+        <span class="semantizer-databaseName" id="semantizer_databaseName"></span>
         <button class="slsv-button-1" id="semantizer_deleteAllButton" title="Delete everything the AI found and decided on this database, and start again from scratch">Delete all</button>
     </div>
     <div id="semantizer_helpPanel"></div>

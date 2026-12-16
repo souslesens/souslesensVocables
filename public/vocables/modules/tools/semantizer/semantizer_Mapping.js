@@ -28,7 +28,7 @@ var Semantizer_Mapping = (function () {
     self.showMappingHelpPanel = function (helpPanel) {
         var mappingProposals = Semantizer.currentStepProposals;
         helpPanel.prepend(
-            $("<div class='masterData-note'>").append(
+            $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Click a class: check its mapping, then apply"),
                 $("<div>").text("- Hover a column: what the data shows"),
                 $("<div>").text("- Hover its ?: why the AI chose it"),
@@ -36,7 +36,7 @@ var Semantizer_Mapping = (function () {
         );
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         if (mappingProposals.classesWithoutTables.length > 0) {
-            helpPanel.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingProposals.classesWithoutTables.join(", ") + ": they have no mapping."));
+            helpPanel.append($("<div class='semantizer-note'>").text("No table of the database was found for " + mappingProposals.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
         $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
@@ -58,10 +58,10 @@ var Semantizer_Mapping = (function () {
             (firstMapping, secondMapping) => secondMapping.columnMappings.length - firstMapping.columnMappings.length || firstMapping.classLabel.localeCompare(secondMapping.classLabel),
         );
         var headerCells = ["Class", "Columns to choose", "Table", "Mapping"].map((headerText) => $("<th>").text(headerText));
-        var classMappingTable = $("<table class='masterData-mappingList'>").append($("<tr>").append(headerCells));
+        var classMappingTable = $("<table class='semantizer-classMappingList'>").append($("<tr>").append(headerCells));
         sortedClassMappings.forEach(function (classMapping) {
             var classRow = $("<tr>").append(
-                $("<td>").append($("<span class='masterData-class'>").text(Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel))),
+                $("<td>").append($("<span class='semantizer-class'>").text(Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel))),
                 $("<td>").text(classMapping.isImplicit ? "one per row" : classMapping.columnMappings.length),
                 $("<td>").text(classMapping.table),
                 $("<td>").text(classMapping.decision ? "applied" : "not applied"),
@@ -370,7 +370,7 @@ var Semantizer_Mapping = (function () {
             if (Semantizer.stepGraph != stepGraph) {
                 return;
             }
-            var backButton = $("<button type='button' id='semantizer_mappingBackButton' class='masterData-applyButton'>").text("Back to the classes");
+            var backButton = $("<button type='button' id='semantizer_mappingBackButton' class='semantizer-cardButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 Semantizer_MappingCard.currentMappingCard = null;
                 Semantizer.closeCard();

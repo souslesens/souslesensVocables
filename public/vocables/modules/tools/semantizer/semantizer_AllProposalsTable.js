@@ -21,11 +21,11 @@ var Semantizer_AllProposalsTable = (function () {
         // AI text is shown as text, never as html
         var renderAsText = $.fn.dataTable.render.text();
         var columns = [
-            { title: "Class", render: renderAsText, className: "aiFindings-class" },
-            { title: "Tables", render: self.renderChipsCell, className: "aiFindings-tables" },
-            { title: "AI suggestions", render: self.renderChipsCell, className: "aiFindings-suggestions" },
-            { title: "Reason", render: renderAsText, className: "aiFindings-text" },
-            { title: "Definition", render: renderAsText, className: "aiFindings-text" },
+            { title: "Class", render: renderAsText, className: "allProposals-class" },
+            { title: "Tables", render: self.renderChipsCell, className: "allProposals-tables" },
+            { title: "AI suggestions", render: self.renderChipsCell, className: "allProposals-options" },
+            { title: "Reason", render: renderAsText, className: "allProposals-textColumn" },
+            { title: "Definition", render: renderAsText, className: "allProposals-textColumn" },
             { title: "Step", render: (stepIndex, renderType) => (renderType == "sort" ? stepIndex : Semantizer.workflowSteps[stepIndex].label) },
             { title: "Decision", render: renderAsText },
         ];
@@ -34,7 +34,7 @@ var Semantizer_AllProposalsTable = (function () {
         var stepColumnIndex = columns.findIndex((column) => column.title == "Step");
         Export.showDataTable("mainDialogDiv", columns, proposalRows);
         // the widths are measured again once the smaller font of the class applies
-        $("#dataTableDivExport").addClass("aiFindings-table");
+        $("#dataTableDivExport").addClass("allProposals-table");
         Export.dataTable
             .order([[stepColumnIndex, "asc"]])
             .columns.adjust()
@@ -46,19 +46,19 @@ var Semantizer_AllProposalsTable = (function () {
             var clickedCell = $(this);
             var rowValues = Export.dataTable.row(clickedCell.closest("tr")).data();
             var rowProposal = rowValues[rowProposalIndex];
-            var clickedChipElement = $(event.target).closest(".aiFindings-chip");
+            var clickedChipElement = $(event.target).closest(".allProposals-chip");
             var clickedCellChips = rowValues[Export.dataTable.cell(this).index().column];
             var clickedChip = clickedChipElement.length > 0 ? clickedCellChips[clickedChipElement.attr("data-chip-index")] : null;
-            if (clickedCell.hasClass("aiFindings-class")) {
+            if (clickedCell.hasClass("allProposals-class")) {
                 return self.showProposalCard(rowProposal, null);
             }
             if (!clickedChip) {
                 return;
             }
-            if (clickedCell.hasClass("aiFindings-tables")) {
+            if (clickedCell.hasClass("allProposals-tables")) {
                 return Semantizer_DataInput.showDatabaseSchema(Semantizer.currentDatabaseId, clickedChip.label, true);
             }
-            if (clickedCell.hasClass("aiFindings-suggestions")) {
+            if (clickedCell.hasClass("allProposals-options")) {
                 self.showProposalCard(rowProposal, clickedChip);
             }
         });
@@ -84,7 +84,7 @@ var Semantizer_AllProposalsTable = (function () {
                 Semantizer_Classes.renderClassCard();
             }
         }
-        var pointedOptionButton = $("#semantizer_card .masterData-pointed")[0];
+        var pointedOptionButton = $("#semantizer_card .semantizer-pointedOption")[0];
         if (pointedOptionButton) {
             pointedOptionButton.scrollIntoView({ block: "center" });
         }
@@ -124,14 +124,14 @@ var Semantizer_AllProposalsTable = (function () {
             return plainText;
         }
         var chipHtmls = chips.map(function (chip, chipIndex) {
-            var chipElement = $("<span class='aiFindings-chip'>").text(chip.label).toggleClass("aiFindings-decidedChip", Boolean(chip.isDecided));
+            var chipElement = $("<span class='allProposals-chip'>").text(chip.label).toggleClass("allProposals-decidedChip", Boolean(chip.isDecided));
             chipElement.attr("data-chip-index", chipIndex);
             if (chip.probability) {
-                chipElement.append(" ", $("<span class='aiFindings-probability'>").text(chip.probability + "%"));
+                chipElement.append(" ", $("<span class='allProposals-probability'>").text(chip.probability + "%"));
             }
             return chipElement.prop("outerHTML");
         });
-        var chipsHtml = chipHtmls.join("<span class='aiFindings-separator'>, </span>");
+        var chipsHtml = chipHtmls.join("<span class='allProposals-separator'>, </span>");
         return chipsHtml;
     };
 

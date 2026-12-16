@@ -30,7 +30,7 @@ var Semantizer_Relations = (function () {
 
     self.showRelationsHelpPanel = function (helpPanel) {
         helpPanel.prepend(
-            $("<div class='masterData-note'>").append(
+            $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Click a class: it alone with its relations"),
                 $("<div>").text("- Click outside: all classes again"),
                 $("<div>").text("- Click a relation: its card"),
@@ -41,7 +41,7 @@ var Semantizer_Relations = (function () {
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         var classesWithoutTables = (Semantizer.decidedSemantizer.events || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
-            helpPanel.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
+            helpPanel.append($("<div class='semantizer-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
         $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
@@ -608,7 +608,7 @@ var Semantizer_Relations = (function () {
         var assumption = relationEdge.superClassAssumption;
         var popup = $("#semantizer_relationEdgePopup");
         if (popup.length == 0) {
-            popup = $("<div id='semantizer_relationEdgePopup' class='masterData-arrowPopup'>").appendTo("body");
+            popup = $("<div id='semantizer_relationEdgePopup' class='semantizer-relationEdgePopup'>").appendTo("body");
             popup.on("mouseenter", self.keepRelationEdgePopup);
             popup.on("mouseleave", self.scheduleRelationEdgePopupHide);
         }
@@ -631,7 +631,7 @@ var Semantizer_Relations = (function () {
                 var isDecided = Boolean(relation.decision) && relation.decision.propertyIri == propertyOption.propertyIri;
                 var inverseReadingText = propertyOption.inverse ? ", read from " + relation.toClass : "";
                 var optionText = (isDecided ? "✓ " : "") + propertyOption.propertyLabel + " " + propertyOption.probability + "%" + inverseReadingText;
-                var optionButton = $("<button type='button' class='masterData-arrowPopupOption'>").text(optionText);
+                var optionButton = $("<button type='button' class='semantizer-relationEdgePopupOption'>").text(optionText);
                 optionButton.on("click", function () {
                     self.hideRelationEdgePopup();
                     Semantizer_Classes.currentClassCard = null;
@@ -937,12 +937,12 @@ var Semantizer_Relations = (function () {
 
     // the named fields of a card, the empty ones left out; texts of the model or of the server, never read as html
     self.getFieldsTable = function (fields) {
-        var fieldsTable = $("<table class='masterData-fields'>");
+        var fieldsTable = $("<table class='semantizer-cardFields'>");
         fields.forEach(function ([fieldName, fieldValue]) {
             if (!fieldValue) {
                 return;
             }
-            fieldsTable.append($("<tr>").append($("<td class='masterData-fieldName'>").text(fieldName), $("<td>").text(fieldValue)));
+            fieldsTable.append($("<tr>").append($("<td class='semantizer-cardFieldName'>").text(fieldName), $("<td>").text(fieldValue)));
         });
         return fieldsTable;
     };

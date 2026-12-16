@@ -100,7 +100,7 @@ var SemantizerChat = (function () {
             var valueCells = resultRow.map((value) => $("<td>").text(value));
             resultTable.append($("<tr>").append(valueCells));
         });
-        resultTableTurn.append($("<div class='masterData-evidence'>").append(resultTable));
+        resultTableTurn.append($("<div class='semantizer-evidence'>").append(resultTable));
         var sqlDetails = $("<details>").append($("<summary>").text("SQL"), $("<pre>").append($("<code>").text(resultTableEvent.sql)));
         resultTableTurn.append(sqlDetails);
         ChatBotInterface.appendEntry(resultTableTurn);

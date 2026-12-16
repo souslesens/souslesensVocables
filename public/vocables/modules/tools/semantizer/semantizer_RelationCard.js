@@ -57,7 +57,7 @@ var Semantizer_RelationCard = (function () {
         var superClassAssumption = self.currentRelationCard.superClassAssumption;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
-        var headerPanel = $("<div class='masterData-panel'>");
+        var headerPanel = $("<div class='semantizer-panel'>");
         var foreignKey = relation.foreignKey;
         var joinPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
         if (foreignKey) {
@@ -98,8 +98,8 @@ var Semantizer_RelationCard = (function () {
             if (edgeRelations.length == 1) {
                 return;
             }
-            var edgeRelationButton = $("<button type='button' class='masterData-option'>")
-                .toggleClass("masterData-selected", edgeRelation == relation)
+            var edgeRelationButton = $("<button type='button' class='semantizer-option'>")
+                .toggleClass("semantizer-selected", edgeRelation == relation)
                 .text(Semantizer_Relations.getRelationTablesText(edgeRelation));
             edgeRelationButton.on("click", function () {
                 self.currentRelationCard = { relation: edgeRelation, edgeRelations: edgeRelations, superClassAssumption: self.currentRelationCard.superClassAssumption };
@@ -108,7 +108,7 @@ var Semantizer_RelationCard = (function () {
             edgeRelationButtonsDiv.append(edgeRelationButton);
         });
         headerPanel.append(
-            $("<div class='masterData-optionTitle'>").append(
+            $("<div class='semantizer-optionTitle'>").append(
                 self.getRelationClassChip(relation.fromClass, superClassAssumption),
                 $("<span style='margin:0 8px'>").text("→"),
                 self.getRelationClassChip(relation.toClass, superClassAssumption),
@@ -117,20 +117,20 @@ var Semantizer_RelationCard = (function () {
             joinPanel,
         );
         cardDiv.append(headerPanel);
-        var propertyOptionsDiv = $("<div class='masterData-stepContent'>");
-        propertyOptionsDiv.append($("<div class='masterData-step'>").text("Property"));
+        var propertyOptionsDiv = $("<div class='semantizer-cardSection'>");
+        propertyOptionsDiv.append($("<div class='semantizer-cardSectionTitle'>").text("Property"));
         var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(relation, superClassAssumption);
         edgePropertyOptions.forEach(function (propertyOption) {
             var isSelected = Boolean(relation.decision) && propertyOption.propertyIri == relation.decision.propertyIri;
-            var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", propertyOption.probability + "%");
-            var probabilityGauge = $("<div class='masterData-probability'>").append(
-                $("<div class='masterData-probabilityBar'>").append(probabilityFill),
+            var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", propertyOption.probability + "%");
+            var probabilityGauge = $("<div class='semantizer-probability'>").append(
+                $("<div class='semantizer-probabilityBar'>").append(probabilityFill),
                 $("<span>").text(propertyOption.probability + "%"),
             );
             var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.inverse ? " (inverse)" : "");
-            var propertyOptionButton = $("<button type='button' class='masterData-option'>").toggleClass("masterData-selected", isSelected);
-            propertyOptionButton.toggleClass("masterData-pointed", propertyOption.propertyIri == self.currentRelationCard.pointedPropertyIri);
-            propertyOptionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));
+            var propertyOptionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isSelected);
+            propertyOptionButton.toggleClass("semantizer-pointedOption", propertyOption.propertyIri == self.currentRelationCard.pointedPropertyIri);
+            propertyOptionButton.append($("<div class='semantizer-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));
             propertyOptionButton.on("click", function () {
                 var openSuperClassAssumption = Semantizer_Relations.getOpenSuperClassAssumption(propertyOption);
                 var confirmationText = openSuperClassAssumption
@@ -153,29 +153,29 @@ var Semantizer_RelationCard = (function () {
                     ["Definition", propertyOption.definition],
                 ]),
             );
-            propertyOptionsDiv.append($("<div class='masterData-readingBox'>").append(propertyOptionButton, propertyOptionDetails));
+            propertyOptionsDiv.append($("<div class='semantizer-optionBox'>").append(propertyOptionButton, propertyOptionDetails));
         });
         if (Semantizer_Relations.hasTwoOpenSuperClasses(relation)) {
-            propertyOptionsDiv.append($("<div class='masterData-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
+            propertyOptionsDiv.append($("<div class='semantizer-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
         } else if (edgePropertyOptions.length == 0) {
             var noPropertyOptionText = relation.hasNoAllowedProperty
                 ? "No property of the upper ontologies has a domain and a range fitting these two classes: the superclass of one of them is likely wrong."
                 : "No property of the upper ontologies was proposed: right click the relation to choose one, or ask the chat.";
-            propertyOptionsDiv.append($("<div class='masterData-note'>").text(noPropertyOptionText));
+            propertyOptionsDiv.append($("<div class='semantizer-note'>").text(noPropertyOptionText));
         }
         cardDiv.append(propertyOptionsDiv);
-        var footer = $("<div class='masterData-footer'>");
+        var footer = $("<div class='semantizer-footer'>");
         // the choice may be an option of another edge of the relation, under another superclass
         var decidedPropertyOption = relation.decision
             ? Semantizer_Relations.getPossiblePropertyOptions(relation).find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri)
             : null;
         var writtenTripleText = decidedPropertyOption ? Semantizer_Relations.getRelationTripleText(relation, decidedPropertyOption) : "nothing chosen yet";
-        var undoDecisionButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
+        var undoDecisionButton = $("<button type='button' class='semantizer-cardButton'>").text("Undo the choice");
         undoDecisionButton.prop("disabled", !relation.decision);
         undoDecisionButton.on("click", function () {
             Semantizer.changeProposalByHand("undo_link_decision", { link: relation.id });
         });
-        footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenTripleText)), undoDecisionButton);
+        footer.append($("<div>").append($("<span class='semantizer-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenTripleText)), undoDecisionButton);
         cardDiv.append(footer);
         Semantizer.openCard(relation.fromClass + " -> " + relation.toClass);
     };
@@ -183,7 +183,7 @@ var Semantizer_RelationCard = (function () {
     self.getRelationClassChip = function (classLabel, superClassAssumption) {
         var isAssumedClass = superClassAssumption && superClassAssumption.class == classLabel;
         var classText = classLabel + (isAssumedClass ? " as " + superClassAssumption.superClass : "");
-        return $("<span class='masterData-class'>").text(classText);
+        return $("<span class='semantizer-class'>").text(classText);
     };
 
     return self;

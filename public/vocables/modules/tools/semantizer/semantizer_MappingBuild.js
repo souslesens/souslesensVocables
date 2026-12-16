@@ -34,16 +34,16 @@ var Semantizer_MappingBuild = (function () {
 
     self.showBuildPanel = function () {
         Semantizer.clearStepGraph();
-        var buildPanel = $("<div class='masterData-panel'>");
+        var buildPanel = $("<div class='semantizer-panel'>");
         buildPanel.append(
-            $("<div class='masterData-note'>").append(
+            $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Your choices first, else the most probable option of the AI"),
                 $("<div>").text("- The classes and properties the AI invented are created in the source"),
                 $("<div>").text("- The mapping of MappingModeler is replaced, exported before"),
             ),
         );
         if (Semantizer.databaseSources[Semantizer.currentDatabaseId].schemaFile) {
-            buildPanel.append($("<div class='masterData-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
+            buildPanel.append($("<div class='semantizer-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
         }
         var buildButton = $("<button type='button' class='slsv-button-1'>").text("Build the mapping");
         buildButton.on("click", function () {
@@ -69,9 +69,9 @@ var Semantizer_MappingBuild = (function () {
         var ontologyReport = { createdResources: [], createdRestrictions: [], mostProbableOptionLines: [], notBuilt: [], noProposalRelations: [] };
         var classPlan = self.getClassPlan(decidedSemantizer, ontologyReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyReport);
-        var ontologyPanel = $("<div class='masterData-panel'>");
+        var ontologyPanel = $("<div class='semantizer-panel'>");
         ontologyPanel.append(
-            $("<div class='masterData-note'>").append(
+            $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Your choices first, else the most probable option of the AI"),
                 $("<div>").text("- The new classes are written in the source with their superclass and definition"),
                 $("<div>").text("- Each relation is written as an owl:someValuesFrom restriction between its classes"),

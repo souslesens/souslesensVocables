@@ -204,9 +204,7 @@ var Semantizer_Relations = (function () {
                 data: relationEdge,
             });
         });
-        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
-            Semantizer.stepGraph.network.destroy();
-        }
+        Semantizer.destroyStepGraph();
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
             onclickFn: Semantizer_RelationCard.showRelationCard,

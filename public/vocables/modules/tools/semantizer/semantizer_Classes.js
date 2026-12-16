@@ -255,9 +255,7 @@ var Semantizer_Classes = (function () {
             });
         });
 
-        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
-            Semantizer.stepGraph.network.destroy();
-        }
+        Semantizer.destroyStepGraph();
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
             onclickFn: self.showClassCard,

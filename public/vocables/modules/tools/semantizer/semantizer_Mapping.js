@@ -50,7 +50,7 @@ var Semantizer_Mapping = (function () {
         if (mappingCard && Semantizer_MappingCard.getClassMapping(mappingCard.classId)) {
             return self.drawMappingClassGraph();
         }
-        self.destroyStepGraph();
+        Semantizer.destroyStepGraph();
         // the class with the most columns to choose first
         var sortedClassMappings = Semantizer.currentStepProposals.classMappings.slice();
         sortedClassMappings.sort(
@@ -73,14 +73,6 @@ var Semantizer_Mapping = (function () {
         $("#" + Semantizer.graphDivId).append($("<div id='semantizer_mappingList'>").append(classMappingTable));
     };
 
-    // the graph drawn before, its legend kept: the class list and the class graph replace it
-    self.destroyStepGraph = function () {
-        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
-            Semantizer.stepGraph.network.destroy();
-        }
-        Semantizer.stepGraph = null;
-    };
-
     // its property or else its kind
     self.getColumnOptionLabel = function (option) {
         var propertyText = { existingProperty: Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel), newProperty: option.newPropertyName }[option.kind];
@@ -93,8 +85,8 @@ var Semantizer_Mapping = (function () {
     // counted, the relations of step 4 being among them
     self.getMappingView = function (mappingCard) {
         var classMapping = Semantizer_MappingCard.getClassMapping(mappingCard.classId);
-        var tableViewIndex = { tableViews: [], tableViewByTable: {} };
-        var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
+        var tableViews = [];
+        var ownTableView = self.getOrAddMappingTableView(tableViews, classMapping.table);
         // a copy: the columns of kind other another class of this table points here join the Id shown, never the instance applied
         ownTableView.identifierColumns = mappingCard.instance.identifierColumns.slice();
         var otherKindColumnCount = 0;
@@ -123,8 +115,8 @@ var Semantizer_Mapping = (function () {
                 leftOutColumns.push({ columnsText: unmappedColumn.column, columnMapping: null });
             }
         });
-        self.addColumnsMappedByOtherClasses(classMapping.classLabel, tableViewIndex);
-        var shownTableViews = tableViewIndex.tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
+        self.addColumnsMappedByOtherClasses(classMapping.classLabel, tableViews);
+        var shownTableViews = tableViews.filter((tableView) => tableView.groups.length > 0 || tableView == ownTableView);
         // the groups of a table in this order, the columns of another class and the implicit classes last
         var orderedGroupIds = ["text", "dates", "numbers", "booleans", "urls"];
         shownTableViews.forEach(function (tableView) {
@@ -140,26 +132,27 @@ var Semantizer_Mapping = (function () {
         return mappingView;
     };
 
-    // tableViewIndex: { tableViews, tableViewByTable } of getMappingView, a table view added at its first column
-    self.getOrAddMappingTableView = function (tableViewIndex, table) {
-        if (!tableViewIndex.tableViewByTable[table]) {
-            tableViewIndex.tableViewByTable[table] = { table: table, identifierColumns: [], groupById: {}, groups: [] };
-            tableViewIndex.tableViews.push(tableViewIndex.tableViewByTable[table]);
+    // a table view added to the views of getMappingView at its first column
+    self.getOrAddMappingTableView = function (tableViews, table) {
+        var tableView = tableViews.find((candidateTableView) => candidateTableView.table == table);
+        if (!tableView) {
+            tableView = { table: table, identifierColumns: [], groups: [] };
+            tableViews.push(tableView);
         }
-        return tableViewIndex.tableViewByTable[table];
+        return tableView;
     };
 
     self.addMappingTableColumn = function (tableView, mappingColumn, classLabel) {
         // the columns of a class grouped by the kind of value they give
         var groupTitleById = { text: "Text", dates: "Dates", numbers: "Numbers", booleans: "Yes / no", urls: "URLs", implicit: "Implicit classes" };
         var groupId = self.getMappingGroupId(mappingColumn.option, classLabel);
-        if (!tableView.groupById[groupId]) {
+        var group = tableView.groups.find((candidateGroup) => candidateGroup.groupId == groupId);
+        if (!group) {
             var isOnOtherClass = groupId.indexOf("on|") == 0;
             var groupTitle = isOnOtherClass ? "On " + Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, mappingColumn.option.onClass) : groupTitleById[groupId];
-            tableView.groupById[groupId] = { groupId: groupId, title: groupTitle, mappingColumns: [] };
-            tableView.groups.push(tableView.groupById[groupId]);
+            group = { groupId: groupId, title: groupTitle, mappingColumns: [] };
+            tableView.groups.push(group);
         }
-        var group = tableView.groupById[groupId];
         // several classes of one table may map the same column the same way
         var optionName = self.getColumnOptionLabel(mappingColumn.option);
         var isShownAlready = group.mappingColumns.some((shownColumn) => shownColumn.columnsText == mappingColumn.columnsText && self.getColumnOptionLabel(shownColumn.option) == optionName);
@@ -170,7 +163,7 @@ var Semantizer_Mapping = (function () {
 
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
     // pointing to this class is how the rows of its table reach it, every such column kept, sorted
-    self.addColumnsMappedByOtherClasses = function (classLabel, tableViewIndex) {
+    self.addColumnsMappedByOtherClasses = function (classLabel, tableViews) {
         Semantizer.currentStepProposals.classMappings.forEach(function (otherClassMapping) {
             if (otherClassMapping.classLabel == classLabel) {
                 return;
@@ -180,7 +173,7 @@ var Semantizer_Mapping = (function () {
                 if (!option || option.onClass != classLabel || option.kind == "unmapped") {
                     return;
                 }
-                var otherClassTableView = self.getOrAddMappingTableView(tableViewIndex, otherClassMapping.table);
+                var otherClassTableView = self.getOrAddMappingTableView(tableViews, otherClassMapping.table);
                 if (option.kind != "other") {
                     self.addMappingTableColumn(
                         otherClassTableView,
@@ -253,7 +246,7 @@ var Semantizer_Mapping = (function () {
         var identifierColumnsText = mappingCard.instance.identifierColumns.join(", ");
         var nodes = [];
         var edges = [];
-        var identifierNodes = [];
+        var identifierNodeXs = [];
         var classStep = Semantizer_Classes.getClassStep(classMapping.classLabel);
         var legendKeys = new Set(["rdfType", classStep]);
         var classNodeId = "class|" + classMapping.classLabel;
@@ -355,12 +348,12 @@ var Semantizer_Mapping = (function () {
                 y: layout.identifierY,
             };
             nodes.push(identifierNode);
-            identifierNodes.push(identifierNode);
+            identifierNodeXs.push(identifierNode.x);
             legendKeys.add(hasIdentifierColumns || !isOwnTable ? "mappingColumn" : "rowIndex");
             edges.push(AIMappingColumnsGraph.getClassEdge(identifierNodeId, classNodeId, "", "rdf:type"));
             nextX += layout.tableGap;
         });
-        var classX = (identifierNodes[0].x + identifierNodes[identifierNodes.length - 1].x) / 2;
+        var classX = (identifierNodeXs[0] + identifierNodeXs[identifierNodeXs.length - 1]) / 2;
         nodes.push({
             id: classNodeId,
             label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
@@ -369,7 +362,7 @@ var Semantizer_Mapping = (function () {
             x: classX,
             y: layout.classY,
         });
-        self.destroyStepGraph();
+        Semantizer.destroyStepGraph();
         $("#semantizer_mappingList").remove();
         var graphOptions = { visjsOptions: { physics: { enabled: false }, interaction: { hover: true } } };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);

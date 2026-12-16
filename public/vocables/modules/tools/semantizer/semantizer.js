@@ -451,11 +451,16 @@ var Semantizer = (function () {
         $("#semantizer_helpPanel").empty().append(runPanel);
     };
 
-    self.clearStepGraph = function () {
+    // the graph drawn before, its legend kept
+    self.destroyStepGraph = function () {
         if (self.stepGraph && self.stepGraph.network) {
             self.stepGraph.network.destroy();
         }
         self.stepGraph = null;
+    };
+
+    self.clearStepGraph = function () {
+        self.destroyStepGraph();
         LegendOverlayWidget.destroy(self.graphDivId);
     };
 

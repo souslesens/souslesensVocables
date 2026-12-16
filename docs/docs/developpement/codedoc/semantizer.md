@@ -126,7 +126,7 @@ are not written in these texts.
 flowchart TD
     open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /ai/aiMappingModeler/preparation<br/>source, upper ontologies, databaseId]:::program
     prepRoute --> prepSource[prepareSource<br/>ontology texts + schema<br/>in memory per source]:::program
-    prepRoute --> start[startKeyDetection<br/>once per database<br/>and server start]:::program
+    prepRoute --> start[startDatabaseAnalysis<br/>once per database<br/>and server start]:::program
 
     subgraph input[Where the schema comes from]
         live[Live database<br/>information_schema, public schema:<br/>columns, PK, FK, comments]:::program
@@ -140,12 +140,12 @@ flowchart TD
     schema --> saved{semantizer saved<br/>in the mapping?}
     saved -->|complete| reuse[Reused as they are]:::program
     saved -->|tableGroups or<br/>masterData missing| complete[Only the missing steps run]:::ai
-    saved -->|none| detect[Key detection<br/>see next section]:::ai
+    saved -->|none| detect[Database analysis<br/>see next section]:::ai
     detect <--> checks[(databaseChecks.json<br/>data/semanticVirtualDB/database/<br/>samples, profiles, pair measures)]
     complete & detect --> write[(semantizer written<br/>in the mapping file)]
     reuse & write --> merged[addProposedKeysToSchema<br/>AI keys added to the schema,<br/>a declared key always wins]:::program
     merged --> prompts[Database text of every prompt<br/>describeKeyedDatabase]:::program
-    start -.->|progress, socket aiKeyDetection| open
+    start -.->|progress, socket aiDatabaseAnalysis| open
 
     classDef program fill:#eeeeee,stroke:#888888
     classDef ai fill:#dbe8ff,stroke:#4a6fd0
@@ -167,7 +167,7 @@ flowchart TD
 - **Deleting the keys** (`DELETE /tableKeys`) removes the `semantizer` from the mapping, every proposal included, the
   readings of the tables kept: the next
   opening of the database detects them again from scratch. The measures of `databaseChecks.json` stay.
-- A detection that failed is not run again before the server restarts.
+- A database analysis that failed is not run again before the server restarts.
 
 ### Before the steps: finding the keys
 
@@ -208,7 +208,7 @@ flowchart TD
 
 ### Step 1: master data
 
-Runs at the end of the key detection, not from a route of its own (`generateMasterDataProposals` in `masterData.js`).
+Runs at the end of the database analysis, not from a route of its own (`generateMasterDataProposals` in `masterData.js`).
 
 ```mermaid
 flowchart TD
@@ -379,7 +379,7 @@ flowchart LR
     subgraph server[Node server]
         routes[API routes<br/>/ai/aiMappingModeler<br/>/ai/semantizer]
         engine[bin/AI/aiMappingModeler<br/>proposals and decisions]
-        socket[SocketManager<br/>channel aiKeyDetection]
+        socket[SocketManager<br/>channel aiDatabaseAnalysis]
     end
     llm[(LLM<br/>through llmClient)]
     db[(Relational database<br/>or SQL schema file)]
@@ -412,7 +412,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
 | Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
-| Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
+| Server  | `databaseAnalysis.js`                          | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
 | Server  | `semantizerView.js`                            | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied   |
 | Server  | `masterData.js`                                | Steps 1 and 2 (master data, core reference data) and every change of a proposal, from a card or from the chat                                              |
 | Server  | `linksProposal.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
@@ -423,7 +423,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 
 ```mermaid
 flowchart TD
-    prep[Preparation<br/>upper ontologies, samples] --> keys[Key detection<br/>keys found in the data]
+    prep[Preparation<br/>upper ontologies, samples] --> keys[Database analysis<br/>keys found in the data]
     keys --> s1[1. Master data]
     s1 --> s2[2. Core reference data]
     s2 --> s3[3. Orchestration classes]
@@ -495,7 +495,7 @@ flowchart TD
 - **The steps chain through decisions.** Step 2 reads the decided master data and the change log of step 1; step 3
   reads the decided classes of steps 1 and 2. A decided class is offered as a possible local superclass to the classes
   of the next steps.
-- Step 1 runs at the end of the key detection, not from a route of its own.
+- Step 1 runs at the end of the database analysis, not from a route of its own.
 
 ## Where the state lives
 
@@ -526,7 +526,7 @@ flowchart LR
 - **Only the server writes it.** The file is read again right before each write and written whole, through a temporary
   file renamed in place; the save of MappingModeler copies the semantizer of the file, never the one the page loaded.
 
-The progress of a running step is not stored: it goes to the page through the socket channel `aiKeyDetection`.
+The progress of a running step is not stored: it goes to the page through the socket channel `aiDatabaseAnalysis`.
 
 ## Chat
 

@@ -25,20 +25,20 @@ const tableGroupNames = ["definition", "computed"];
 const aiForeignKeyPrefix = "found_in_the_data_";
 // readSchemaFile reads the plain dumps of Postgres only
 const schemaFileDriver = "postgres";
-// the detection reads the database to the end
+// the analysis reads the database to the end
 const neverStopped = new AbortController().signal;
 // per identifier whose values repeat, the values held by the most rows and the rows read for each
 const repeatedValueLimit = 3;
 const repeatedRowLimit = 5;
 // OpenRouter id, fixed here as in the suggestions: the page does not choose the model; as good as Claude Opus 5.5 on the
 // pazflor keys, for a third of its price
-const keyDetectionModelId = "openai/gpt-6.1-sol";
-const keyDetectionReasoningEffort = "medium";
+const semantizerModelId = "openai/gpt-6.1-sol";
+const semantizerReasoningEffort = "medium";
 // the socket channel of the steps, read by socketIoProxy.js
-const keyDetectionChannel = "aiKeyDetection";
+const databaseAnalysisChannel = "aiDatabaseAnalysis";
 
-// per database, its detection, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }; the suggestions read its keys
-const detectionsByDatabaseId = {};
+// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }; the suggestions read its keys
+const analysesByDatabaseId = {};
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
 // null when the mapping was never saved or holds none
@@ -168,9 +168,9 @@ function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, col
     return { foreignKeys, rejectedPairs, checkRejectedPairs };
 }
 
-// { answer } or { error }: the JSON answer of the model the detection relies on
+// { answer } or { error }: the JSON answer of the model the analysis relies on
 async function askKeyModel(prompt) {
-    const messageParams = { messages: [{ role: "user", content: prompt }], model: keyDetectionModelId, maxTokens: modelMaxOutputTokens, reasoningEffort: keyDetectionReasoningEffort };
+    const messageParams = { messages: [{ role: "user", content: prompt }], model: semantizerModelId, maxTokens: modelMaxOutputTokens, reasoningEffort: semantizerReasoningEffort };
     let completion;
     try {
         completion = await createMessage(messageParams, { input_tokens: 0, output_tokens: 0 });
@@ -332,7 +332,7 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
     tellStep("AI keys 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askKeyModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
-        console.warn("[aiMappingModeler/keyDetection] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
+        console.warn("[aiMappingModeler/databaseAnalysis] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
         return null;
     }
     const answeredGroups = Array.isArray(groupsAnswer.answer?.tableGroups) ? groupsAnswer.answer.tableGroups : [];
@@ -480,7 +480,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[aiMappingModeler/keyDetection] database checks not saved: " + writeError.message);
+        console.warn("[aiMappingModeler/databaseAnalysis] database checks not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredLinks.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
@@ -537,7 +537,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const semantizer = getEmptySemantizer();
     semantizer.computed = { rejectedPairs: checkRejectedPairs, repeatedValueChecks: repeatedValueChecks };
     semantizer.aiProposals = {
-        model: keyDetectionModelId,
+        model: semantizerModelId,
         detectedAt: new Date().toISOString(),
         primaryKeys: identifiers.primaryKeys,
         tablesWithoutIdentifier: identifiers.tablesWithoutIdentifier,
@@ -556,14 +556,14 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (proposalError) {
-        console.warn("[aiMappingModeler/keyDetection] " + database.database + ": master data not proposed: " + proposalError.message);
+        console.warn("[aiMappingModeler/databaseAnalysis] " + database.database + ": master data not proposed: " + proposalError.message);
     }
     return { semantizer: semantizer };
 }
 
 // { semantizer } or { error }: the semantizer a mapping already holds, completed by the steps added after its keys were
-// found, otherwise a detection whose semantizer goes in the mapping
-async function findDatabaseKeys(source, databaseId, userInfo, tellStep, detection) {
+// found, otherwise an analysis whose semantizer goes in the mapping
+async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis) {
     const savedSemantizer = await readSavedSemantizer(source, databaseId);
     const hasSavedKeys = hasProposedKeys(savedSemantizer);
     if (hasSavedKeys && hasEveryAiStep(savedSemantizer)) {
@@ -571,12 +571,12 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, detectio
     }
     if (hasSavedKeys) {
         // the suggestions read the saved keys while the missing steps run
-        detection.semantizer = savedSemantizer;
+        analysis.semantizer = savedSemantizer;
         let completedSemantizer = null;
         try {
             completedSemantizer = await completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep);
         } catch (completionError) {
-            console.warn("[aiMappingModeler/keyDetection] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
+            console.warn("[aiMappingModeler/databaseAnalysis] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
         }
         if (!completedSemantizer) {
             tellStep("Saved AI keys not completed: " + getAiStepsText(savedSemantizer));
@@ -598,52 +598,52 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, detectio
     return detected;
 }
 
-// once per database and server start, whether a page still waits for the keys or not; a failed detection is not run again
+// once per database and server start, whether a page still waits for the keys or not; a failed analysis is not run again
 // before the server restarts, its error is told to the pages
-function startKeyDetection(source, databaseId, userInfo) {
-    if (detectionsByDatabaseId[databaseId]) {
+function startDatabaseAnalysis(source, databaseId, userInfo) {
+    if (analysesByDatabaseId[databaseId]) {
         return;
     }
-    // registered before the first await: a page opening meanwhile joins this detection instead of paying for another one
-    const detection = { isRunning: true, semantizer: null, error: null, clientSocketIds: new Set(), lastStepText: null };
-    detectionsByDatabaseId[databaseId] = detection;
+    // registered before the first await: a page opening meanwhile joins this analysis instead of paying for another one
+    const analysis = { isRunning: true, semantizer: null, error: null, clientSocketIds: new Set(), lastStepText: null };
+    analysesByDatabaseId[databaseId] = analysis;
     const tellStep = function (stepText) {
-        detection.lastStepText = stepText;
-        detection.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: stepText }));
+        analysis.lastStepText = stepText;
+        analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, message: stepText }));
     };
-    findDatabaseKeys(source, databaseId, userInfo, tellStep, detection)
+    findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis)
         .then(function (foundKeys) {
-            detection.semantizer = foundKeys.semantizer || null;
-            detection.error = foundKeys.error || null;
+            analysis.semantizer = foundKeys.semantizer || null;
+            analysis.error = foundKeys.error || null;
         })
-        .catch(function (detectionError) {
-            detection.error = detectionError.message;
+        .catch(function (analysisError) {
+            analysis.error = analysisError.message;
         })
         .finally(function () {
-            detection.isRunning = false;
-            if (detection.error) {
-                console.warn("[aiMappingModeler/keyDetection] " + databaseId + ": " + detection.error);
+            analysis.isRunning = false;
+            if (analysis.error) {
+                console.warn("[aiMappingModeler/databaseAnalysis] " + databaseId + ": " + analysis.error);
             }
             // the pages read the keys once, instead of polling
-            detection.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, isFinished: true }));
+            analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, isFinished: true }));
         });
 }
 
 // a page joining during a long step, as the call deciding the keys, gets that step at once
-function followKeyDetection(databaseId, clientSocketId) {
-    const detection = detectionsByDatabaseId[databaseId];
-    if (!detection || !detection.isRunning || !clientSocketId || detection.clientSocketIds.has(clientSocketId)) {
+function followDatabaseAnalysis(databaseId, clientSocketId) {
+    const analysis = analysesByDatabaseId[databaseId];
+    if (!analysis || !analysis.isRunning || !clientSocketId || analysis.clientSocketIds.has(clientSocketId)) {
         return;
     }
-    detection.clientSocketIds.add(clientSocketId);
-    if (detection.lastStepText) {
-        SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: detection.lastStepText });
+    analysis.clientSocketIds.add(clientSocketId);
+    if (analysis.lastStepText) {
+        SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, message: analysis.lastStepText });
     }
 }
 
 // { status: "done" | "running" | "failed" | "none", semantizer, error }, semantizer as stored, null before its keys; keys
 // missing from the mapping of the source, never written for this source or its database, are written in it
-async function getKeyDetection(source, databaseId) {
+async function getDatabaseAnalysis(source, databaseId) {
     let savedSemantizer = null;
     try {
         savedSemantizer = await readSavedSemantizer(source, databaseId);
@@ -657,44 +657,44 @@ async function getKeyDetection(source, databaseId) {
     if (savedSemantizer && hasEveryAiStep(savedSemantizer)) {
         return { status: "done", semantizer: savedSemantizer };
     }
-    const detection = detectionsByDatabaseId[databaseId];
+    const analysis = analysesByDatabaseId[databaseId];
     // saved keys missing a step: it was never asked, or is asked now, or failed
-    const savedKeysDetection = { status: "done", semantizer: savedSemantizer };
-    if (!detection) {
-        const notStartedDetection = savedSemantizer ? savedKeysDetection : { status: "none", semantizer: null };
-        return notStartedDetection;
+    const savedAnalysis = { status: "done", semantizer: savedSemantizer };
+    if (!analysis) {
+        const notStartedAnalysis = savedSemantizer ? savedAnalysis : { status: "none", semantizer: null };
+        return notStartedAnalysis;
     }
-    if (detection.isRunning) {
+    if (analysis.isRunning) {
         return { status: "running", semantizer: savedSemantizer };
     }
-    if (detection.error) {
-        const failedDetection = savedSemantizer ? savedKeysDetection : { status: "failed", semantizer: null, error: detection.error };
-        return failedDetection;
+    if (analysis.error) {
+        const failedAnalysis = savedSemantizer ? savedAnalysis : { status: "failed", semantizer: null, error: analysis.error };
+        return failedAnalysis;
     }
     // the same incomplete keys are not written again at each reading
-    const isSavedBehind = JSON.stringify(detection.semantizer) != JSON.stringify(savedSemantizer);
+    const isSavedBehind = JSON.stringify(analysis.semantizer) != JSON.stringify(savedSemantizer);
     if (isSavedBehind) {
-        await writeMappingSemantizer(source, databaseId, detection.semantizer);
+        await writeMappingSemantizer(source, databaseId, analysis.semantizer);
     }
-    return { status: "done", semantizer: detection.semantizer };
+    return { status: "done", semantizer: analysis.semantizer };
 }
 
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the
 // server, so that the next opening of the database detects them again from scratch; the readings of the tables stay
-async function clearKeyDetection(source, databaseId) {
-    const detection = detectionsByDatabaseId[databaseId];
-    if (detection && detection.isRunning) {
+async function clearDatabaseAnalysis(source, databaseId) {
+    const analysis = analysesByDatabaseId[databaseId];
+    if (analysis && analysis.isRunning) {
         return { error: "the AI is reading this database, delete when it is done" };
     }
-    delete detectionsByDatabaseId[databaseId];
+    delete analysesByDatabaseId[databaseId];
     await writeMappingSemantizer(source, databaseId, undefined);
     return {};
 }
 
-// the decided semantizer the detection of the database found, null before it ends: its keys do not change after
+// the decided semantizer the analysis of the database found, null before it ends: its keys do not change after
 function getKnownDecidedSemantizer(databaseId) {
-    const detection = detectionsByDatabaseId[databaseId];
-    const knownDecidedSemantizer = detection ? getDecidedSemantizer(detection.semantizer) : null;
+    const analysis = analysesByDatabaseId[databaseId];
+    const knownDecidedSemantizer = analysis ? getDecidedSemantizer(analysis.semantizer) : null;
     return knownDecidedSemantizer;
 }
 
@@ -722,21 +722,21 @@ function getDeclaredKeyMultiplicities(schema) {
 }
 
 export {
-    startKeyDetection,
-    followKeyDetection,
-    getKeyDetection,
-    clearKeyDetection,
+    startDatabaseAnalysis,
+    followDatabaseAnalysis,
+    getDatabaseAnalysis,
+    clearDatabaseAnalysis,
     getKnownDecidedSemantizer,
     addProposedKeysToSchema,
     askKeyModel,
     readJsonAnswer,
     describeKeyedDatabase,
-    keyDetectionModelId,
+    semantizerModelId,
     readSavedSemantizer,
     writeMappingSemantizer,
     readDatabaseSchema,
     schemaFileDirectory,
-    keyDetectionChannel,
+    databaseAnalysisChannel,
     aiForeignKeyPrefix,
     getDeclaredKeyMultiplicities,
 };

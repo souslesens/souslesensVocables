@@ -7,7 +7,7 @@ import { getFilledSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import csvCrawler from "../../_csvCrawler.js";
 import { databaseModel } from "../../../model/databases.js";
-import { getKnownDecidedSemantizer, addProposedKeysToSchema, readDatabaseSchema } from "./keyDetection.js";
+import { getKnownDecidedSemantizer, addProposedKeysToSchema, readDatabaseSchema } from "./databaseAnalysis.js";
 
 // a csv file, or a database out of reach, describes its columns and its rows only
 const noSchema = { columns: [], primaryKeys: [], foreignKeys: [], comments: [] };

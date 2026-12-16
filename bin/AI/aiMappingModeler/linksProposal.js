@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
-import { askKeyModel, keyDetectionModelId, getKeyDetection, readDatabaseSchema, addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "./keyDetection.js";
+import { askKeyModel, semantizerModelId, getDatabaseAnalysis, readDatabaseSchema, addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "./databaseAnalysis.js";
 import {
     getProposalPhaseStep,
     saveStepProposedAgain,
@@ -659,7 +659,7 @@ function getClassStepViews(decidedSemantizer) {
 // 2, then the event, process and association classes of the business joining them, explicit or implicit, read and
 // classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
 async function generateEventProposals(source, databaseId, userInfo, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
         return classStepViews;
@@ -704,7 +704,7 @@ async function generateEventProposals(source, databaseId, userInfo, tellStep) {
             }
         });
     });
-    const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
+    const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: semantizerModelId, proposedAt: new Date().toISOString() };
     if (eventClasses.length > 0) {
         await layOutReadings(eventClasses, domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
         const decidedClasses = describedMasterData.decidedClasses.concat(describedCoreReferenceData.decidedClasses);
@@ -722,7 +722,7 @@ async function generateEventProposals(source, databaseId, userInfo, tellStep) {
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
 async function generateLinkProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
         return classStepViews;
@@ -746,7 +746,7 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
     const classIds = getClassIds(decidedSemantizer);
     const storedLinks = links.map((link) => toStoredLink(link, classIds));
     storedLinks.forEach((storedLink) => assignIds(storedLink.propertyOptions, "o"));
-    const linksProposal = { items: storedLinks, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
+    const linksProposal = { items: storedLinks, model: semantizerModelId, proposedAt: new Date().toISOString() };
     const proposedAgain = await saveStepProposedAgain(source, databaseId, "links", linksProposal, schema);
     return proposedAgain;
 }

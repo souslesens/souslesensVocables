@@ -24,15 +24,15 @@ socket.on("KGbuilder", function (message) {
     MappingModeler.socketMessage(message);
 });
 
-socket.on("aiKeyDetection", function (keyDetectionStep) {
+socket.on("aiDatabaseAnalysis", function (databaseAnalysisStep) {
     if (MainController.currentTool == "Semantizer") {
-        Semantizer.showKeyDetectionStep(keyDetectionStep);
+        Semantizer.showDatabaseAnalysisStep(databaseAnalysisStep);
         return;
     }
-    if (keyDetectionStep.isFinished) {
+    if (databaseAnalysisStep.isFinished) {
         return;
     }
-    AIDataSourceManager.showKeyDetectionStep(keyDetectionStep);
+    AIDataSourceManager.showKeyDetectionStep(databaseAnalysisStep);
 });
 
 socket.on("adminSnapshots", function (message) {

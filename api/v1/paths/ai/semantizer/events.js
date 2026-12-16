@@ -1,6 +1,6 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { databaseAnalysisChannel } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { generateEventProposals } from "../../../../../bin/AI/aiMappingModeler/linksProposal.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
@@ -16,9 +16,9 @@ export default function () {
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
-            // the page shows the steps as it shows those of the key detection
+            // the page shows the steps as it shows those of the database analysis
             const tellStep = function (stepText) {
-                SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Orchestration classes: " + stepText });
+                SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, message: "Orchestration classes: " + stepText });
             };
             const generated = await generateEventProposals(source, databaseId, found.userInfo, tellStep);
             if (generated.error) {
@@ -49,7 +49,7 @@ export default function () {
                     properties: {
                         source: { type: "string" },
                         databaseId: { type: "string" },
-                        clientSocketId: { type: "string", description: "the socket of the page, told each step on the aiKeyDetection channel" },
+                        clientSocketId: { type: "string", description: "the socket of the page, told each step on the aiDatabaseAnalysis channel" },
                     },
                 },
             },

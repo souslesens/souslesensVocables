@@ -3,7 +3,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { getDatabaseAnalysis, describeKeyedDatabase, semantizerModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
 import { runEvidenceQuery, changeProposal, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
@@ -209,7 +209,7 @@ export default function () {
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
-            const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+            const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
             if (!decidedSemantizer?.masterData) {
                 return res.status(409).json({ error: "the master data of this database are not proposed yet" });
             }
@@ -287,7 +287,7 @@ export default function () {
                 isRequestClosed: () => isRequestClosed,
                 abortSignal: modelAbortController.signal,
                 // the model the proposals were made with
-                model: keyDetectionModelId,
+                model: semantizerModelId,
             });
             if (answerText === null) {
                 return;

@@ -311,7 +311,7 @@ var Semantizer = (function () {
         });
     };
 
-    // starts the key detection and the master data proposals of a database whose mapping holds none yet, and prepares the
+    // starts the database analysis and the master data proposals of a database whose mapping holds none yet, and prepares the
     // upper ontologies the proposals classify the master data in; callback(error), for the chat, once they are prepared
     self.prepareSource = function (databaseId, callback) {
         var payload = { source: self.currentSource, upperOntologies: Semantizer_GraphPopupMenu.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
@@ -340,7 +340,7 @@ var Semantizer = (function () {
         });
     };
 
-    // the socket of the page follows the steps of a running key detection
+    // the socket of the page follows the steps of a running database analysis
     self.getTableKeysUrl = function (databaseId) {
         var tableKeysParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource, clientSocketId: Config.clientSocketId || "" });
         var tableKeysUrl = Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + tableKeysParams.toString();
@@ -357,20 +357,20 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                if (tableKeys.keyDetectionStatus == "failed") {
+                if (tableKeys.databaseAnalysisStatus == "failed") {
                     self.endAiWait("");
-                    return self.showExplanation("The AI found no keys in this database: " + tableKeys.keyDetectionError);
+                    return self.showExplanation("The AI found no keys in this database: " + tableKeys.databaseAnalysisError);
                 }
                 var masterDataProposals = tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.masterData : null;
-                if (tableKeys.keyDetectionStatus == "done" && masterDataProposals) {
+                if (tableKeys.databaseAnalysisStatus == "done" && masterDataProposals) {
                     self.decidedSemantizer = tableKeys.decidedSemantizer;
                     return self.showStep(0);
                 }
-                if (tableKeys.keyDetectionStatus == "done") {
+                if (tableKeys.databaseAnalysisStatus == "done") {
                     self.endAiWait("");
                     return self.showExplanation("The AI found the keys of this database but proposed no master data: open it again to retry.");
                 }
-                // running, or not started yet while the preparation is on its way: the end of the detection comes by socket, see showKeyDetectionStep
+                // running, or not started yet while the preparation is on its way: the end of the analysis comes by socket, see showDatabaseAnalysisStep
             },
             error: function (error) {
                 self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
@@ -378,15 +378,15 @@ var Semantizer = (function () {
         });
     };
 
-    // keyDetectionStep: { databaseId, message }
-    self.showKeyDetectionStep = function (keyDetectionStep) {
-        if (keyDetectionStep.databaseId != self.currentDatabaseId) {
+    // databaseAnalysisStep: { databaseId, message }
+    self.showDatabaseAnalysisStep = function (databaseAnalysisStep) {
+        if (databaseAnalysisStep.databaseId != self.currentDatabaseId) {
             return;
         }
-        if (keyDetectionStep.isFinished) {
-            return self.readTableKeys(keyDetectionStep.databaseId);
+        if (databaseAnalysisStep.isFinished) {
+            return self.readTableKeys(databaseAnalysisStep.databaseId);
         }
-        self.showAiWaitStep(keyDetectionStep.message);
+        self.showAiWaitStep(databaseAnalysisStep.message);
     };
 
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
@@ -509,7 +509,7 @@ var Semantizer = (function () {
             self.endAiWait(workflowStep.label + " proposed in " + totalDuration);
         }
         var explanation = $("<div class='masterData-panel'>");
-        // step 1 has no route of its own: the master data come with the key detection, run again by the reset
+        // step 1 has no route of its own: the master data come with the database analysis, run again by the reset
         if (self.currentStepIndex > 0) {
             var confirmationText = "Propose the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
             // steps 2 and 3 carry to the next ones, the relations and the mapping carry to none

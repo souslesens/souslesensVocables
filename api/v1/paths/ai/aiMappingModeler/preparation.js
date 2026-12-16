@@ -1,6 +1,6 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { prepareSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
-import { startKeyDetection, followKeyDetection } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -22,8 +22,8 @@ export default function () {
                 return res.status(404).json({ error: "sources not found: " + unknownSources.join(", ") });
             }
             databaseIds.forEach(function (databaseId) {
-                startKeyDetection(source, databaseId, found.userInfo);
-                followKeyDetection(databaseId, req.body.clientSocketId);
+                startDatabaseAnalysis(source, databaseId, found.userInfo);
+                followDatabaseAnalysis(databaseId, req.body.clientSocketId);
             });
             const preparedSource = await prepareSource(source, upperOntologies, databaseIds, { user: found.userInfo, userSources: found.userSources });
             res.status(200).json({ databaseErrors: preparedSource.databaseErrors });
@@ -39,7 +39,7 @@ export default function () {
         description:
             "Reads the classes of the upper ontologies and the schemas of the databases once, when the AI Mapping Modeler opens, " +
             "so that a suggestion pays only the call to the model. POST a source, its upper ontologies, most abstract first, and its database ids. " +
-            "For a database whose keys the mapping of the source holds no detection of yet, starts in the background, once, the detection of the primary and foreign keys its schema does not declare; " +
+            "For a database whose keys the mapping of the source holds no analysis of yet, starts in the background, once, the analysis that finds the primary and foreign keys its schema does not declare; " +
             "tableKeys tells when it ends.",
         operationId: "prepareColumnClassSuggestion",
         parameters: [
@@ -54,7 +54,7 @@ export default function () {
                         source: { type: "string" },
                         upperOntologies: { type: "array", items: { type: "string" } },
                         databaseIds: { type: "array", items: { type: "string" } },
-                        clientSocketId: { type: "string", description: "the socket of the page, told each step of the detection on the aiKeyDetection channel" },
+                        clientSocketId: { type: "string", description: "the socket of the page, told each step of the analysis on the aiDatabaseAnalysis channel" },
                     },
                 },
             },

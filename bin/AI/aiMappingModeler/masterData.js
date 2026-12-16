@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
-import { askKeyModel, readJsonAnswer, describeKeyedDatabase, keyDetectionModelId, getKeyDetection, writeMappingSemantizer, readDatabaseSchema } from "./keyDetection.js";
+import { askKeyModel, readJsonAnswer, describeKeyedDatabase, semantizerModelId, getDatabaseAnalysis, writeMappingSemantizer, readDatabaseSchema } from "./databaseAnalysis.js";
 import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
 import { readClassAnswer } from "./columnClassSuggestion.js";
 import { runAgentLoop } from "../ontologyFromDb/revision/revisionAgent.js";
@@ -235,7 +235,7 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
             usage: { input_tokens: 0, output_tokens: 0 },
             sendProgress: () => null,
             isRequestClosed: () => false,
-            model: keyDetectionModelId,
+            model: semantizerModelId,
         });
     } catch (loopError) {
         console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
@@ -483,7 +483,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
     const answer = masterDataAnswer.answer || {};
     const answeredMasterData = Array.isArray(answer.masterData) ? answer.masterData : [];
     const masterData = await readProposedItems(answeredMasterData, connection, databaseModel.getClientDriver(database.driver), columnsByTable, tellProposalStep);
-    const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
+    const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     if (masterData.length == 0) {
         return masterDataProposal;
     }
@@ -583,7 +583,7 @@ function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseC
 // core reference data around the decided master data, proposed from the schema, read and classified as the master data are,
 // written in the mapping in place of those proposed before, with their decisions
 async function generateCoreReferenceDataProposals(source, databaseId, userInfo, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
     const masterDataView = decidedSemantizer?.masterData;
     if (!masterDataView) {
         return { error: "the master data of this database are not proposed" };
@@ -611,7 +611,7 @@ async function generateCoreReferenceDataProposals(source, databaseId, userInfo, 
     }
     const answeredClasses = Array.isArray(coreReferenceDataAnswer.answer?.coreReferenceData) ? coreReferenceDataAnswer.answer.coreReferenceData : [];
     const coreReferenceData = await readProposedItems(answeredClasses, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getProposalPhaseStep(tellStep, 2));
-    const coreReferenceDataProposal = { items: coreReferenceData, classificationByClass: {}, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
+    const coreReferenceDataProposal = { items: coreReferenceData, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     if (coreReferenceData.length > 0) {
         await layOutReadings(coreReferenceData, masterDataView.domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
         const classified = await classifyClasses(source, masterDataView.domain, coreReferenceData, decidedMasterData.decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
@@ -628,7 +628,7 @@ async function generateCoreReferenceDataProposals(source, databaseId, userInfo, 
 // before so that the decisions taken while the model worked are kept; the decisions of the proposal replaced go with it,
 // the user additions stay. computedFacts, by their key in computed, are what the code read for the proposal
 async function saveStepProposedAgain(source, databaseId, step, stepProposal, schema, computedFacts) {
-    const savedSemantizer = (await getKeyDetection(source, databaseId)).semantizer;
+    const savedSemantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
     if (!savedSemantizer) {
         return { error: "the keys of this database were deleted while the model worked" };
     }
@@ -1509,7 +1509,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         const wrongStepError = changeName + " changes " + changedTexts[changedProposalKind] + ", not the " + step;
         return { error: wrongStepError };
     }
-    const semantizer = (await getKeyDetection(source, databaseId)).semantizer;
+    const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
     const decidedSemantizer = getDecidedSemantizer(semantizer);
     const stepView = decidedSemantizer?.[step];
     if (!stepView) {

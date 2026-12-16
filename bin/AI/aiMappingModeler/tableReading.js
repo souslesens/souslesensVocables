@@ -8,7 +8,7 @@ import { getEmptySemantizer } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const promptPath = join(currentDirectory, "prompts/table_reading.md");
-// OpenRouter id, fixed here as in the suggestions; the model of the key detection, a reading takes it 7 to 22 s on adventureworks and pazflor
+// OpenRouter id, fixed here as in the suggestions; the model of the database analysis, a reading takes it 7 to 22 s on adventureworks and pazflor
 const readingModelId = "openai/gpt-6.1-sol";
 const readingReasoningEffort = "medium";
 // the reasoning counts: a reading writes a few hundred tokens

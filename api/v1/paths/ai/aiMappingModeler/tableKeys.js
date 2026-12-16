@@ -1,5 +1,5 @@
 import userManager from "../../../../../bin/user.js";
-import { followKeyDetection, getKeyDetection, clearKeyDetection, readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
+import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis, readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
 import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
@@ -15,24 +15,24 @@ export default function () {
         try {
             const userInfo = await userManager.getUser(req.user);
             const { schema } = await readDatabaseSchema(req.query.source, req.query.databaseId, userInfo);
-            let keyDetection = { status: "none", semantizer: null };
+            let databaseAnalysis = { status: "none", semantizer: null };
             // a page that names no source shows the declared keys only
             if (req.query.source) {
                 const found = await findUserSource(req, req.query.source);
                 if (found.error) {
                     return res.status(found.status).json({ error: found.error });
                 }
-                followKeyDetection(req.query.databaseId, req.query.clientSocketId);
-                keyDetection = await getKeyDetection(req.query.source, req.query.databaseId);
+                followDatabaseAnalysis(req.query.databaseId, req.query.clientSocketId);
+                databaseAnalysis = await getDatabaseAnalysis(req.query.source, req.query.databaseId);
             }
             const foreignKeyMultiplicities = getDeclaredKeyMultiplicities(schema);
             res.status(200).json({
                 primaryKeys: schema.primaryKeys,
                 foreignKeys: schema.foreignKeys,
                 foreignKeyMultiplicities: foreignKeyMultiplicities,
-                decidedSemantizer: getDecidedSemantizer(keyDetection.semantizer),
-                keyDetectionStatus: keyDetection.status,
-                keyDetectionError: keyDetection.error,
+                decidedSemantizer: getDecidedSemantizer(databaseAnalysis.semantizer),
+                databaseAnalysisStatus: databaseAnalysis.status,
+                databaseAnalysisError: databaseAnalysis.error,
             });
         } catch (error) {
             console.error(error);
@@ -45,12 +45,12 @@ export default function () {
         summary: "Read the primary and foreign keys of a database, declared and detected by the AI",
         description:
             "Used by the AI Mapping Modeler to show which columns of a table are primary keys, foreign keys, or both, declared by the schema or detected by the AI from the data. " +
-            "The detection runs once per database, in the background, started when the tool prepares the source; keyDetectionStatus tells whether it is running, done, failed, or not started.",
+            "The database analysis runs once per database, in the background, started when the tool prepares the source; databaseAnalysisStatus tells whether it is running, done, failed, or not started.",
         operationId: "getAiMappingModelerTableKeys",
         parameters: [
             { name: "databaseId", in: "query", type: "string", required: true },
             { name: "source", in: "query", type: "string", required: false, description: "the source whose mapping holds the detected keys" },
-            { name: "clientSocketId", in: "query", type: "string", required: false, description: "the socket of the page, told each step of a running detection on the aiKeyDetection channel" },
+            { name: "clientSocketId", in: "query", type: "string", required: false, description: "the socket of the page, told each step of a running database analysis on the aiDatabaseAnalysis channel" },
         ],
         responses: {
             200: {
@@ -62,7 +62,7 @@ export default function () {
                     "masterData: { domain, masterData: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ id, parentId, parentLabel, parentSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, proposedAt }, " +
                     "coreReferenceData: step 2 of Semantizer, the same entries under coreReferenceData, events, links, mapping: steps 3, 4 and 6 } " +
-                    "or null, keyDetectionStatus, keyDetectionError }",
+                    "or null, databaseAnalysisStatus, databaseAnalysisError }",
             },
             403: { description: "The user may not read this database." },
             404: { description: "The source is unknown to the user." },
@@ -77,7 +77,7 @@ export default function () {
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
-            const cleared = await clearKeyDetection(req.query.source, req.query.databaseId);
+            const cleared = await clearDatabaseAnalysis(req.query.source, req.query.databaseId);
             if (cleared.error) {
                 return res.status(409).json({ error: cleared.error });
             }

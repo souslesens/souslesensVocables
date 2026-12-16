@@ -5,7 +5,7 @@ import async from "async";
 import { databaseModel } from "../../../model/databases.js";
 import { getColumnProfile, getRepeatedValueRows, getSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { askKeyModel, keyDetectionModelId, getKeyDetection, readDatabaseSchema } from "./keyDetection.js";
+import { askKeyModel, semantizerModelId, getDatabaseAnalysis, readDatabaseSchema } from "./databaseAnalysis.js";
 import { getProposalPhaseStep, saveStepProposedAgain } from "./masterData.js";
 import { getClassStepViews, describeClassAnchors } from "./linksProposal.js";
 import { getDecidedSemantizer, getMappedClasses, getTableOfColumn, getClassIds, getUserId, assignIds, isUserMade } from "./semantizerView.js";
@@ -301,7 +301,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 // row of its table gives one instance, then what each column becomes, among the kinds of mapping_proposal.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
+    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
         return classStepViews;
@@ -376,7 +376,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     });
     const classIdByLabel = getClassIds(decidedSemantizer).classIdByLabel;
     const storedClassMappings = classMappings.map((classMapping) => toStoredClassMapping(classMapping, classIdByLabel));
-    const mappingProposal = { classMappings: storedClassMappings, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
+    const mappingProposal = { classMappings: storedClassMappings, model: semantizerModelId, proposedAt: new Date().toISOString() };
     const proposedAgain = await saveStepProposedAgain(source, databaseId, "mapping", mappingProposal, schema, { columnEvidences: columnEvidencesByTable });
     return proposedAgain;
 }

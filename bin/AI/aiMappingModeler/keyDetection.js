@@ -11,7 +11,7 @@ import { modelMaxOutputTokens, createMessage, getAnswerText, getCutAnswerError, 
 import { describeDatabase, getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../ontologyFromDb/databaseReading.js";
 import { readSchemaFile } from "../ontologyFromDb/schemaFile.js";
-import { guessMasterData } from "./masterData.js";
+import { generateMasterDataProposals } from "./masterData.js";
 import { getEmptySemantizer, hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -403,7 +403,7 @@ async function completeSavedSemantizer(source, databaseId, userInfo, savedSemant
         aiProposals.tableGroups = tableGroups;
         isCompleted = true;
     }
-    const masterDataProposal = await guessMasterData(source, database, connection, schema, columnsByTable, getDecidedSemantizer(completedSemantizer), tellStep);
+    const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getDecidedSemantizer(completedSemantizer), tellStep);
     if (masterDataProposal) {
         aiProposals.masterData = masterDataProposal;
         isCompleted = true;
@@ -415,7 +415,7 @@ async function completeSavedSemantizer(source, databaseId, userInfo, savedSemant
 function getAiStepsText(semantizer) {
     const aiProposals = semantizer.aiProposals;
     const tableGroupsText = aiProposals.tableGroups ? aiProposals.tableGroups.length + " definition or computed tables" : "tables not grouped";
-    const masterDataText = aiProposals.masterData ? aiProposals.masterData.items.length + " master data" : "master data not guessed";
+    const masterDataText = aiProposals.masterData ? aiProposals.masterData.items.length + " master data" : "master data not proposed";
     const aiStepsText = tableGroupsText + ", " + masterDataText;
     return aiStepsText;
 }
@@ -551,12 +551,12 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     semantizer.aiProposals.tableGroups = tableGroups;
     // the keys found so far are saved whatever happens to the master data
     try {
-        const masterDataProposal = await guessMasterData(source, database, connection, schema, columnsByTable, getDecidedSemantizer(semantizer), tellStep);
+        const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getDecidedSemantizer(semantizer), tellStep);
         if (masterDataProposal) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
-    } catch (guessError) {
-        console.warn("[aiMappingModeler/keyDetection] " + database.database + ": master data not guessed: " + guessError.message);
+    } catch (proposalError) {
+        console.warn("[aiMappingModeler/keyDetection] " + database.database + ": master data not proposed: " + proposalError.message);
     }
     return { semantizer: semantizer };
 }

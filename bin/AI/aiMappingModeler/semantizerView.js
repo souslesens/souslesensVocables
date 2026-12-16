@@ -1,11 +1,10 @@
 // the semantizer of a database, as the mapping stores it (see docs/docs/developpement/codedoc/semantizer.md), and its
 // decided view: the shape the pages, the prompts and the chat read, each step with the user's decisions applied
 
-// the steps by their key in aiProposals and userAdditions, in their order
+// the steps by their key in aiProposals, userAdditions and the decided view, in their order
 const proposalSteps = ["masterData", "coreReferenceData", "events", "links", "mapping"];
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "events"];
-const viewKeyByStep = { masterData: "masterDataGuess", coreReferenceData: "coreReferenceDataGuess", events: "eventsGuess", links: "linksGuess", mapping: "mappingGuess" };
 const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", events: "eventClasses" };
 const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", events: "e" };
 // what the user made, in a list of the AI or of his own
@@ -99,30 +98,30 @@ function withoutDecision(proposedItem) {
 }
 
 // the entries of a step view: the master data of step 1, the core reference data of step 2, the event classes of step 3
-function getGuessEntries(guess) {
-    const guessEntries = guess.masterData || guess.coreReferenceData || guess.eventClasses;
-    return guessEntries;
+function getStepItems(stepView) {
+    const stepItems = stepView.masterData || stepView.coreReferenceData || stepView.eventClasses;
+    return stepItems;
 }
 
 // the reading decided, the first one while undecided
-function getDecidedReading(guessEntry) {
-    const readings = guessEntry.readings || [];
-    const decidedReadingId = guessEntry.decision?.readingId;
+function getDecidedReading(proposalItem) {
+    const readings = proposalItem.readings || [];
+    const decidedReadingId = proposalItem.decision?.readingId;
     const decidedReading = readings.find((reading) => reading.id == decidedReadingId) || readings[0] || null;
     return decidedReading;
 }
 
 // the label of the class of one entry, as the graphs draw it: the class of its decided reading
-function getDecidedClassLabel(guessEntry, guess) {
-    const reading = getDecidedReading(guessEntry);
+function getDecidedClassLabel(proposalItem, stepView) {
+    const reading = getDecidedReading(proposalItem);
     if (!reading) {
-        return guessEntry.label;
+        return proposalItem.label;
     }
-    const classification = guess.classificationByClass?.[reading.classKey] || guessEntry.classification;
+    const classification = stepView.classificationByClass?.[reading.classKey] || proposalItem.classification;
     if (!classification) {
-        return guessEntry.label;
+        return proposalItem.label;
     }
-    return classification.classKind == "newClass" || classification.classKind == "existingClass" ? classification.classLabel : guessEntry.label;
+    return classification.classKind == "newClass" || classification.classKind == "existingClass" ? classification.classLabel : proposalItem.label;
 }
 
 // the class of a classKey with the edits of the user: a class he took instead, or the superclass options he added or
@@ -252,14 +251,14 @@ function getClassLabels(decidedSemantizer) {
     const classLabelById = {};
     const eventLabelById = {};
     classSteps.forEach(function (step) {
-        const stepView = decidedSemantizer[viewKeyByStep[step]];
+        const stepView = decidedSemantizer[step];
         if (!stepView) {
             return;
         }
-        getGuessEntries(stepView).forEach(function (guessEntry) {
-            classLabelById[guessEntry.id] = getDecidedClassLabel(guessEntry, stepView);
+        getStepItems(stepView).forEach(function (proposalItem) {
+            classLabelById[proposalItem.id] = getDecidedClassLabel(proposalItem, stepView);
             if (step == "events") {
-                eventLabelById[guessEntry.id] = guessEntry.label;
+                eventLabelById[proposalItem.id] = proposalItem.label;
             }
         });
     });
@@ -367,7 +366,7 @@ function getTableOfColumn(tableColumn) {
 
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
 // association has no table, its row is the table of its columns. A class several entries take is mapped once
-function getMappedClasses(classGuesses, eventsGuess) {
+function getMappedClasses(classStepViews, eventsView) {
     const mappedClasses = [];
     const classesWithoutTables = [];
     const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
@@ -380,15 +379,15 @@ function getMappedClasses(classGuesses, eventsGuess) {
         }
         mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
     };
-    [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess].forEach(function (guess) {
-        getGuessEntries(guess).forEach(function (entry) {
-            const classLabel = getDecidedClassLabel(entry, guess);
-            const tables = eventsGuess.classTables[classLabel] || [];
+    [classStepViews.masterData, classStepViews.coreReferenceData].forEach(function (stepView) {
+        getStepItems(stepView).forEach(function (entry) {
+            const classLabel = getDecidedClassLabel(entry, stepView);
+            const tables = eventsView.classTables[classLabel] || [];
             addMappedClass(classLabel, tables, tables[0], false);
         });
     });
-    eventsGuess.eventClasses.forEach(function (eventClass) {
-        const classLabel = getDecidedClassLabel(eventClass, eventsGuess);
+    eventsView.eventClasses.forEach(function (eventClass) {
+        const classLabel = getDecidedClassLabel(eventClass, eventsView);
         const tables = eventClass.tables || [];
         const implicitRowTable = eventClass.columns?.length > 0 ? getTableOfColumn(eventClass.columns[0]) : null;
         addMappedClass(classLabel, tables, tables[0] || implicitRowTable, tables.length == 0);
@@ -452,7 +451,7 @@ function getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById) {
     const mappingView = {
         ...proposalFields,
         classMappings: decidedClassMappings,
-        classesWithoutTables: getMappedClasses(decidedSemantizer, decidedSemantizer.eventsGuess).classesWithoutTables,
+        classesWithoutTables: getMappedClasses(decidedSemantizer, decidedSemantizer.events).classesWithoutTables,
         changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "mapping"),
     };
     return mappingView;
@@ -495,21 +494,21 @@ function getDecidedSemantizer(storedSemantizer) {
     const decidedSemantizer = getDecidedKeys(semantizer);
     classSteps.forEach(function (step) {
         if (semantizer.aiProposals[step]) {
-            decidedSemantizer[viewKeyByStep[step]] = getDecidedClassStep(step, semantizer);
+            decidedSemantizer[step] = getDecidedClassStep(step, semantizer);
         }
     });
     const { classLabelById, eventLabelById } = getClassLabels(decidedSemantizer);
-    const eventsView = decidedSemantizer.eventsGuess;
+    const eventsView = decidedSemantizer.events;
     if (eventsView) {
         const { classTables, classesWithoutTables } = getClassTables(semantizer, classLabelById);
         eventsView.classTables = classTables;
         eventsView.classesWithoutTables = classesWithoutTables;
     }
     if (semantizer.aiProposals.links) {
-        decidedSemantizer.linksGuess = getDecidedLinksStep(semantizer, classLabelById, eventLabelById);
+        decidedSemantizer.links = getDecidedLinksStep(semantizer, classLabelById, eventLabelById);
     }
-    if (semantizer.aiProposals.mapping && eventsView && decidedSemantizer.coreReferenceDataGuess) {
-        decidedSemantizer.mappingGuess = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);
+    if (semantizer.aiProposals.mapping && eventsView && decidedSemantizer.coreReferenceData) {
+        decidedSemantizer.mapping = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);
     }
     return decidedSemantizer;
 }
@@ -517,7 +516,6 @@ function getDecidedSemantizer(storedSemantizer) {
 export {
     proposalSteps,
     classSteps,
-    viewKeyByStep,
     entryListNameByStep,
     classIdPrefixByStep,
     userIdPrefix,
@@ -530,7 +528,7 @@ export {
     getUserId,
     isUserMade,
     isKept,
-    getGuessEntries,
+    getStepItems,
     getDecidedReading,
     getDecidedClassLabel,
     getClassLabels,

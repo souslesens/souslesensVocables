@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessMapping } from "../../../../../bin/AI/aiMappingModeler/mappingGuess.js";
+import { generateMappingProposals } from "../../../../../bin/AI/aiMappingModeler/mappingProposal.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -20,11 +20,11 @@ export default function () {
             const tellStep = function (stepText) {
                 SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Mapping: " + stepText });
             };
-            const guessed = await guessMapping(source, databaseId, found.userInfo, found.userSources, tellStep);
-            if (guessed.error) {
-                return res.status(409).json({ error: guessed.error });
+            const generated = await generateMappingProposals(source, databaseId, found.userInfo, found.userSources, tellStep);
+            if (generated.error) {
+                return res.status(409).json({ error: generated.error });
             }
-            res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
+            res.status(200).json({ decidedSemantizer: generated.decidedSemantizer, droppedLinksText: generated.droppedLinksText });
         } catch (error) {
             console.error("semantizer/mapping route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -33,7 +33,7 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the mapping of the classes of a database, step 6 of Semantizer",
+        summary: "Propose the mapping of the classes of a database, step 6 of Semantizer",
         description:
             "For each class of steps 1 to 3, how one row of its main table gives one instance (identifier, URI, label), then what each column becomes: an existing or new " +
             "datatype property on a resource of the row, a subclass per value, an implicit class, " +
@@ -61,7 +61,7 @@ export default function () {
                     "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The classes of steps 1 to 3 are not guessed, or the ontologies are not prepared." },
+            409: { description: "The classes of steps 1 to 3 are not proposed, or the ontologies are not prepared." },
         },
         tags: ["AI"],
     };

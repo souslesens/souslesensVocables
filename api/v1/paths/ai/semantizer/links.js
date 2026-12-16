@@ -1,7 +1,7 @@
 import SocketManager from "../../../../../bin/socketManager.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { keyDetectionChannel } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
-import { guessLinks } from "../../../../../bin/AI/aiMappingModeler/linksGuess.js";
+import { generateLinkProposals } from "../../../../../bin/AI/aiMappingModeler/linksProposal.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -20,11 +20,11 @@ export default function () {
             const tellStep = function (stepText) {
                 SocketManager.message(clientSocketId, keyDetectionChannel, { databaseId: databaseId, message: "Links: " + stepText });
             };
-            const guessed = await guessLinks(source, databaseId, found.userInfo, found.userSources, tellStep);
-            if (guessed.error) {
-                return res.status(409).json({ error: guessed.error });
+            const generated = await generateLinkProposals(source, databaseId, found.userInfo, found.userSources, tellStep);
+            if (generated.error) {
+                return res.status(409).json({ error: generated.error });
             }
-            res.status(200).json({ decidedSemantizer: guessed.decidedSemantizer, droppedLinksText: guessed.droppedLinksText });
+            res.status(200).json({ decidedSemantizer: generated.decidedSemantizer, droppedLinksText: generated.droppedLinksText });
         } catch (error) {
             console.error("semantizer/links route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -33,7 +33,7 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Guess the links between the classes of a database, step 4 of Semantizer",
+        summary: "Propose the links between the classes of a database, step 4 of Semantizer",
         description:
             "One link per foreign key between the tables of the classes of steps 1 to 3, and per row carrying an implicit event, each with the object properties " +
             "of the upper ontologies proposed for it; a link touching an undecided class gets options per combination of the superclasses its two classes may take. Written in the mapping as semantizer.aiProposals.links, in place of the links proposed before and their decisions; the links the user added stay.",
@@ -60,7 +60,7 @@ export default function () {
                     "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
-            409: { description: "The classes of steps 1 to 3 are not guessed, the ontologies are not prepared, or the model failed." },
+            409: { description: "The classes of steps 1 to 3 are not proposed, the ontologies are not prepared, or the model failed." },
         },
         tags: ["AI"],
     };

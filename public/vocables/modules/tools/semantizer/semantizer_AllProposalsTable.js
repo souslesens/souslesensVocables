@@ -3,9 +3,9 @@ import AIMappingBuild from "./aiMappingBuild.js";
 
 /**
  * Everything the AI found in steps 1 to 4 in one table, a row opening its card.
- * @module Semantizer_AllGuessesTable
+ * @module Semantizer_AllProposalsTable
  */
-var Semantizer_AllGuessesTable = (function () {
+var Semantizer_AllProposalsTable = (function () {
     var self = {};
 
     // every class and relation the AI proposed in steps 1 to 4 in one datatable, sorted by step; its search and CSV
@@ -29,7 +29,7 @@ var Semantizer_AllGuessesTable = (function () {
             { title: "Step", render: (stepIndex, renderType) => (renderType == "sort" ? stepIndex : Semantizer.workflowSteps[stepIndex].label) },
             { title: "Decision", render: textRender },
         ];
-        // a class guessed without a definition or a reason leaves its cell empty
+        // a class proposed without a definition or a reason leaves its cell empty
         columns.forEach((column) => (column.defaultContent = ""));
         var stepColumnIndex = columns.findIndex((column) => column.title == "Step");
         Export.showDataTable("mainDialogDiv", columns, findingRows);
@@ -73,11 +73,11 @@ var Semantizer_AllGuessesTable = (function () {
         if (findingTarget.link) {
             self.showLinkFindingCard(findingTarget.link, suggestionChip ? suggestionChip.option : null);
         } else {
-            // the guess may have been read again since the table was drawn: the entry is found by its label
+            // the proposals may have been read again since the table was drawn: the entry is found by its label
             var entryNodeIds = Object.keys(Semantizer.entryByNodeId);
-            var entryNodeId = entryNodeIds.find((nodeId) => Semantizer.entryByNodeId[nodeId].label == findingTarget.guessEntry.label);
+            var entryNodeId = entryNodeIds.find((nodeId) => Semantizer.entryByNodeId[nodeId].label == findingTarget.proposalItem.label);
             if (!entryNodeId) {
-                return UI.message(findingTarget.guessEntry.label + " is no longer in the guess");
+                return UI.message(findingTarget.proposalItem.label + " is no longer in the proposals");
             }
             Semantizer_Classes.showEntryCard({ id: entryNodeId });
             if (suggestionChip) {
@@ -106,7 +106,7 @@ var Semantizer_AllGuessesTable = (function () {
               });
         var linkArrow = pointedArrow || arrowsOfLink[0];
         if (!linkArrow) {
-            return UI.message(link.fromClass + " -> " + link.toClass + " is no longer in the guess");
+            return UI.message(link.fromClass + " -> " + link.toClass + " is no longer in the proposals");
         }
         Semantizer_Relations.highlightLinkClass(Semantizer_Relations.linkClassNodeIdByNodeId[linkArrow.from]);
         Semantizer_RelationCard.showLinksCard({ id: linkArrow.id });
@@ -140,32 +140,32 @@ var Semantizer_AllGuessesTable = (function () {
     self.getAiFindingRows = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var findingRows = [];
-        var classTables = (decidedSemantizer.eventsGuess || {}).classTables || {};
-        AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
-            var stepGuess = decidedSemantizer[guessKey];
-            if (!stepGuess) {
+        var classTables = (decidedSemantizer.events || {}).classTables || {};
+        AIMappingBuild.classStepKeys.forEach(function (aiProposalsKey) {
+            var stepProposals = decidedSemantizer[aiProposalsKey];
+            if (!stepProposals) {
                 return;
             }
-            var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == guessKey);
-            Semantizer.getGuessEntries(stepGuess).forEach(function (guessEntry) {
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, stepGuess);
-                var entryTables = guessEntry.tables || classTables[classLabel] || [];
+            var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == aiProposalsKey);
+            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
+                var entryTables = proposalItem.tables || classTables[classLabel] || [];
                 var tableChips = entryTables.map((table) => ({ label: table }));
-                var parentOptions = Semantizer_Classes.getDecidedClassification(guessEntry, stepGuess).parentOptions || [];
-                var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
+                var parentOptions = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals).parentOptions || [];
+                var decidedParent = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
                 var parentChips = parentOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,
                     probability: parentOption.probability,
                     isDecided: parentOption == decidedParent,
                     parentId: parentOption.parentId,
                 }));
-                var decisionText = guessEntry.decision ? (decidedParent ? "subClassOf " + decidedParent.parentLabel : "Decided") : "Not decided";
-                var findingTarget = { stepIndex: stepIndex, guessEntry: guessEntry };
-                findingRows.push([classLabel, tableChips, parentChips, guessEntry.reason, guessEntry.definition, stepIndex, decisionText, findingTarget]);
+                var decisionText = proposalItem.decision ? (decidedParent ? "subClassOf " + decidedParent.parentLabel : "Decided") : "Not decided";
+                var findingTarget = { stepIndex: stepIndex, proposalItem: proposalItem };
+                findingRows.push([classLabel, tableChips, parentChips, proposalItem.reason, proposalItem.definition, stepIndex, decisionText, findingTarget]);
             });
         });
-        var linksStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.guessKey == "linksGuess");
-        ((decidedSemantizer.linksGuess || {}).links || []).forEach(function (link) {
+        var linksStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == "links");
+        ((decidedSemantizer.links || {}).links || []).forEach(function (link) {
             var linkTables = link.foreignKey ? [link.foreignKey.table, link.foreignKey.referencedTable] : [link.sameRowTable].filter(Boolean);
             var tableChips = linkTables.map((table) => ({ label: table }));
             var propertyOptions = link.propertyOptions || [];
@@ -187,5 +187,5 @@ var Semantizer_AllGuessesTable = (function () {
     return self;
 })();
 
-export default Semantizer_AllGuessesTable;
-window.Semantizer_AllGuessesTable = Semantizer_AllGuessesTable;
+export default Semantizer_AllProposalsTable;
+window.Semantizer_AllProposalsTable = Semantizer_AllProposalsTable;

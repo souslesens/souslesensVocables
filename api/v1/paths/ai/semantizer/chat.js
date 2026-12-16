@@ -5,7 +5,7 @@ import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getKeyDetection, describeKeyedDatabase, keyDetectionModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/keyDetection.js";
 import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
-import { runEvidenceQuery, changeGuess, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { runEvidenceQuery, changeProposal, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
@@ -20,10 +20,10 @@ const superClassOptionInputs = {
     impact: { type: "string", description: "What choosing it changes in the ontology." },
 };
 // one tool for every change, so that the agent does not carry a tool per change; made only when the user asks, the prompt says so
-const changeGuessTool = {
-    name: "change_guess",
+const changeProposalTool = {
+    name: "change_proposal",
     description:
-        "Change a guess of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
+        "Change a proposal of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
         "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
@@ -44,10 +44,10 @@ const changeGuessTool = {
         "- undo_link_decision: an undecided link (link).\n" +
         "- add_link_property_option: add a property of the upper ontologies to the options of the link (link, propertyIri, definition, probability, inverse), after searching them.\n" +
         "- remove_link_property_option: remove one of its options (link, property); the decision on it, if any, is undone.\n" +
-        "- remove_link: remove the link from the guess (link).\n" +
+        "- remove_link: remove the link from the proposals (link).\n" +
         "- add_link: add a link between two classes of steps 1 to 3 (fromClass, toClass), on a foreign key (table, columns, referencedTable, referencedColumns) whose values are checked in the data, " +
         "or on a row of a table holding both classes (sameRowTable); then add its property with add_link_property_option.\n" +
-        "On step 6 every change names its class by classLabel, as in the mappingGuess:\n" +
+        "On step 6 every change names its class by classLabel, as in the mapping proposals:\n" +
         "- apply_class_mapping: apply the mapping of the class: its instance (identifierColumns, uriType, prefixURI, labelColumn) and, per column entry, the option chosen (columnChoices).\n" +
         "- undo_class_mapping: the mapping of the class and the choices of its columns are open again.",
     input_schema: {
@@ -82,13 +82,17 @@ const changeGuessTool = {
                 description:
                     "Why this change, in one or two sentences: what the user asked and the facts that support it, citing the numbers read in the data. Logged with the change for the next steps.",
             },
-            step: { type: "string", enum: ["masterData", "coreReferenceData", "events", "links", "mapping"], description: "The guess changed, the step the user has open when left out." },
+            step: {
+                type: "string",
+                enum: ["masterData", "coreReferenceData", "events", "links", "mapping"],
+                description: "The step whose proposals change, the step the user has open when left out.",
+            },
             entry: {
                 type: "string",
                 description:
-                    "Label of the master data, of the important class, of the orchestration class or, on step 4, of the link, as in the guess; every change but add_local_class, add_entry and add_link names one.",
+                    "Label of the master data, of the core reference data, of the orchestration class or, on step 4, of the link, as in the proposals; every change but add_local_class, add_entry and add_link names one.",
             },
-            link: { type: "string", description: "The id of the link the change acts on, on step 4. Copy it from the linksGuess the user sees." },
+            link: { type: "string", description: "The id of the link the change acts on, on step 4. Copy it from the links proposals the user sees." },
             property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the link the change acts on." },
             propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the link, found with search_upper_ontologies." },
             inverse: { type: "boolean", description: "On step 4, when the property holds from the other class to the link's one." },
@@ -100,10 +104,10 @@ const changeGuessTool = {
             referencedTable: { type: "string", description: "On step 4, add_link: the table the key points at." },
             referencedColumns: { type: "array", items: { type: "string" }, description: "On step 4, add_link: the columns of referencedTable the key points at, in the order of columns." },
             sameRowTable: { type: "string", description: "On step 4, add_link: the table whose rows hold both classes, instead of a foreign key." },
-            classLabel: { type: "string", description: "On step 6, the class whose mapping changes, as in the mappingGuess." },
+            classLabel: { type: "string", description: "On step 6, the class whose mapping changes, as in the mapping proposals." },
             instance: {
                 type: "object",
-                description: "On step 6, how one row gives one instance; the one of the guess when left out.",
+                description: "On step 6, how one row gives one instance; the one proposed when left out.",
                 properties: {
                     identifierColumns: { type: "array", items: { type: "string" } },
                     uriType: { type: "string", enum: ["fromLabel", "blankNode", "randomIdentifier"] },
@@ -206,10 +210,10 @@ export default function () {
                 return res.status(found.status).json({ error: found.error });
             }
             const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
-            if (!decidedSemantizer?.masterDataGuess) {
-                return res.status(409).json({ error: "the master data of this database are not guessed yet" });
+            if (!decidedSemantizer?.masterData) {
+                return res.status(409).json({ error: "the master data of this database are not proposed yet" });
             }
-            // the superclasses the chat proposes are searched in the upper ontologies the guess was classified in, which a
+            // the superclasses the chat proposes are searched in the upper ontologies the proposals were classified in, which a
             // restart of the server forgets
             const preparedSource = await getPreparedSource(source);
             if (!preparedSource) {
@@ -221,16 +225,16 @@ export default function () {
             Object.keys(columnsByTable).forEach((tableName) => (schemaOnlyInspections[tableName] = {}));
             const system =
                 readFileSync(workflowChatPromptPath, "utf8") +
-                "\n# Master data guess, step 1\n\n" +
-                JSON.stringify(decidedSemantizer.masterDataGuess) +
-                "\n\n# Core reference data guess, step 2\n\n" +
-                JSON.stringify(decidedSemantizer.coreReferenceDataGuess || "not guessed yet") +
-                "\n\n# Orchestration classes guess, step 3\n\n" +
-                JSON.stringify(decidedSemantizer.eventsGuess || "not guessed yet") +
-                "\n\n# Links guess, step 4\n\n" +
-                JSON.stringify(decidedSemantizer.linksGuess || "not guessed yet") +
-                "\n\n# Mapping guess, step 6\n\n" +
-                JSON.stringify(decidedSemantizer.mappingGuess || "not guessed yet") +
+                "\n# Master data proposals, step 1\n\n" +
+                JSON.stringify(decidedSemantizer.masterData) +
+                "\n\n# Core reference data proposals, step 2\n\n" +
+                JSON.stringify(decidedSemantizer.coreReferenceData || "not proposed yet") +
+                "\n\n# Orchestration classes proposals, step 3\n\n" +
+                JSON.stringify(decidedSemantizer.events || "not proposed yet") +
+                "\n\n# Links proposals, step 4\n\n" +
+                JSON.stringify(decidedSemantizer.links || "not proposed yet") +
+                "\n\n# Mapping proposals, step 6\n\n" +
+                JSON.stringify(decidedSemantizer.mapping || "not proposed yet") +
                 "\n\n# What the user has open\n\n" +
                 JSON.stringify(screen || {}) +
                 "\n\n# Database\n\n" +
@@ -250,9 +254,9 @@ export default function () {
             };
             const userMessages = messages.filter((message) => message.role == "user");
             const userRequest = userMessages.length > 0 ? userMessages[userMessages.length - 1].content : "";
-            const runGuessChange = async function (toolInput) {
+            const runProposalChange = async function (toolInput) {
                 toolInput.step = toolInput.step || screen?.step;
-                const changed = await changeGuess(
+                const changed = await changeProposal(
                     source,
                     databaseId,
                     toolInput.change,
@@ -263,10 +267,10 @@ export default function () {
                 if (changed.error) {
                     return { error: changed.error };
                 }
-                sendProgress({ type: "guessChange", summary: changed.summary, guessKey: changed.guessKey, decidedSemantizer: changed.decidedSemantizer });
+                sendProgress({ type: "proposalChange", summary: changed.summary, step: changed.step, decidedSemantizer: changed.decidedSemantizer });
                 return { summary: changed.summary };
             };
-            const toolFunctionsByName = { run_sql: runSql, change_guess: runGuessChange };
+            const toolFunctionsByName = { run_sql: runSql, change_proposal: runProposalChange };
             const upperOntologyReaders = getUpperOntologyReaders(preparedSource.checkedOntologies, { user: found.userInfo, userSources: found.userSources }, {});
             toolFunctionsByName.search_upper_ontologies = upperOntologyReaders.search_upper_ontologies;
             toolFunctionsByName.get_upper_ontology_terms = upperOntologyReaders.get_upper_ontology_terms;
@@ -275,14 +279,14 @@ export default function () {
                 system: system,
                 conversation: getConversationWithRecentToolResults(messages),
                 toolTurns: toolTurns,
-                tools: [runSqlTool, searchUpperOntologiesTool, getUpperOntologyTermsTool, changeGuessTool],
+                tools: [runSqlTool, searchUpperOntologiesTool, getUpperOntologyTermsTool, changeProposalTool],
                 toolFunctionsByName: toolFunctionsByName,
                 getToolOutcome: getToolOutcome,
                 usage: { input_tokens: 0, output_tokens: 0 },
                 sendProgress: sendProgress,
                 isRequestClosed: () => isRequestClosed,
                 abortSignal: modelAbortController.signal,
-                // the model the guesses were made with
+                // the model the proposals were made with
                 model: keyDetectionModelId,
             });
             if (answerText === null) {
@@ -306,11 +310,11 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Answer the questions of the user of Semantizer about the guesses of its steps and the data of the database",
+        summary: "Answer the questions of the user of Semantizer about the proposals of its steps and the data of the database",
         description:
-            "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the master data and core reference data guesses of the database, " +
+            "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the proposals of every step of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
-            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, guessChange { summary, guessKey, decidedSemantizer } for each change of the guess the user asked for, " +
+            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, proposalChange { summary, step, decidedSemantizer } for each change of the proposals the user asked for, " +
             "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +
             "the next question sends them back, and the model reads the last " +
             keptToolResultCount +
@@ -347,7 +351,7 @@ export default function () {
             200: { description: "One JSON event per line, the last one answer or error." },
             404: { description: "The source is unknown to the user." },
             409: {
-                description: "The master data of the database are not guessed yet, or the ontologies of the source are not prepared since the server started: { error, isSourceNotPrepared: true }.",
+                description: "The master data of the database are not proposed yet, or the ontologies of the source are not prepared since the server started: { error, isSourceNotPrepared: true }.",
             },
         },
         tags: ["AI"],

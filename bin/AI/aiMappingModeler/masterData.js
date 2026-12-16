@@ -8,12 +8,20 @@ import { readClassAnswer } from "./columnClassSuggestion.js";
 import { runAgentLoop } from "../ontologyFromDb/revision/revisionAgent.js";
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
 import { readPromptWithSkillRules } from "../skills/skills.js";
-import { changeProposalMapping, mappingChangeNames } from "./mappingGuess.js";
-import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, computeLinks, guessLinksLeftWithoutOption, toStoredLink, toStoredLinkOption, getLinkIdentityKey } from "./linksGuess.js";
+import { changeProposalMapping, mappingChangeNames } from "./mappingProposal.js";
+import {
+    describeClassAnchors,
+    readAllowedLinkProperties,
+    isLinkOptionAllowed,
+    computeLinks,
+    proposeLinksLeftWithoutOption,
+    toStoredLink,
+    toStoredLinkOption,
+    getLinkIdentityKey,
+} from "./linksProposal.js";
 import {
     proposalSteps,
     classSteps,
-    viewKeyByStep,
     userIdPrefix,
     classIdPrefixByStep,
     getNextId,
@@ -23,7 +31,7 @@ import {
     getUserId,
     isUserMade,
     isKept,
-    getGuessEntries,
+    getStepItems,
     getDecidedReading,
     getDecidedClassLabel,
     getClassIds,
@@ -32,8 +40,8 @@ import {
 } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const masterDataGuessPromptPath = join(currentDirectory, "prompts/master_data_guess.md");
-const coreReferenceDataGuessPromptPath = join(currentDirectory, "prompts/core_reference_data_guess.md");
+const masterDataPromptPath = join(currentDirectory, "prompts/master_data_proposal.md");
+const coreReferenceDataPromptPath = join(currentDirectory, "prompts/core_reference_data_proposal.md");
 const masterDataReadingsPromptPath = join(currentDirectory, "prompts/master_data_readings.md");
 const masterDataClassificationPromptPath = join(currentDirectory, "prompts/master_data_classification.md");
 const columnClassPromptPath = join(currentDirectory, "prompts/column_class_suggestion.md");
@@ -127,7 +135,7 @@ function getDefaultReading(masterDataEntry) {
     return defaultReading;
 }
 
-// a guess saved before the readings shared the class of their entry gives each reading its own class
+// a proposal saved before the readings shared the class of their entry gives each reading its own class
 function hasClassPerReading(readings) {
     const classKeys = readings.map((reading) => reading.classKey);
     const isClassPerReading = new Set(classKeys).size > 1;
@@ -160,15 +168,15 @@ function readReadings(answeredEntry, masterDataEntry) {
 
 // the readings of what a row denotes, each class tested by the model with queries of its own before it answers, all the
 // classes at once; an entry without data read, or that the model leaves without a reading, keeps one reading
-async function layOutReadings(guessEntries, domain, connection, clientDriver, tellStep) {
-    const evidencedEntries = guessEntries.filter((guessEntry) => guessEntry.evidence && !guessEntry.evidence.error);
+async function layOutReadings(stepItems, domain, connection, clientDriver, tellStep) {
+    const evidencedEntries = stepItems.filter((proposalItem) => proposalItem.evidence && !proposalItem.evidence.error);
     tellStep("the model tests what a row denotes for " + evidencedEntries.length + " classes with queries of its own, a few minutes");
-    const answeredEntries = await Promise.all(evidencedEntries.map((guessEntry) => testEntryReadings(guessEntry, domain, connection, clientDriver)));
-    evidencedEntries.forEach(function (guessEntry, entryIndex) {
+    const answeredEntries = await Promise.all(evidencedEntries.map((proposalItem) => testEntryReadings(proposalItem, domain, connection, clientDriver)));
+    evidencedEntries.forEach(function (proposalItem, entryIndex) {
         const testedEntry = answeredEntries[entryIndex];
-        guessEntry.readings = readReadings(testedEntry.answer, guessEntry);
+        proposalItem.readings = readReadings(testedEntry.answer, proposalItem);
         // the example of a reading: rows of a query the model ran and saw, never a query written blind
-        (guessEntry.readings || []).forEach(function (reading) {
+        (proposalItem.readings || []).forEach(function (reading) {
             const exampleQuery = testedEntry.queries[reading.exampleQueryNumber - 1];
             if (exampleQuery && exampleQuery.rows.length > 0) {
                 reading.example = { purpose: exampleQuery.purpose, columns: exampleQuery.columns, rows: exampleQuery.rows.slice(0, exampleRowLimit) };
@@ -176,17 +184,17 @@ async function layOutReadings(guessEntries, domain, connection, clientDriver, te
             delete reading.exampleQueryNumber;
         });
     });
-    guessEntries.forEach(function (guessEntry) {
-        if (!guessEntry.readings) {
-            guessEntry.readings = [getDefaultReading(guessEntry)];
+    stepItems.forEach(function (proposalItem) {
+        if (!proposalItem.readings) {
+            proposalItem.readings = [getDefaultReading(proposalItem)];
         }
     });
 }
 
 // { answer, queries } of one class: the model runs at most maxReadingQueries queries, numbered from 1, then answers its
 // readings; an answer the model could not give is null
-async function testEntryReadings(guessEntry, domain, connection, clientDriver) {
-    const readingLabels = (guessEntry.readings || []).map((reading) => reading.label);
+async function testEntryReadings(proposalItem, domain, connection, clientDriver) {
+    const readingLabels = (proposalItem.readings || []).map((reading) => reading.label);
     // an entry read again keeps the labels of its readings, which the decisions of the user name
     const keptReadingsText = readingLabels.some(Boolean) ? "\n\nReadings to keep: " + readingLabels.join("; ") : "";
     const system =
@@ -194,13 +202,13 @@ async function testEntryReadings(guessEntry, domain, connection, clientDriver) {
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n## " +
-        guessEntry.label +
+        proposalItem.label +
         "\n" +
-        guessEntry.definition +
+        proposalItem.definition +
         "\nTables: " +
-        (guessEntry.tables || []).join(", ") +
+        (proposalItem.tables || []).join(", ") +
         "\n" +
-        getEvidenceText(guessEntry.evidence) +
+        getEvidenceText(proposalItem.evidence) +
         keptReadingsText +
         "\n";
     const queries = [];
@@ -220,7 +228,7 @@ async function testEntryReadings(guessEntry, domain, connection, clientDriver) {
     try {
         answerText = await runAgentLoop({
             system: system,
-            conversation: [{ role: "user", content: "Test the readings of " + guessEntry.label + " in the data, then answer." }],
+            conversation: [{ role: "user", content: "Test the readings of " + proposalItem.label + " in the data, then answer." }],
             tools: [runSqlTool],
             toolFunctionsByName: { run_sql: runSql },
             getToolOutcome: () => null,
@@ -230,11 +238,11 @@ async function testEntryReadings(guessEntry, domain, connection, clientDriver) {
             model: keyDetectionModelId,
         });
     } catch (loopError) {
-        console.warn("[aiMappingModeler/masterData] readings of " + guessEntry.label + " not tested by the AI: " + loopError.message);
+        console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
     }
     const readAnswer = answerText ? readJsonAnswer(answerText) : { error: "no answer" };
     if (readAnswer.error) {
-        console.warn("[aiMappingModeler/masterData] readings of " + guessEntry.label + " not read: " + readAnswer.error);
+        console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not read: " + readAnswer.error);
     }
     const testedEntry = { answer: readAnswer.answer || null, queries: queries };
     return testedEntry;
@@ -338,7 +346,7 @@ function getDeclaredClasses(answer) {
 // { classificationByLabel } of the class of each reading of the entries under the upper ontologies of the source, keyed by
 // classKey, or { error }; decidedClasses [{ label, definition }] are local classes a class may take as superclass; a label
 // the model could not classify after a second turn gets { classKind: "unclassified", reason }
-async function classifyClasses(source, domain, guessEntries, decidedClasses, preparedSource, tellStep) {
+async function classifyClasses(source, domain, stepItems, decidedClasses, preparedSource, tellStep) {
     const newClassRulesMatch = readFileSync(columnClassPromptPath, "utf8").match(newClassSectionRegex);
     if (!newClassRulesMatch) {
         return { error: "the rules of a new local class are missing from column_class_suggestion.md" };
@@ -349,15 +357,15 @@ async function classifyClasses(source, domain, guessEntries, decidedClasses, pre
     if (answerSectionStart == -1) {
         return { error: "the Answer section is missing from master_data_classification.md" };
     }
-    const classesToClassify = guessEntries.map(function (guessEntry) {
-        const readingTexts = guessEntry.readings.map(function (reading) {
+    const classesToClassify = stepItems.map(function (proposalItem) {
+        const readingTexts = proposalItem.readings.map(function (reading) {
             const rowText = reading.rowIs ? " a row is " + reading.rowIs : "";
             const dataText = reading.inData ? " In the data: " + reading.inData : "";
             const readingText = "\n  - reading " + reading.label + ":" + rowText + dataText;
             return readingText;
         });
-        const readingsText = guessEntry.readings.length > 1 ? readingTexts.join("") : "";
-        return { label: guessEntry.readings[0].classKey, definition: guessEntry.definition + readingsText };
+        const readingsText = proposalItem.readings.length > 1 ? readingTexts.join("") : "";
+        return { label: proposalItem.readings[0].classKey, definition: proposalItem.definition + readingsText };
     });
     const classLines = classesToClassify.map((classToClassify) => "- " + classToClassify.label + ": " + classToClassify.definition);
     const decidedClassLines = decidedClasses.map((decidedClass) => "- " + decidedClass.label + ": " + decidedClass.definition);
@@ -406,8 +414,8 @@ async function classifyClasses(source, domain, guessEntries, decidedClasses, pre
     return { classificationByLabel };
 }
 
-// the schema with its AI keys, then the tables a first reading set apart, as the guess prompts read them
-function describeGuessedDatabase(database, schema, columnsByTable, decidedSemantizer) {
+// the schema with its AI keys, then the tables a first reading set apart, as the proposal prompts read them
+function describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer) {
     // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
     const schemaOnlyInspections = {};
     Object.keys(columnsByTable).forEach((tableName) => (schemaOnlyInspections[tableName] = {}));
@@ -422,65 +430,65 @@ function describeGuessedDatabase(database, schema, columnsByTable, decidedSemant
 
 // the entries the model answered, one per label, with the data of their evidence query read
 // the tables of an entry are those the model named that exist, exactly as the description names them
-async function readGuessedEntries(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
-    const guessEntries = [];
+async function readProposedItems(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
+    const stepItems = [];
     for (const answeredEntry of answeredEntries) {
-        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(guessEntries, answeredEntry.label)) {
+        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(stepItems, answeredEntry.label)) {
             continue;
         }
         const answeredTables = Array.isArray(answeredEntry.tables) ? answeredEntry.tables : [];
         const trimmedTables = answeredTables.map(readText);
         const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
-        const guessEntry = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
+        const proposalItem = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
         // a core reference data names the master data it is about
         if (answeredEntry.aboutMasterData) {
-            guessEntry.aboutMasterData = readText(answeredEntry.aboutMasterData);
+            proposalItem.aboutMasterData = readText(answeredEntry.aboutMasterData);
         }
         const evidenceSql = readText(answeredEntry.evidenceQuery?.sql);
         if (evidenceSql) {
-            tellStep("reading the data showing what a row of " + guessEntry.label + " denotes");
+            tellStep("reading the data showing what a row of " + proposalItem.label + " denotes");
             const evidenceResult = await runEvidenceQuery(connection, clientDriver, evidenceSql);
-            guessEntry.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
+            proposalItem.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
         }
-        guessEntries.push(guessEntry);
+        stepItems.push(proposalItem);
     }
-    return guessEntries;
+    return stepItems;
 }
 
-// { domain, items: [{ id, label, definition, reason, evidence, readings }], classificationByClass, model, guessedAt }, as
-// aiProposals.masterData stores it: the master data guessed from the schema and the AI keys of decidedSemantizer, the data
+// { domain, items: [{ id, label, definition, reason, evidence, readings }], classificationByClass, model, proposedAt }, as
+// aiProposals.masterData stores it: the master data proposed from the schema and the AI keys of decidedSemantizer, the data
 // read by their evidence queries, the readings of what a row denotes laid out from those data, then the class of each
 // reading classified under the upper ontologies, keyed by classKey. null when the ontologies are not prepared or a model
 // failed, asked again at the next server start
-async function guessMasterData(source, database, connection, schema, columnsByTable, decidedSemantizer, tellStep) {
-    // checked first: the guess alone would be thrown away
+async function generateMasterDataProposals(source, database, connection, schema, columnsByTable, decidedSemantizer, tellStep) {
+    // checked first: the proposal alone would be thrown away
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not guessed: " + getNotPreparedError(source));
+        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed: " + getNotPreparedError(source));
         return null;
     }
-    const guessPrompt = readPromptWithSkillRules(masterDataGuessPromptPath);
-    if (guessPrompt.error) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not guessed: " + guessPrompt.error);
+    const proposalPrompt = readPromptWithSkillRules(masterDataPromptPath);
+    if (proposalPrompt.error) {
+        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed: " + proposalPrompt.error);
         return null;
     }
-    const tellGuessStep = (stepText) => tellStep("AI keys 5/6: " + stepText);
-    const masterDataPrompt = guessPrompt.prompt + "\n\n# Database\n\n" + describeGuessedDatabase(database, schema, columnsByTable, decidedSemantizer);
-    tellGuessStep("the model guesses the master data of the domain, about a minute");
+    const tellProposalStep = (stepText) => tellStep("AI keys 5/6: " + stepText);
+    const masterDataPrompt = proposalPrompt.prompt + "\n\n# Database\n\n" + describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
+    tellProposalStep("the model proposes the master data of the domain, about a minute");
     const masterDataAnswer = await askKeyModel(masterDataPrompt);
     if (masterDataAnswer.error) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not guessed by the AI: " + masterDataAnswer.error);
+        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed by the AI: " + masterDataAnswer.error);
         return null;
     }
     const answer = masterDataAnswer.answer || {};
     const answeredMasterData = Array.isArray(answer.masterData) ? answer.masterData : [];
-    const masterData = await readGuessedEntries(answeredMasterData, connection, databaseModel.getClientDriver(database.driver), columnsByTable, tellGuessStep);
-    const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const masterData = await readProposedItems(answeredMasterData, connection, databaseModel.getClientDriver(database.driver), columnsByTable, tellProposalStep);
+    const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
     if (masterData.length == 0) {
         return masterDataProposal;
     }
-    await layOutReadings(masterData, masterDataProposal.domain, connection, databaseModel.getClientDriver(database.driver), tellGuessStep);
-    const classified = await classifyClasses(source, masterDataProposal.domain, masterData, [], preparedSource, tellGuessStep);
+    await layOutReadings(masterData, masterDataProposal.domain, connection, databaseModel.getClientDriver(database.driver), tellProposalStep);
+    const classified = await classifyClasses(source, masterDataProposal.domain, masterData, [], preparedSource, tellProposalStep);
     if (classified.error) {
         console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not classified by the AI: " + classified.error);
         return null;
@@ -492,12 +500,12 @@ async function guessMasterData(source, database, connection, schema, columnsByTa
 
 // the text of what an entry may still be: each reading with its class and every superclass option, the next steps keep
 // them all as alternatives
-function describeUndecidedEntry(guess, masterDataEntry) {
+function describeUndecidedEntry(stepView, masterDataEntry) {
     const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
     const readingClassKeys = readings.map((reading) => reading.classKey);
     const classKeys = [...new Set(readingClassKeys)];
     const classTexts = classKeys.map(function (classKey) {
-        const classification = guess.classificationByClass?.[classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        const classification = stepView.classificationByClass?.[classKey] || masterDataEntry.classification || { classKind: "unclassified" };
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
@@ -515,21 +523,21 @@ function describeUndecidedEntry(guess, masterDataEntry) {
     return undecidedLine;
 }
 
-// { decidedLines, decidedClasses, changeLogLines } of the entries of a guess: one line per entry, an undecided one with
+// { decidedLines, decidedClasses, changeLogLines } of the entries of a step: one line per entry, an undecided one with
 // its alternatives, and the local classes a class may take as superclass
-function describeDecidedMasterData(guess) {
+function describeDecidedMasterData(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
-    getGuessEntries(guess).forEach(function (masterDataEntry) {
+    getStepItems(stepView).forEach(function (masterDataEntry) {
         // left open by the user: the links settle its superclass
         if (!masterDataEntry.decision || masterDataEntry.decision.isLeftToLinks) {
-            decidedLines.push(describeUndecidedEntry(guess, masterDataEntry));
+            decidedLines.push(describeUndecidedEntry(stepView, masterDataEntry));
             return;
         }
         const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
         const reading = getDecidedReading(masterDataEntry) || readings[0];
-        const classification = guess.classificationByClass?.[reading.classKey] || masterDataEntry.classification || { classKind: "unclassified" };
-        // the meaning of the class: the reading picked on an older guess, else the definition under the superclass chosen
+        const classification = stepView.classificationByClass?.[reading.classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
         const isClassPerReading = hasClassPerReading(readings);
         let definition = isClassPerReading ? reading.definition : masterDataEntry.definition || reading.definition;
         // a decided entry while unclassified has no class yet
@@ -547,12 +555,12 @@ function describeDecidedMasterData(guess) {
         const rowText = isClassPerReading && reading.rowIs ? " A row is " + reading.rowIs : "";
         decidedLines.push("- " + masterDataEntry.label + ": " + classText + ". " + definition + rowText);
     });
-    (guess.localClasses || []).forEach(function (localClass) {
+    (stepView.localClasses || []).forEach(function (localClass) {
         decidedClasses.push({ label: localClass.label, definition: localClass.definition });
         decidedLines.push("- local class " + localClass.label + ", subClassOf " + localClass.superClassLabel + ". " + localClass.definition);
     });
     // why the user took each decision, as the change log keeps it: the request, the rationale and the data read
-    const changeLogLines = (guess.changeLog || []).map(function (logLine) {
+    const changeLogLines = (stepView.changeLog || []).map(function (logLine) {
         const requestText = logLine.userRequest ? " The user asked: " + JSON.stringify(logLine.userRequest) + "." : "";
         const rationaleText = logLine.rationale ? " " + logLine.rationale : "";
         const queryTexts = logLine.queries.map(getEvidenceText);
@@ -563,22 +571,22 @@ function describeDecidedMasterData(guess) {
     return { decidedLines, decidedClasses, changeLogLines };
 }
 
-// the step function of one phase of a guess of steps 2 and 3, out of its phases: the model answer, the data read, the
+// the step function of one phase of the proposals of steps 2 and 3, out of its phases: the model answer, the data read, the
 // readings, the classes; the page draws its progress bar from "phase/phases"
-const guessPhaseCount = 4;
-function getGuessPhaseStep(tellStep, phaseNumber, phaseCount = guessPhaseCount) {
+const proposalPhaseCount = 4;
+function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseCount) {
     const tellPhaseStep = (stepText) => tellStep(phaseNumber + "/" + phaseCount + " " + stepText);
     return tellPhaseStep;
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }: step 2 of the workflow, run once every master data is decided; the
-// core reference data around the decided master data, guessed from the schema, read and classified as the master data are,
+// core reference data around the decided master data, proposed from the schema, read and classified as the master data are,
 // written in the mapping in place of those proposed before, with their decisions
-async function guessCoreReferenceData(source, databaseId, userInfo, tellStep) {
+async function generateCoreReferenceDataProposals(source, databaseId, userInfo, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
-    const masterDataView = decidedSemantizer?.masterDataGuess;
+    const masterDataView = decidedSemantizer?.masterData;
     if (!masterDataView) {
-        return { error: "the master data of this database are not guessed" };
+        return { error: "the master data of this database are not proposed" };
     }
     const decidedMasterData = describeDecidedMasterData(masterDataView);
     const preparedSource = await getPreparedSource(source);
@@ -587,7 +595,7 @@ async function guessCoreReferenceData(source, databaseId, userInfo, tellStep) {
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const coreReferenceDataPrompt =
-        readFileSync(coreReferenceDataGuessPromptPath, "utf8") +
+        readFileSync(coreReferenceDataPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         masterDataView.domain +
         "\n\n# Master data\n\n" +
@@ -595,18 +603,18 @@ async function guessCoreReferenceData(source, databaseId, userInfo, tellStep) {
         "\n\n# Why the user decided them\n\n" +
         (decidedMasterData.changeLogLines.length > 0 ? decidedMasterData.changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
-        describeGuessedDatabase(database, schema, columnsByTable, decidedSemantizer);
-    getGuessPhaseStep(tellStep, 1)("the model guesses the core reference data around the master data, about a minute");
+        describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
+    getProposalPhaseStep(tellStep, 1)("the model proposes the core reference data around the master data, about a minute");
     const coreReferenceDataAnswer = await askKeyModel(coreReferenceDataPrompt);
     if (coreReferenceDataAnswer.error) {
         return { error: coreReferenceDataAnswer.error };
     }
     const answeredClasses = Array.isArray(coreReferenceDataAnswer.answer?.coreReferenceData) ? coreReferenceDataAnswer.answer.coreReferenceData : [];
-    const coreReferenceData = await readGuessedEntries(answeredClasses, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getGuessPhaseStep(tellStep, 2));
-    const coreReferenceDataProposal = { items: coreReferenceData, classificationByClass: {}, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const coreReferenceData = await readProposedItems(answeredClasses, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getProposalPhaseStep(tellStep, 2));
+    const coreReferenceDataProposal = { items: coreReferenceData, classificationByClass: {}, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
     if (coreReferenceData.length > 0) {
-        await layOutReadings(coreReferenceData, masterDataView.domain, connection, databaseModel.getClientDriver(database.driver), getGuessPhaseStep(tellStep, 3));
-        const classified = await classifyClasses(source, masterDataView.domain, coreReferenceData, decidedMasterData.decidedClasses, preparedSource, getGuessPhaseStep(tellStep, 4));
+        await layOutReadings(coreReferenceData, masterDataView.domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
+        const classified = await classifyClasses(source, masterDataView.domain, coreReferenceData, decidedMasterData.decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
         }
@@ -638,36 +646,36 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
     return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedLinksText };
 }
 
-// { guessEntry, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
+// { proposalItem, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
 // what the step holds; an entry with a class per reading needs its reading named
 function findProposalReading(stepView, entryLabel, readingLabel) {
-    const guessEntries = getGuessEntries(stepView);
-    const guessEntry = findByLabel(guessEntries, entryLabel);
-    if (!guessEntry) {
-        const entryLabels = guessEntries.map((otherEntry) => otherEntry.label);
-        return { error: "no entry " + JSON.stringify(entryLabel) + " in the guess, it holds: " + entryLabels.join(", ") };
+    const stepItems = getStepItems(stepView);
+    const proposalItem = findByLabel(stepItems, entryLabel);
+    if (!proposalItem) {
+        const entryLabels = stepItems.map((otherEntry) => otherEntry.label);
+        return { error: "no entry " + JSON.stringify(entryLabel) + " in the step, it holds: " + entryLabels.join(", ") };
     }
     let reading = null;
     if (readingLabel) {
         const lowerCaseReadingLabel = String(readingLabel).toLowerCase();
-        reading = guessEntry.readings.find((candidateReading) => candidateReading.label.toLowerCase() == lowerCaseReadingLabel);
-    } else if (!hasClassPerReading(guessEntry.readings)) {
-        reading = guessEntry.readings[0];
+        reading = proposalItem.readings.find((candidateReading) => candidateReading.label.toLowerCase() == lowerCaseReadingLabel);
+    } else if (!hasClassPerReading(proposalItem.readings)) {
+        reading = proposalItem.readings[0];
     }
     if (!reading) {
-        const readingLabels = guessEntry.readings.map((otherReading) => otherReading.label);
-        return { guessEntry, error: "name one reading of " + guessEntry.label + ": " + readingLabels.join(", ") };
+        const readingLabels = proposalItem.readings.map((otherReading) => otherReading.label);
+        return { proposalItem, error: "name one reading of " + proposalItem.label + ": " + readingLabels.join(", ") };
     }
     const classification = stepView.classificationByClass[reading.classKey] || { classKind: "unclassified", reason: "not classified" };
-    return { guessEntry, reading, classification };
+    return { proposalItem, reading, classification };
 }
 
 // { parentOption } of a class of the upper ontologies, or of a local class added by the chat, or { error }: a superclass
 // the chat proposes must exist in one of them; a local class is identified by its label, as the classification identifies
 // the classes it declares
-function getParentOption(preparedSource, guess, source, optionInput) {
+function getParentOption(preparedSource, stepView, source, optionInput) {
     const superClass = readText(optionInput.superClassIri);
-    const localClass = findByLabel(guess.localClasses || [], superClass);
+    const localClass = findByLabel(stepView.localClasses || [], superClass);
     const parentSource = localClass ? source : getClassSource(superClass, preparedSource);
     if (!parentSource) {
         return { error: JSON.stringify(superClass) + " is neither a class of the upper ontologies nor a local class added with add_local_class, search the upper ontologies for its IRI" };
@@ -831,21 +839,21 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
     // these changes act on the whole entry, they name none of its readings
     const isEntryChange = entryChangeNames.includes(changeName);
     const found = findProposalReading(stepView, changeInput.entry, isEntryChange ? null : changeInput.reading);
-    if (!found.guessEntry) {
+    if (!found.proposalItem) {
         return { error: found.error };
     }
     // the error of an entry with several readings, when the change names none
     if (found.error && !isEntryChange) {
         return { error: found.error };
     }
-    const { guessEntry, reading, classification } = found;
-    const isUserAddition = Boolean(guessEntry.isUserAddition);
-    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], guessEntry);
+    const { proposalItem, reading, classification } = found;
+    const isUserAddition = Boolean(proposalItem.isUserAddition);
+    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
     const parentOptions = classification && classification.classKind == "newClass" ? classification.parentOptions : [];
     let summary = null;
     if (changeName == "apply_decision" && changeInput.isLeftToLinks) {
         setChoice(storedEntry, isUserAddition, { readingId: reading.id, superClassId: null, isLeftToLinks: true }, isUserMade(reading));
-        summary = guessEntry.label + " left open until the relations";
+        summary = proposalItem.label + " left open until the relations";
     } else if (changeName == "apply_decision") {
         const chosenParent = changeInput.superClass ? findParentOption(parentOptions, changeInput.superClass) : null;
         if (classification.classKind == "newClass" && !chosenParent) {
@@ -853,7 +861,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             return {
                 error:
                     "name one superclass option of " +
-                    guessEntry.label +
+                    proposalItem.label +
                     ": " +
                     parentLabels.join(", ") +
                     "; another class of the upper ontologies, or a local class, is added first with add_superclass_option",
@@ -863,12 +871,12 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         if (changeInput.isChosenInLinks) {
             retained.isChosenInLinks = true;
         }
-        const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(guessEntry.isClassReplaced);
+        const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(proposalItem.isClassReplaced);
         setChoice(storedEntry, isUserAddition, retained, isUserChoice);
-        summary = guessEntry.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
+        summary = proposalItem.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
     } else if (changeName == "add_superclass_option") {
         if (classification.classKind != "newClass") {
-            return { error: "the class of " + guessEntry.label + " is " + classification.classKind + ", it takes no superclass option" };
+            return { error: "the class of " + proposalItem.label + " is " + classification.classKind + ", it takes no superclass option" };
         }
         const optionParent = getParentOption(preparedSource, stepView, source, changeInput);
         if (optionParent.error) {
@@ -879,21 +887,21 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         }
         const addedOption = { id: getUserId([parentOptions]), ...optionParent.parentOption };
         addSuperClassOption(storedEntry, isUserAddition, reading.classKey, addedOption);
-        summary = addedOption.parentLabel + " added as a superclass option of " + guessEntry.label;
+        summary = addedOption.parentLabel + " added as a superclass option of " + proposalItem.label;
     } else if (changeName == "remove_superclass_option") {
         const removedParent = findParentOption(parentOptions, changeInput.superClass);
         if (!removedParent) {
-            return { error: "no superclass option " + JSON.stringify(changeInput.superClass) + " for " + guessEntry.label };
+            return { error: "no superclass option " + JSON.stringify(changeInput.superClass) + " for " + proposalItem.label };
         }
         removeSuperClassOption(storedEntry, isUserAddition, reading.classKey, removedParent);
         // a decision on the removed superclass is undone
-        if (guessEntry.decision?.superClassId == removedParent.parentId) {
+        if (proposalItem.decision?.superClassId == removedParent.parentId) {
             clearChoice(storedEntry, isUserAddition);
         }
-        summary = removedParent.parentLabel + " removed from the superclass options of " + guessEntry.label;
+        summary = removedParent.parentLabel + " removed from the superclass options of " + proposalItem.label;
     } else if (changeName == "add_reading") {
         const readingLabel = readText(changeInput.newLabel);
-        if (!readingLabel || findByLabel(guessEntry.readings, readingLabel)) {
+        if (!readingLabel || findByLabel(proposalItem.readings, readingLabel)) {
             return { error: "a new reading needs a label of its own" };
         }
         const newParentOptions = [];
@@ -904,10 +912,10 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             }
             newParentOptions.push(optionParent.parentOption);
         }
-        const isClassPerReading = hasClassPerReading(guessEntry.readings);
-        const classKey = isClassPerReading ? guessEntry.label + ", read as " + readingLabel.toLowerCase() : guessEntry.readings[0].classKey;
+        const isClassPerReading = hasClassPerReading(proposalItem.readings);
+        const classKey = isClassPerReading ? proposalItem.label + ", read as " + readingLabel.toLowerCase() : proposalItem.readings[0].classKey;
         const addedReading = {
-            id: getUserId([guessEntry.readings]),
+            id: getUserId([proposalItem.readings]),
             label: readingLabel,
             rowIs: readText(changeInput.rowIs),
             inData: readText(changeInput.inData),
@@ -918,7 +926,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         const hasOwnClass = isClassPerReading || classification.classKind != "newClass";
         if (hasOwnClass) {
             assignIds(newParentOptions, userIdPrefix);
-            addedReading.classification = { classKind: "newClass", classLabel: guessEntry.label, parentOptions: newParentOptions };
+            addedReading.classification = { classKind: "newClass", classLabel: proposalItem.label, parentOptions: newParentOptions };
         }
         if (isUserAddition) {
             storedEntry.readings.push(addedReading);
@@ -932,7 +940,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             assignIds(addedParentOptions, userIdPrefix, getIds(parentOptions));
             addedParentOptions.forEach((addedParentOption) => addSuperClassOption(storedEntry, isUserAddition, classKey, addedParentOption));
         }
-        summary = "reading " + readingLabel + " added to " + guessEntry.label;
+        summary = "reading " + readingLabel + " added to " + proposalItem.label;
     } else if (changeName == "update_class") {
         const newLabel = readText(changeInput.newLabel);
         const definition = readText(changeInput.definition);
@@ -980,7 +988,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             }
         }
         // a superclass decided before no longer belongs to the class
-        if (replacingClassification && replacingClassification.classKind != "newClass" && guessEntry.decision?.readingId == reading.id) {
+        if (replacingClassification && replacingClassification.classKind != "newClass" && proposalItem.decision?.readingId == reading.id) {
             storedEntry.decision.retained.superClassId = null;
         }
         if (definition) {
@@ -1003,15 +1011,15 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         if (definition) {
             changedTexts.push("definition changed");
         }
-        summary = "class of " + guessEntry.label + ": " + changedTexts.join(", ");
+        summary = "class of " + proposalItem.label + ": " + changedTexts.join(", ");
     } else if (changeName == "undo_decision" && storedEntry.splitFromId) {
         // a class born of a split goes back into the proposal of the class it came from
         const userEntries = semantizer.userAdditions[step];
         userEntries.splice(userEntries.indexOf(storedEntry), 1);
-        summary = "split of " + (guessEntry.splitFrom || "a removed class") + " undone: " + guessEntry.label + " removed";
+        summary = "split of " + (proposalItem.splitFrom || "a removed class") + " undone: " + proposalItem.label + " removed";
     } else if (changeName == "undo_decision") {
-        if (!guessEntry.decision && !guessEntry.isClassReplaced) {
-            return { error: guessEntry.label + " is not decided" };
+        if (!proposalItem.decision && !proposalItem.isClassReplaced) {
+            return { error: proposalItem.label + " is not decided" };
         }
         const classHolders = isUserAddition ? [storedEntry].concat(storedEntry.readings) : [];
         classHolders.forEach(function (classHolder) {
@@ -1023,10 +1031,10 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         });
         Object.values(storedEntry.decision?.classEdits || {}).forEach((classEdit) => delete classEdit.classification);
         clearChoice(storedEntry, isUserAddition);
-        summary = "decision on " + guessEntry.label + " undone, back to the classes proposed";
+        summary = "decision on " + proposalItem.label + " undone, back to the classes proposed";
     } else if (changeName == "remove_reading") {
-        if (guessEntry.readings.length == 1) {
-            return { error: guessEntry.label + " has a single reading, remove the entry itself" };
+        if (proposalItem.readings.length == 1) {
+            return { error: proposalItem.label + " has a single reading, remove the entry itself" };
         }
         const userReadings = isUserAddition ? storedEntry.readings : getItemDecision(storedEntry).addedReadings || [];
         const userReading = userReadings.find((candidateReading) => candidateReading.id == reading.id);
@@ -1035,10 +1043,10 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         } else {
             storedEntry.decision.removedReadingIds = (storedEntry.decision.removedReadingIds || []).concat([reading.id]);
         }
-        if (guessEntry.decision?.readingId == reading.id) {
+        if (proposalItem.decision?.readingId == reading.id) {
             clearChoice(storedEntry, isUserAddition);
         }
-        summary = "reading " + reading.label + " removed from " + guessEntry.label;
+        summary = "reading " + reading.label + " removed from " + proposalItem.label;
     } else if (changeName == "remove_entry") {
         if (isUserAddition) {
             const userEntries = semantizer.userAdditions[step];
@@ -1047,16 +1055,16 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             clearChoice(storedEntry, false);
             getItemDecision(storedEntry).status = "deleted";
         }
-        summary = guessEntry.label + " removed from the guess";
+        summary = proposalItem.label + " removed from the proposals";
     } else if (changeName == "split_entry") {
         const split = classification?.split;
         if (!split) {
-            return { error: "no second class is proposed for " + guessEntry.label };
+            return { error: "no second class is proposed for " + proposalItem.label };
         }
-        if (guessEntry.decision) {
-            return { error: guessEntry.label + " is decided, undo the decision before splitting it" };
+        if (proposalItem.decision) {
+            return { error: proposalItem.label + " is decided, undo the decision before splitting it" };
         }
-        if (findByLabel(getGuessEntries(stepView), split.newLabel)) {
+        if (findByLabel(getStepItems(stepView), split.newLabel)) {
             return { error: split.newLabel + " is already an entry" };
         }
         // the second class reads the same rows, decided under the superclass proposed for it
@@ -1066,20 +1074,20 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             label: split.newLabel,
             definition: split.definition,
             reason: split.reason,
-            evidence: guessEntry.evidence,
-            splitFromId: guessEntry.id,
+            evidence: proposalItem.evidence,
+            splitFromId: proposalItem.id,
             readings: [splitReading],
             classification: { classKind: "newClass", classLabel: split.newLabel, parentOptions: [splitParentOption] },
             decision: { retained: { readingId: splitReading.id, superClassId: splitParentOption.parentId } },
         });
-        summary = guessEntry.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.parentOption.parentLabel;
+        summary = proposalItem.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.parentOption.parentLabel;
     } else {
         return { error: "unknown change " + changeName };
     }
-    return { summary, entryLabel: guessEntry.label };
+    return { summary, entryLabel: proposalItem.label };
 }
 
-// the links changes of the chat on the guess of step 4, and the names of their inputs; an error names the link to act on
+// the links changes of the chat on the proposals of step 4, and the names of their inputs; an error names the link to act on
 const linkChangeNames = ["apply_link_decision", "undo_link_decision", "add_link_property_option", "remove_link_property_option", "remove_link", "add_link"];
 // the changes reading the tables of the database
 const databaseChangeNames = ["add_entry", "set_entry_tables", "add_link"];
@@ -1135,9 +1143,9 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
         return { error: "a new class needs a label" };
     }
     const lowerCaseLabel = label.toLowerCase();
-    const isClassLabelTaken = getGuessEntries(stepView).some((guessEntry) => getDecidedClassLabel(guessEntry, stepView).toLowerCase() == lowerCaseLabel);
-    if (findByLabel(getGuessEntries(stepView), label) || isClassLabelTaken) {
-        return { error: label + " is already in the guess" };
+    const isClassLabelTaken = getStepItems(stepView).some((proposalItem) => getDecidedClassLabel(proposalItem, stepView).toLowerCase() == lowerCaseLabel);
+    if (findByLabel(getStepItems(stepView), label) || isClassLabelTaken) {
+        return { error: label + " is already in the step" };
     }
     const tableNames = readTableNames(changeInput.tables, columnsByTable);
     if (tableNames.error) {
@@ -1174,23 +1182,23 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
 // { summary, entryLabel } of the tables of an entry the user changes, or { error }; a class of steps 1 and 2 takes part
 // in the links through them
 function changeEntryTables(semantizer, step, stepView, changeInput, columnsByTable) {
-    const guessEntry = findByLabel(getGuessEntries(stepView), changeInput.entry);
-    if (!guessEntry) {
-        return { error: "no entry " + JSON.stringify(changeInput.entry) + " in the guess" };
+    const proposalItem = findByLabel(getStepItems(stepView), changeInput.entry);
+    if (!proposalItem) {
+        return { error: "no entry " + JSON.stringify(changeInput.entry) + " in the step" };
     }
     const tableNames = readTableNames(changeInput.tables, columnsByTable);
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], guessEntry);
+    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
     // the first table is the main one, whose key names a row of the class
-    if (guessEntry.isUserAddition) {
+    if (proposalItem.isUserAddition) {
         storedEntry.tables = tableNames.tables;
     } else {
         getItemDecision(storedEntry).tables = tableNames.tables;
     }
-    const summary = "tables of " + guessEntry.label + ": " + (tableNames.tables.join(", ") || "none");
-    return { summary, entryLabel: guessEntry.label };
+    const summary = "tables of " + proposalItem.label + ": " + (tableNames.tables.join(", ") || "none");
+    return { summary, entryLabel: proposalItem.label };
 }
 
 // the class label of each class of steps 1 to 3, by lower case label, as the links name them
@@ -1307,7 +1315,7 @@ function recomputeLinks(semantizer, schema) {
     const linksProposal = semantizer.aiProposals.links;
     const decidedSemantizer = getDecidedSemantizer(semantizer);
     const classIds = getClassIds(decidedSemantizer);
-    const computedLinks = computeLinks(schema, decidedSemantizer, decidedSemantizer.eventsGuess);
+    const computedLinks = computeLinks(schema, decidedSemantizer, decidedSemantizer.events);
     const storedComputedLinks = computedLinks.map((computedLink) => toStoredLink(computedLink, classIds));
     const linkByIdentity = {};
     linksProposal.items.forEach((link) => (linkByIdentity[getLinkIdentityKey(link)] = link));
@@ -1354,10 +1362,10 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
     return droppedLinksText;
 }
 
-// { link } or { error }, of one link of a links guess by its id
-function findGuessLink(guess, linkId) {
-    const guessLinks = guess.links || [];
-    const link = guessLinks.find((guessLink) => guessLink.id == linkId);
+// one link of the links step by its id, null when none
+function findProposedLink(linksView, linkId) {
+    const proposedLinks = linksView.links || [];
+    const link = proposedLinks.find((proposedLink) => proposedLink.id == linkId);
     return link || null;
 }
 
@@ -1377,8 +1385,8 @@ function findLinkOption(link, optionReference) {
 // upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
 async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInverse, preparedSource, source, userContext) {
-    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess].filter((classGuess) => classGuess);
-    const classAnchors = describeClassAnchors(classGuesses);
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events].filter((classStepView) => classStepView);
+    const classAnchors = describeClassAnchors(classStepViews);
     const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
     const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
     if (!allowedAlternative) {
@@ -1393,9 +1401,9 @@ async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInv
 // allowedAssumptions are the superclasses an added option holds under, read by readAllowedAssumption
 function changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowedAssumptions) {
     const linkId = readText(changeInput.link);
-    const link = linkId ? findGuessLink(decidedSemantizer.linksGuess, linkId) : null;
+    const link = linkId ? findProposedLink(decidedSemantizer.links, linkId) : null;
     if (!link) {
-        return { error: "no relation " + JSON.stringify(linkId) + " in linksGuess, name its id" };
+        return { error: "no relation " + JSON.stringify(linkId) + " in the links proposals, name its id" };
     }
     const isUserAddition = Boolean(link.isUserAddition);
     const storedLink = findStoredItem(semantizer.aiProposals.links.items, semantizer.userAdditions.links, link);
@@ -1475,38 +1483,37 @@ function changeProposalLink(preparedSource, semantizer, decidedSemantizer, chang
 
 // the changes the chat makes to the proposal of a workflow step when the user asks, an entry changed, a link changed, or
 // a local class added, logged with what the user asked, the rationale of the model and the queries it read before, so
-// that the next steps and the chat read why each choice was made; { summary, guessKey, decidedSemantizer } once written
-// in the mapping, guessKey the step in the view, or { error }.
+// that the next steps and the chat read why each choice was made; { summary, step, decidedSemantizer } once written in
+// the mapping, or { error }.
 // userContext { user, userSources } opens the database for the changes reading its tables
-async function changeGuess(source, databaseId, changeName, changeInput, chatEvidence, userContext) {
+async function changeProposal(source, databaseId, changeName, changeInput, chatEvidence, userContext) {
     const rationale = readText(changeInput.rationale);
     if (!rationale) {
         return { error: "give the rationale of the change" };
     }
     const step = changeInput.step;
     if (!proposalSteps.includes(step)) {
-        return { error: "name the step of the guess to change, one of " + proposalSteps.join(", ") };
+        return { error: "name the step of the proposal to change, one of " + proposalSteps.join(", ") };
     }
-    const guessKey = viewKeyByStep[step];
-    // the links guess holds links, the mapping guess class mappings, the others entries
-    let changedGuessKey = "entries";
+    // the links step holds links, the mapping step class mappings, the others entries
+    let changedProposalKind = "entries";
     if (linkChangeNames.includes(changeName)) {
-        changedGuessKey = "linksGuess";
+        changedProposalKind = "links";
     }
     if (mappingChangeNames.includes(changeName)) {
-        changedGuessKey = "mappingGuess";
+        changedProposalKind = "mapping";
     }
-    const stepGuessKey = guessKey == "linksGuess" || guessKey == "mappingGuess" ? guessKey : "entries";
-    if (changedGuessKey != stepGuessKey) {
-        const changedTexts = { entries: "the entries of steps 1 to 3", linksGuess: "the relations of step 4", mappingGuess: "the class mappings of step 6" };
-        const wrongStepError = changeName + " changes " + changedTexts[changedGuessKey] + ", not the " + guessKey;
+    const stepProposalKind = step == "links" || step == "mapping" ? step : "entries";
+    if (changedProposalKind != stepProposalKind) {
+        const changedTexts = { entries: "the entries of steps 1 to 3", links: "the relations of step 4", mapping: "the class mappings of step 6" };
+        const wrongStepError = changeName + " changes " + changedTexts[changedProposalKind] + ", not the " + step;
         return { error: wrongStepError };
     }
     const semantizer = (await getKeyDetection(source, databaseId)).semantizer;
     const decidedSemantizer = getDecidedSemantizer(semantizer);
-    const guess = decidedSemantizer?.[guessKey];
-    if (!guess) {
-        return { error: "no " + guessKey + " for this database yet" };
+    const stepView = decidedSemantizer?.[step];
+    if (!stepView) {
+        return { error: "no " + step + " proposal for this database yet" };
     }
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
@@ -1515,8 +1522,8 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
     const newLabel = readText(changeInput.newLabel);
     if (changeName == "update_class" && newLabel) {
-        const renamedEntry = findByLabel(getGuessEntries(guess), changeInput.entry);
-        const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, guess).toLowerCase() : null;
+        const renamedEntry = findByLabel(getStepItems(stepView), changeInput.entry);
+        const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, stepView).toLowerCase() : null;
         const heldClassLabel = getLinkClassLabels(decidedSemantizer)[newLabel.toLowerCase()];
         if (heldClassLabel && heldClassLabel.toLowerCase() != ownClassLabel) {
             return { error: heldClassLabel + " is already the class of another entry, give another label" };
@@ -1526,33 +1533,33 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
     if (changeName == "add_link") {
         changed = await addLink(semantizer, decidedSemantizer, changeInput, databaseSchema);
     } else if (changeName == "add_link_property_option") {
-        const link = findGuessLink(guess, readText(changeInput.link));
+        const link = findProposedLink(stepView, readText(changeInput.link));
         const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
         const allowed =
             link && propertyIri ? await readAllowedAssumption(decidedSemantizer, link, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
         changed = allowed.error ? allowed : changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowed.assumptions);
-    } else if (changedGuessKey == "linksGuess") {
+    } else if (changedProposalKind == "links") {
         changed = changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, []);
-    } else if (changedGuessKey == "mappingGuess") {
-        changed = await changeProposalMapping(semantizer, guess, changeName, changeInput, preparedSource, userContext);
+    } else if (changedProposalKind == "mapping") {
+        changed = await changeProposalMapping(semantizer, stepView, changeName, changeInput, preparedSource, userContext);
     } else if (changeName == "add_local_class") {
-        // a local class belongs to the ontology, to no entry of the guess
-        changed = addLocalClass(preparedSource, semantizer, step, guess, source, changeInput);
+        // a local class belongs to the ontology, to no entry of the step
+        changed = addLocalClass(preparedSource, semantizer, step, stepView, source, changeInput);
     } else if (changeName == "add_entry") {
-        changed = addEntry(preparedSource, semantizer, step, guess, source, changeInput, databaseSchema.columnsByTable);
+        changed = addEntry(preparedSource, semantizer, step, stepView, source, changeInput, databaseSchema.columnsByTable);
     } else if (changeName == "set_entry_tables") {
-        changed = changeEntryTables(semantizer, step, guess, changeInput, databaseSchema.columnsByTable);
+        changed = changeEntryTables(semantizer, step, stepView, changeInput, databaseSchema.columnsByTable);
     } else {
-        changed = changeProposalEntry(preparedSource, semantizer, step, guess, source, changeName, changeInput);
+        changed = changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput);
     }
     if (changed.error) {
         return { error: changed.error };
     }
     if (changeName == "apply_decision" && !changeInput.isLeftToLinks) {
-        const changedStepView = getDecidedSemantizer(semantizer)[guessKey];
-        const decidedEntry = findByLabel(getGuessEntries(changedStepView), changed.entryLabel);
+        const changedStepView = getDecidedSemantizer(semantizer)[step];
+        const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
         const decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
-        const proposalError = decidedClassLabel ? await guessLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) : null;
+        const proposalError = decidedClassLabel ? await proposeLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) : null;
         // the decision is written all the same, its relations keep their options
         if (proposalError) {
             changed.summary += "; its relations were not proposed again: " + proposalError.error;
@@ -1573,27 +1580,27 @@ async function changeGuess(source, databaseId, changeName, changeInput, chatEvid
         at: new Date().toISOString(),
     });
     await writeMappingSemantizer(source, databaseId, semantizer);
-    return { summary: changed.summary, guessKey, decidedSemantizer: getDecidedSemantizer(semantizer) };
+    return { summary: changed.summary, step, decidedSemantizer: getDecidedSemantizer(semantizer) };
 }
 
 export {
     runSqlTool,
-    guessMasterData,
-    guessCoreReferenceData,
+    generateMasterDataProposals,
+    generateCoreReferenceDataProposals,
     saveStepProposedAgain,
-    getGuessPhaseStep,
+    getProposalPhaseStep,
     runEvidenceQuery,
-    changeGuess,
+    changeProposal,
     linkChangeNames,
     describeDecidedMasterData,
-    describeGuessedDatabase,
+    describeDatabaseForProposals,
     layOutReadings,
-    readGuessedEntries,
+    readProposedItems,
     classifyClasses,
     findByLabel,
     findParentOption,
     getPropertySource,
-    getGuessEntries,
+    getStepItems,
     getItemDecision,
     findStoredItem,
 };

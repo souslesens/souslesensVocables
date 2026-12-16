@@ -4,12 +4,12 @@ import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
 import { askKeyModel, keyDetectionModelId, getKeyDetection, readDatabaseSchema, addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "./keyDetection.js";
 import {
-    getGuessPhaseStep,
+    getProposalPhaseStep,
     saveStepProposedAgain,
     describeDecidedMasterData,
-    describeGuessedDatabase,
+    describeDatabaseForProposals,
     layOutReadings,
-    readGuessedEntries,
+    readProposedItems,
     classifyClasses,
     findByLabel,
     findParentOption,
@@ -18,10 +18,10 @@ import {
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
 import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
 import { readFittingPropertiesByClassPair } from "./columnRestrictionSuggestion.js";
-import { getDecidedSemantizer, getDecidedClassLabel, getDecidedReading, getClassIds, getIds, assignIds, getGuessEntries } from "./semantizerView.js";
+import { getDecidedSemantizer, getDecidedClassLabel, getDecidedReading, getClassIds, getIds, assignIds, getStepItems } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const eventsGuessPromptPath = join(currentDirectory, "prompts/events_guess.md");
+const eventsPromptPath = join(currentDirectory, "prompts/events_proposal.md");
 const linkPropertiesPromptPath = join(currentDirectory, "prompts/link_properties.md");
 // per combination of superclasses the ends of a link may take
 const maxPropertyOptions = 3;
@@ -30,13 +30,13 @@ const maxLinkCombinations = 180;
 const maxClassesToDecideShown = 5;
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
-// were guessed with, then those the model names for the entries of a guess saved without them
-function readClassTables(answeredClassTables, columnsByTable, masterDataGuess, coreReferenceDataGuess) {
+// were proposed with, then those the model names for the entries of a proposal saved without them
+function readClassTables(answeredClassTables, columnsByTable, masterDataView, coreReferenceDataView) {
     const classTables = {};
     const stepEntries = [];
-    [masterDataGuess, coreReferenceDataGuess].forEach((guess) => getGuessEntries(guess).forEach((entry) => stepEntries.push({ entry: entry, guess: guess })));
+    [masterDataView, coreReferenceDataView].forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
     stepEntries.forEach(function (stepEntry) {
-        const classLabel = getDecidedClassLabel(stepEntry.entry, stepEntry.guess);
+        const classLabel = getDecidedClassLabel(stepEntry.entry, stepEntry.stepView);
         const existingTables = classTables[classLabel] || [];
         const entryTables = stepEntry.entry.tables || [];
         classTables[classLabel] = existingTables.concat(entryTables.filter((table) => !existingTables.includes(table)));
@@ -46,7 +46,7 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataGuess, c
         if (!found) {
             return;
         }
-        const classLabel = getDecidedClassLabel(found.entry, found.guess);
+        const classLabel = getDecidedClassLabel(found.entry, found.stepView);
         const answeredTables = Array.isArray(answeredClassTable.tables) ? answeredClassTable.tables : [];
         const trimmedTables = answeredTables.map((tableName) => String(tableName).trim());
         const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
@@ -162,7 +162,7 @@ function getNewLink(linkId, fromClass, toClass, viaEvent) {
 
 // one link per foreign key between the classes of its tables, named by the class label as every class. An implicit
 // association takes the foreign keys among its columns. viaEvent names the association entry, removed with it
-function computeLinks(schema, decidedSemantizer, eventsGuess) {
+function computeLinks(schema, decidedSemantizer, eventsView) {
     const classesByTable = {};
     const mainClassesByTable = {};
     const addTableClass = function (table, tableClass, isMainTable) {
@@ -176,7 +176,7 @@ function computeLinks(schema, decidedSemantizer, eventsGuess) {
     const associationMainTables = new Set();
     const associationTables = new Set();
     const classCountByTable = {};
-    eventsGuess.eventClasses.forEach(function (eventClass) {
+    eventsView.eventClasses.forEach(function (eventClass) {
         if (eventClass.tables) {
             associationMainTables.add(eventClass.tables[0]);
         }
@@ -185,18 +185,18 @@ function computeLinks(schema, decidedSemantizer, eventsGuess) {
             classCountByTable[table] = (classCountByTable[table] || 0) + 1;
         });
     });
-    Object.values(eventsGuess.classTables).forEach(function (tables) {
+    Object.values(eventsView.classTables).forEach(function (tables) {
         tables.forEach((table) => (classCountByTable[table] = (classCountByTable[table] || 0) + 1));
     });
     // a class with no table of its own, as a work center listed with the equipment and location tables naming it in a
     // column, is only named in their rows: main table of none
     const classesWithOwnTable = new Set();
-    Object.entries(eventsGuess.classTables).forEach(function ([classLabel, tables]) {
+    Object.entries(eventsView.classTables).forEach(function ([classLabel, tables]) {
         if (tables.some((table) => classCountByTable[table] == 1)) {
             classesWithOwnTable.add(classLabel);
         }
     });
-    Object.entries(eventsGuess.classTables).forEach(function ([classLabel, tables]) {
+    Object.entries(eventsView.classTables).forEach(function ([classLabel, tables]) {
         tables.forEach(function (table, tableIndex) {
             const isMainTable = tableIndex == 0 && classesWithOwnTable.has(classLabel) && !associationMainTables.has(table);
             addTableClass(table, { label: classLabel, eventLabel: null }, isMainTable);
@@ -214,8 +214,8 @@ function computeLinks(schema, decidedSemantizer, eventsGuess) {
         }
     });
     const implicitEventByColumn = {};
-    eventsGuess.eventClasses.forEach(function (eventClass) {
-        const eventTableClass = { label: getDecidedClassLabel(eventClass, eventsGuess), eventLabel: eventClass.label };
+    eventsView.eventClasses.forEach(function (eventClass) {
+        const eventTableClass = { label: getDecidedClassLabel(eventClass, eventsView), eventLabel: eventClass.label };
         (eventClass.tables || []).forEach((table, tableIndex) => addTableClass(table, eventTableClass, tableIndex == 0));
         (eventClass.columns || []).forEach((tableColumn) => (implicitEventByColumn[tableColumn] = eventTableClass));
     });
@@ -253,7 +253,7 @@ function computeLinks(schema, decidedSemantizer, eventsGuess) {
             });
         });
     });
-    eventsGuess.eventClasses.forEach(function (eventClass) {
+    eventsView.eventClasses.forEach(function (eventClass) {
         const columnsByEventTable = {};
         (eventClass.columns || []).forEach(function (tableColumn) {
             const tableName = tableColumn.split(".")[0];
@@ -264,7 +264,7 @@ function computeLinks(schema, decidedSemantizer, eventsGuess) {
         Object.entries(columnsByEventTable).forEach(function ([tableName, rowColumns]) {
             getRowClasses(tableName).forEach(function (rowClass) {
                 const eventLinkId = eventClass.label + "->" + rowClass.label + (isEventInSeveralTables ? " (" + tableName + ")" : "");
-                const link = getNewLink(eventLinkId, getDecidedClassLabel(eventClass, eventsGuess), rowClass.label, eventClass.label);
+                const link = getNewLink(eventLinkId, getDecidedClassLabel(eventClass, eventsView), rowClass.label, eventClass.label);
                 link.rowColumns = rowColumns;
                 links.push(link);
             });
@@ -358,12 +358,12 @@ function getObjectPropertiesText(modelText) {
 // what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take;
 // upperClassesByClass the IRI of each, with the superclass label an option assuming it names, null once decided.
 // isIgnoringLinkChoices: a superclass the user chose in step 4 is a trial, the class counts as not decided
-function describeClassAnchors(guesses, isIgnoringLinkChoices) {
+function describeClassAnchors(stepViews, isIgnoringLinkChoices) {
     const anchorTexts = {};
     const upperClassesByClass = {};
-    guesses.forEach(function (guess) {
-        getGuessEntries(guess).forEach(function (entry) {
-            const classLabel = getDecidedClassLabel(entry, guess);
+    stepViews.forEach(function (stepView) {
+        getStepItems(stepView).forEach(function (entry) {
+            const classLabel = getDecidedClassLabel(entry, stepView);
             if (classLabel in anchorTexts) {
                 return;
             }
@@ -371,7 +371,7 @@ function describeClassAnchors(guesses, isIgnoringLinkChoices) {
             if (!reading) {
                 return;
             }
-            const classification = guess.classificationByClass?.[reading.classKey];
+            const classification = stepView.classificationByClass?.[reading.classKey];
             if (!classification || classification.classKind == "unclassified") {
                 return;
             }
@@ -574,11 +574,11 @@ function getClassesMakingCombinations(links, linkAlternatives) {
 
 // the property options of every link, by the object properties of the upper ontologies, for each combination of the
 // superclasses its ends may still take
-async function guessLinkProperties(links, classAnchors, domain, preparedSource, source, userContext, tellStep) {
+async function proposeLinkProperties(links, classAnchors, domain, preparedSource, source, userContext, tellStep) {
     if (links.length == 0) {
         return null;
     }
-    // counted before the upper ontologies are read, so that a refused guess reads nothing
+    // counted before the upper ontologies are read, so that a refused proposal reads nothing
     const countedAlternatives = links.map((link) => getLinkAlternatives(link, classAnchors.upperClassesByClass));
     const combinationCount = countedAlternatives.reduce((count, alternatives) => count + alternatives.length, 0);
     if (combinationCount > maxLinkCombinations) {
@@ -644,38 +644,38 @@ async function guessLinkProperties(links, classAnchors, domain, preparedSource, 
     return null;
 }
 
-// { masterDataGuess, coreReferenceDataGuess } or { error }: the views of steps 1 and 2 the next steps are built from
-function getClassGuesses(decidedSemantizer) {
-    if (!decidedSemantizer?.masterDataGuess) {
-        return { error: "the master data of this database are not guessed" };
+// { masterData, coreReferenceData } or { error }: the views of steps 1 and 2 the next steps are built from
+function getClassStepViews(decidedSemantizer) {
+    if (!decidedSemantizer?.masterData) {
+        return { error: "the master data of this database are not proposed" };
     }
-    if (!decidedSemantizer.coreReferenceDataGuess) {
-        return { error: "the core reference data of this database are not guessed" };
+    if (!decidedSemantizer.coreReferenceData) {
+        return { error: "the core reference data of this database are not proposed" };
     }
-    return { masterDataGuess: decidedSemantizer.masterDataGuess, coreReferenceDataGuess: decidedSemantizer.coreReferenceDataGuess };
+    return { masterData: decidedSemantizer.masterData, coreReferenceData: decidedSemantizer.coreReferenceData };
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
 // 2, then the event, process and association classes of the business joining them, explicit or implicit, read and
 // classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
-async function guessEvents(source, databaseId, userInfo, tellStep) {
+async function generateEventProposals(source, databaseId, userInfo, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
-    const classGuesses = getClassGuesses(decidedSemantizer);
-    if (classGuesses.error) {
-        return classGuesses;
+    const classStepViews = getClassStepViews(decidedSemantizer);
+    if (classStepViews.error) {
+        return classStepViews;
     }
-    const { masterDataGuess, coreReferenceDataGuess } = classGuesses;
-    const describedMasterData = describeDecidedMasterData(masterDataGuess);
-    const describedCoreReferenceData = describeDecidedMasterData(coreReferenceDataGuess);
+    const { masterData: masterDataView, coreReferenceData: coreReferenceDataView } = classStepViews;
+    const describedMasterData = describeDecidedMasterData(masterDataView);
+    const describedCoreReferenceData = describeDecidedMasterData(coreReferenceDataView);
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
-    const domain = masterDataGuess.domain;
+    const domain = masterDataView.domain;
     const changeLogLines = describedMasterData.changeLogLines.concat(describedCoreReferenceData.changeLogLines);
     const eventsPrompt =
-        readFileSync(eventsGuessPromptPath, "utf8") +
+        readFileSync(eventsPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Master data\n\n" +
@@ -685,30 +685,30 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
         "\n\n# Why the user decided them\n\n" +
         (changeLogLines.length > 0 ? changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
-        describeGuessedDatabase(database, schema, columnsByTable, decidedSemantizer);
-    getGuessPhaseStep(tellStep, 1)("the model names the tables of the classes and the associations, about a minute");
+        describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
+    getProposalPhaseStep(tellStep, 1)("the model names the tables of the classes and the associations, about a minute");
     const eventsAnswer = await askKeyModel(eventsPrompt);
     if (eventsAnswer.error) {
         return { error: eventsAnswer.error };
     }
-    const classTables = readClassTables(eventsAnswer.answer?.classTables, columnsByTable, masterDataGuess, coreReferenceDataGuess);
+    const classTables = readClassTables(eventsAnswer.answer?.classTables, columnsByTable, masterDataView, coreReferenceDataView);
     const answeredEvents = Array.isArray(eventsAnswer.answer?.eventClasses) ? eventsAnswer.answer.eventClasses : [];
-    const eventClasses = await readGuessedEntries(answeredEvents, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getGuessPhaseStep(tellStep, 2));
+    const eventClasses = await readProposedItems(answeredEvents, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getProposalPhaseStep(tellStep, 2));
     attachEventSupports(eventClasses, answeredEvents, columnsByTable, classTables);
     const tablesByClassId = {};
-    [masterDataGuess, coreReferenceDataGuess].forEach(function (guess) {
-        getGuessEntries(guess).forEach(function (entry) {
-            const entryTables = classTables[getDecidedClassLabel(entry, guess)];
+    [masterDataView, coreReferenceDataView].forEach(function (stepView) {
+        getStepItems(stepView).forEach(function (entry) {
+            const entryTables = classTables[getDecidedClassLabel(entry, stepView)];
             if (entryTables) {
                 tablesByClassId[entry.id] = entryTables;
             }
         });
     });
-    const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
     if (eventClasses.length > 0) {
-        await layOutReadings(eventClasses, domain, connection, databaseModel.getClientDriver(database.driver), getGuessPhaseStep(tellStep, 3));
+        await layOutReadings(eventClasses, domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
         const decidedClasses = describedMasterData.decidedClasses.concat(describedCoreReferenceData.decidedClasses);
-        const classified = await classifyClasses(source, domain, eventClasses, decidedClasses, preparedSource, getGuessPhaseStep(tellStep, 4));
+        const classified = await classifyClasses(source, domain, eventClasses, decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
         }
@@ -721,38 +721,39 @@ async function guessEvents(source, databaseId, userInfo, tellStep) {
 // { decidedSemantizer, droppedLinksText } or { error }, step 4 of the workflow: the links between the classes of steps 1
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
-async function guessLinks(source, databaseId, userInfo, userSources, tellStep) {
+async function generateLinkProposals(source, databaseId, userInfo, userSources, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
-    const classGuesses = getClassGuesses(decidedSemantizer);
-    if (classGuesses.error) {
-        return classGuesses;
+    const classStepViews = getClassStepViews(decidedSemantizer);
+    if (classStepViews.error) {
+        return classStepViews;
     }
-    const eventsGuess = decidedSemantizer.eventsGuess;
-    if (!eventsGuess) {
-        return { error: "the associations of this database are not guessed" };
+    const eventsView = decidedSemantizer.events;
+    if (!eventsView) {
+        return { error: "the associations of this database are not proposed" };
     }
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
     const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
-    const classGuessList = [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess, eventsGuess];
-    const links = computeLinks(schema, decidedSemantizer, eventsGuess);
+    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, eventsView];
+    const links = computeLinks(schema, decidedSemantizer, eventsView);
     const userContext = { user: userInfo, userSources: userSources };
-    const propertiesError = await guessLinkProperties(links, describeClassAnchors(classGuessList, true), classGuesses.masterDataGuess.domain, preparedSource, source, userContext, tellStep);
+    const propertiesError = await proposeLinkProperties(links, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);
     if (propertiesError) {
         return propertiesError;
     }
     const classIds = getClassIds(decidedSemantizer);
     const storedLinks = links.map((link) => toStoredLink(link, classIds));
     storedLinks.forEach((storedLink) => assignIds(storedLink.propertyOptions, "o"));
-    const linksProposal = { items: storedLinks, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const linksProposal = { items: storedLinks, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
     const proposedAgain = await saveStepProposedAgain(source, databaseId, "links", linksProposal, schema);
     return proposedAgain;
 }
 
-// both ends decided, some property fitting their two superclasses and no option among them, in its way; a pair the guess
-// did not read, a superclass decided since, counts as no option. A guess made before the pairs were kept is left as is
+// both ends decided, some property fitting their two superclasses and no option among them, in its way; a pair the
+// proposal did not read, a superclass decided since, counts as no option. A proposal made before the pairs were kept is
+// left as is
 function hasNoFittingOption(link, upperClassesByClass) {
     if (!link.fittingPropertiesByClassPair) {
         return false;
@@ -780,14 +781,14 @@ function hasNoFittingOption(link, upperClassesByClass) {
 
 // null or { error }: once the superclass of a class is decided, its links left without an option fitting their two
 // superclasses are proposed again by the model, the others keep theirs; written in the stored semantizer
-async function guessLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) {
+async function proposeLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) {
     const decidedSemantizer = getDecidedSemantizer(semantizer);
-    if (!decidedSemantizer.linksGuess || !decidedSemantizer.eventsGuess) {
+    if (!decidedSemantizer.links || !decidedSemantizer.events) {
         return null;
     }
-    const classAnchors = describeClassAnchors([decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess]);
+    const classAnchors = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events]);
     // a relation added by hand keeps the options of its user, the model proposes on its own relations only
-    const linksWithoutOption = decidedSemantizer.linksGuess.links.filter(
+    const linksWithoutOption = decidedSemantizer.links.links.filter(
         (link) => !link.isUserAddition && !link.decision && (link.fromClass == decidedClassLabel || link.toClass == decidedClassLabel) && hasNoFittingOption(link, classAnchors.upperClassesByClass),
     );
     if (linksWithoutOption.length == 0) {
@@ -806,7 +807,7 @@ async function guessLinksLeftWithoutOption(semantizer, decidedClassLabel, prepar
     });
     // a change by hand has no progress line to tell
     const ignoreStep = function () {};
-    const propertiesError = await guessLinkProperties(linksWithoutOption, classAnchors, decidedSemantizer.masterDataGuess.domain, preparedSource, source, userContext, ignoreStep);
+    const propertiesError = await proposeLinkProperties(linksWithoutOption, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, ignoreStep);
     if (propertiesError) {
         return propertiesError;
     }
@@ -837,16 +838,16 @@ async function guessLinksLeftWithoutOption(semantizer, decidedClassLabel, prepar
 
 // { class, superClass } of a superclass the user chose in step 4, null for a decision taken on the card of the class
 function getTrialAssumption(decidedSemantizer, classLabel, classAnchors) {
-    const classGuesses = [decidedSemantizer.masterDataGuess, decidedSemantizer.coreReferenceDataGuess, decidedSemantizer.eventsGuess];
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events];
     let trialAssumption = null;
-    classGuesses.forEach(function (guess) {
-        (guess ? getGuessEntries(guess) : []).forEach(function (entry) {
-            const isTrialChoice = getDecidedClassLabel(entry, guess) == classLabel && entry.decision && entry.decision.isChosenInLinks;
+    classStepViews.forEach(function (stepView) {
+        (stepView ? getStepItems(stepView) : []).forEach(function (entry) {
+            const isTrialChoice = getDecidedClassLabel(entry, stepView) == classLabel && entry.decision && entry.decision.isChosenInLinks;
             if (!isTrialChoice) {
                 return;
             }
             const chosenIri = classAnchors.upperClassesByClass[classLabel]?.[0]?.classIri;
-            const openUpperClasses = describeClassAnchors([guess], true).upperClassesByClass[classLabel] || [];
+            const openUpperClasses = describeClassAnchors([stepView], true).upperClassesByClass[classLabel] || [];
             const chosenUpperClass = openUpperClasses.find((upperClass) => upperClass.classIri == chosenIri);
             if (chosenUpperClass) {
                 trialAssumption = { class: classLabel, superClass: chosenUpperClass.superClass };
@@ -865,9 +866,9 @@ function getOptionAssumptions(option) {
 }
 
 export {
-    guessEvents,
-    guessLinks,
-    getClassGuesses,
+    generateEventProposals,
+    generateLinkProposals,
+    getClassStepViews,
     toStoredLink,
     toStoredLinkOption,
     getLinkIdentityKey,
@@ -875,5 +876,5 @@ export {
     computeLinks,
     readAllowedLinkProperties,
     isLinkOptionAllowed,
-    guessLinksLeftWithoutOption,
+    proposeLinksLeftWithoutOption,
 };

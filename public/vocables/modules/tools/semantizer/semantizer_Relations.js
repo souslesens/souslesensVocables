@@ -46,13 +46,13 @@ var Semantizer_Relations = (function () {
                 $("<div>").text("- Thick arrow: property chosen"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterDataGuess.domain)));
-        var classesWithoutTables = (Semantizer.decidedSemantizer.eventsGuess || {}).classesWithoutTables || [];
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
+        var classesWithoutTables = (Semantizer.decidedSemantizer.events || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
             explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
         $("#semantizer_explanation").empty().append(explanation);
-        Semantizer_Classes.drawGuessGraph();
+        Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };
 
@@ -66,7 +66,7 @@ var Semantizer_Relations = (function () {
         var linkKeyKindOrder = ["declared", "ai", "row"];
         // the orchestration classes join the other classes: they sit at the center, the master data around them, the core reference data
         // outside
-        var linkRingOrder = ["eventsGuess", "masterDataGuess", "coreReferenceDataGuess"];
+        var linkRingOrder = ["events", "masterData", "coreReferenceData"];
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var linkClasses = [];
         self.linkNodeIdByLabel = {};
@@ -74,21 +74,21 @@ var Semantizer_Relations = (function () {
         Semantizer.entryByNodeId = {};
         self.decidedSuperClassByClass = {};
         self.superClassOptionsByClass = {};
-        ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"].forEach(function (guessKey) {
-            var stepGuess = Semantizer.decidedSemantizer[guessKey];
-            if (!stepGuess) {
+        ["masterData", "coreReferenceData", "events"].forEach(function (aiProposalsKey) {
+            var stepProposals = Semantizer.decidedSemantizer[aiProposalsKey];
+            if (!stepProposals) {
                 return;
             }
-            Semantizer.getGuessEntries(stepGuess).forEach(function (guessEntry) {
-                var classification = Semantizer_Classes.getDecidedClassification(guessEntry, stepGuess);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, stepGuess);
+            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
+                var classification = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
                 // several entries may be taken as the same class: one tree
                 if (self.linkNodeIdByLabel[classLabel]) {
                     return;
                 }
                 self.linkNodeIdByLabel[classLabel] = "class|" + classLabel;
                 var parentOptions = classification.parentOptions || [];
-                var decidedParent = guessEntry.decision ? parentOptions.find((parentOption) => parentOption.parentId == guessEntry.decision.superClassId) : null;
+                var decidedParent = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
                 if (decidedParent) {
                     self.decidedSuperClassByClass[classLabel] = decidedParent.parentLabel;
                 }
@@ -101,16 +101,16 @@ var Semantizer_Relations = (function () {
                 linkClasses.push({
                     label: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getClassLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
-                    isEvent: guessKey == "eventsGuess",
-                    guessKey: guessKey,
-                    ringRank: linkRingOrder.indexOf(guessKey),
+                    isEvent: aiProposalsKey == "events",
+                    aiProposalsKey: aiProposalsKey,
+                    ringRank: linkRingOrder.indexOf(aiProposalsKey),
                     // an entry left open until the links is undecided
-                    isDecided: Boolean(guessEntry.decision) && !guessEntry.decision.isLeftToLinks,
-                    definition: guessEntry.definition,
+                    isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToLinks,
+                    definition: proposalItem.definition,
                 });
             });
         });
-        var links = (Semantizer.currentGuess.links || []).filter((link) => self.linkNodeIdByLabel[link.fromClass] && self.linkNodeIdByLabel[link.toClass]);
+        var links = (Semantizer.currentStepProposals.links || []).filter((link) => self.linkNodeIdByLabel[link.fromClass] && self.linkNodeIdByLabel[link.toClass]);
         var positionByClass = self.placeLinkClasses(linkClasses, links);
 
         var nodes = [];
@@ -120,14 +120,14 @@ var Semantizer_Relations = (function () {
         linkClasses.forEach(function (linkClass) {
             var classNodeId = self.linkNodeIdByLabel[linkClass.label];
             self.linkClassNodeIdByNodeId[classNodeId] = classNodeId;
-            var classKindKey = linkClass.isEvent ? "orchestrationClass" : linkClass.guessKey;
+            var classKindKey = linkClass.isEvent ? "orchestrationClass" : linkClass.aiProposalsKey;
             self.linkLegendKeysByNodeId[classNodeId] = linkClass.isDecided ? [classKindKey] : [classKindKey, "undecidedClass"];
             var classPosition = positionByClass[linkClass.label];
             nodes.push({
                 id: classNodeId,
                 label: linkClass.nodeLabel,
                 shape: classLegendItem.shape,
-                color: Semantizer_Classes.classKindColors[linkClass.guessKey],
+                color: Semantizer_Classes.classKindColors[linkClass.aiProposalsKey],
                 x: classPosition.x,
                 y: classPosition.y,
                 borderWidth: linkClass.isEvent ? 3 : 1,
@@ -205,24 +205,24 @@ var Semantizer_Relations = (function () {
                 data: { id: linkArrow.id },
             });
         });
-        if (Semantizer.guessGraph && Semantizer.guessGraph.network) {
-            Semantizer.guessGraph.network.destroy();
+        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
+            Semantizer.stepGraph.network.destroy();
         }
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, interaction: { hover: true } },
             onclickFn: Semantizer_RelationCard.showLinksCard,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
-        var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
-        Semantizer.guessGraph = guessGraph;
+        var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
+        Semantizer.stepGraph = stepGraph;
         self.hideLinkArrowPopup();
-        guessGraph.draw(function () {
-            if (Semantizer.guessGraph != guessGraph) {
+        stepGraph.draw(function () {
+            if (Semantizer.stepGraph != stepGraph) {
                 return;
             }
             self.addSuperClassButtons();
             // vis hovers an arrow only on its line, never on its label
-            $(guessGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
+            $(stepGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
                 var hoveredArrowId = self.getShownLinkArrowAt({ x: event.offsetX, y: event.offsetY });
                 var hoveredArrow = self.linkArrows.find((linkArrow) => linkArrow.id == hoveredArrowId);
                 // a green arrow, both classes decided, is chosen by a click
@@ -234,7 +234,7 @@ var Semantizer_Relations = (function () {
                     self.showLinkArrowPopup(hoveredArrowId, event);
                 }
             });
-            $(guessGraph.network.canvas.frame.canvas).on("mouseleave", self.scheduleLinkArrowPopupHide);
+            $(stepGraph.network.canvas.frame.canvas).on("mouseleave", self.scheduleLinkArrowPopupHide);
         });
         // a redraw after a choice keeps the links of the class shown: focused now, before draw calls back once drawn, so
         // that the whole graph never shows in between
@@ -306,7 +306,7 @@ var Semantizer_Relations = (function () {
     // the button of each class with superclass options, right of its label, as the subclass button of KGquery_graph;
     // inside the frame of vis, so that the next graph drawn takes them away
     self.addSuperClassButtons = function () {
-        var network = Semantizer.guessGraph.network;
+        var network = Semantizer.stepGraph.network;
         Object.keys(self.superClassOptionsByClass).forEach(function (classLabel) {
             var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button semantizer-superClassButton'>");
             superClassButton.data("classLabel", classLabel);
@@ -324,18 +324,18 @@ var Semantizer_Relations = (function () {
     };
 
     self.placeSuperClassButtons = function () {
-        var network = Semantizer.guessGraph.network;
+        var network = Semantizer.stepGraph.network;
         var buttonSize = Math.round(self.superClassButtonSize * network.getScale());
         $(network.canvas.frame)
             .find(".semantizer-superClassButton")
             .each(function () {
                 var superClassButton = $(this);
                 var classNodeId = self.linkNodeIdByLabel[superClassButton.data("classLabel")];
-                if (Semantizer.guessGraph.data.nodes.get(classNodeId).hidden) {
+                if (Semantizer.stepGraph.data.nodes.get(classNodeId).hidden) {
                     return superClassButton.hide();
                 }
                 var nodePosition = network.getPositions([classNodeId])[classNodeId];
-                var labelWidth = self.getLabelWidth(Semantizer.guessGraph.data.nodes.get(classNodeId).label);
+                var labelWidth = self.getLabelWidth(Semantizer.stepGraph.data.nodes.get(classNodeId).label);
                 var buttonPosition = network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + self.superClassButtonGap, y: nodePosition.y });
                 superClassButton.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize, backgroundSize: "contain" });
             });
@@ -507,7 +507,7 @@ var Semantizer_Relations = (function () {
         var shownNodeIds = shownClassNodeIds ? treeNodeIds.filter((treeNodeId) => shownClassNodeIds.indexOf(self.linkClassNodeIdByNodeId[treeNodeId]) > -1) : treeNodeIds;
         var focusCircle = { classCenter: classCenter, reachedClassNodeIds: reachedClassNodeIds, treeNodeIds: treeNodeIds, shownNodeIds: shownNodeIds };
         self.colorByAssumptionKey = colorByAssumptionKey;
-        Semantizer.guessGraph.data.edges.update(arrowUpdates);
+        Semantizer.stepGraph.data.edges.update(arrowUpdates);
         // a circle long enough for the trees side by side, one superClassSpacing each, then larger until no labels overlap
         var focusRadius = Math.max(linkFocusRadius, (reachedClassNodeIds.length * Semantizer.superClassSpacing) / Math.PI);
         self.placeOnFocusCircle(focusCircle, focusRadius);
@@ -515,12 +515,12 @@ var Semantizer_Relations = (function () {
             focusRadius *= self.linkLabelSpread.growthFactor;
             self.placeOnFocusCircle(focusCircle, focusRadius);
         }
-        Semantizer.guessGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : linkFocusAnimation });
+        Semantizer.stepGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : linkFocusAnimation });
         shownNodeIds.forEach((shownNodeId) => self.linkLegendKeysByNodeId[shownNodeId].forEach((legendKey) => legendKeys.add(legendKey)));
         Semantizer_Classes.renderStepLegend(legendKeys, assumptionLegendItems);
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
         // link clicked would read as a click outside
-        Semantizer.guessGraph.network.unselectAll();
+        Semantizer.stepGraph.network.unselectAll();
     };
 
     self.isLinkArrowOfClass = function (linkArrow, classNodeId) {
@@ -555,10 +555,10 @@ var Semantizer_Relations = (function () {
             var nodeUpdate = { id: treeNodeId, hidden: focusCircle.shownNodeIds.indexOf(treeNodeId) < 0, x: ringPosition.x + treeShift.x, y: ringPosition.y + treeShift.y };
             return nodeUpdate;
         });
-        Semantizer.guessGraph.data.nodes.update(nodeUpdates);
+        Semantizer.stepGraph.data.nodes.update(nodeUpdates);
     };
 
-    // the superclasses of the combination an option holds under, one per end undecided when it was proposed; a guess
+    // the superclasses of the combination an option holds under, one per end undecided when it was proposed; a proposal
     // saved before the combinations assumes one class
     self.getOptionAssumptions = function (option) {
         if (!option.assumes) {
@@ -690,7 +690,7 @@ var Semantizer_Relations = (function () {
     self.hasOverlappingLabels = function (linkArrows) {
         // the labels of vis.js edges, by default
         var linkLabelFont = "14px arial";
-        var network = Semantizer.guessGraph.network;
+        var network = Semantizer.stepGraph.network;
         var measureContext = document.createElement("canvas").getContext("2d");
         measureContext.font = linkLabelFont;
         var shownLabels = linkArrows.map(function (linkArrow) {
@@ -743,7 +743,7 @@ var Semantizer_Relations = (function () {
     };
 
     // whether the domain and range of the property of an option fit the superclasses each end may still take: the decided
-    // one, else the one the option assumes, else any; a guess made before the pairs were kept, or a pair it did not read
+    // one, else the one the option assumes, else any; a proposal made before the pairs were kept, or a pair it did not read
     // as a superclass decided since, keeps the option
     self.isOptionFitting = function (link, option) {
         if (!link.fittingPropertiesByClassPair) {
@@ -947,7 +947,7 @@ var Semantizer_Relations = (function () {
         if (!self.highlightedLinkClassNodeId || !clickPoint) {
             return null;
         }
-        var network = Semantizer.guessGraph.network;
+        var network = Semantizer.stepGraph.network;
         var canvasPoint = network.DOMtoCanvas(clickPoint);
         var canvasTolerance = linkClickTolerance / network.getScale();
         var closestArrowId = null;
@@ -975,30 +975,29 @@ var Semantizer_Relations = (function () {
 
     // a property of step 4 chosen under a superclass assumption decides the superclass of the class too, in the step of
     // steps 1 to 3 holding its entry, as its card would; no superclass leaves the class open until the links. A superclass
-    // chosen in step 4 is a trial: the next guess of step 4 proposes the relations under every superclass again
+    // chosen in step 4 is a trial: the next generation of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
-        AIMappingBuild.classGuessKeys.forEach(function (guessKey) {
-            var classGuess = Semantizer.decidedSemantizer[guessKey];
-            if (isDecisionApplied || !classGuess) {
+        AIMappingBuild.classStepKeys.forEach(function (aiProposalsKey) {
+            var classStepView = Semantizer.decidedSemantizer[aiProposalsKey];
+            if (isDecisionApplied || !classStepView) {
                 return;
             }
-            var classEntry = Semantizer.getGuessEntries(classGuess).find((guessEntry) => Semantizer_Classes.getDecidedClassLabel(guessEntry, classGuess) == assumption.class);
+            var classEntry = Semantizer.getStepItems(classStepView).find((proposalItem) => Semantizer_Classes.getDecidedClassLabel(proposalItem, classStepView) == assumption.class);
             if (!classEntry) {
                 return;
             }
-            var parentOptions = Semantizer_Classes.getDecidedClassification(classEntry, classGuess).parentOptions || [];
+            var parentOptions = Semantizer_Classes.getDecidedClassification(classEntry, classStepView).parentOptions || [];
             var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass) || null;
             if (assumption.superClass && !assumedParent) {
                 return;
             }
             isDecisionApplied = true;
             var readingIndex = Semantizer_Classes.getDecidedReadingIndex(classEntry);
-            var classStep = Semantizer.workflowSteps.find((workflowStep) => workflowStep.guessKey == guessKey);
             var decision = assumedParent
                 ? { readingIndex: readingIndex, superClassId: assumedParent.parentId, isChosenInLinks: true }
                 : { readingIndex: readingIndex, superClassId: null, isLeftToLinks: true };
-            Semantizer.applyDecision(classEntry, decision, classStep.chatStep, callback);
+            Semantizer.applyDecision(classEntry, decision, aiProposalsKey, callback);
         });
         if (!isDecisionApplied) {
             return callback(assumption.superClass + " is no longer a superclass option of " + assumption.class);

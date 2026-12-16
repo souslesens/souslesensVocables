@@ -9,14 +9,14 @@ import Semantizer_DataInput from "./semantizer_DataInput.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
 import Semantizer_RelationCard from "./semantizer_RelationCard.js";
-import Semantizer_AllGuessesTable from "./semantizer_AllGuessesTable.js";
+import Semantizer_AllProposalsTable from "./semantizer_AllProposalsTable.js";
 import Semantizer_Mapping from "./semantizer_Mapping.js";
 import Semantizer_MappingCard from "./semantizer_MappingCard.js";
 import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 
 /**
  * Semantizer module.
- * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI guessed in it, master data then core reference data, with their
+ * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI proposed in it, master data then core reference data, with their
  * classes and possible superclasses in the upper ontologies; the left panel explains the graph and holds the decisions.
  * @module Semantizer
  */
@@ -34,67 +34,64 @@ var Semantizer = (function () {
     // { databaseId: { name, ... } }, the databases of the mapping of the source
     self.databaseSources = {};
     self.currentDatabaseId = null;
-    // the semantizer of the database opened as the server decides it, holding the guess of each step with its decisions
+    // the semantizer of the database opened as the server decides it, holding the proposals of each step with their decisions
     self.decidedSemantizer = null;
-    // the guess of the step shown
-    self.currentGuess = null;
-    self.guessGraph = null;
-    // per node of the graph, the guess entry it draws
+    // the proposals of the step shown
+    self.currentStepProposals = null;
+    self.stepGraph = null;
+    // per node of the graph, the proposal item it draws
     self.entryByNodeId = {};
     // the decisions on the entry whose card is shown: { entry, readings, readingIndex, superClassId }
     self.entryCard = null;
-    // the steps of the workflow, in their order, each one reached once the one before is guessed, decided or not; the next
-    // one is shown by its number only. chatStep names the guess for the change_guess tool of the chat, guessRoute the
-    // route guessing it, runText what the run button tells
+    // the steps of the workflow, in their order, each one reached once the one before has its proposals, decided or not;
+    // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer
+    // and for the change_proposal tool of the chat, generationRoute the route generating them, generationText what the run
+    // button tells
     self.workflowSteps = [
-        { label: "Master data", guessKey: "masterDataGuess", chatStep: "masterData", entryLegend: "Master data", entryNoun: "master data", reasonLabel: "Why master data" },
+        { label: "Master data", aiProposalsKey: "masterData", entryLegend: "Master data", entryNoun: "master data", reasonLabel: "Why master data" },
         {
             label: "Core reference data",
-            guessKey: "coreReferenceDataGuess",
-            chatStep: "coreReferenceData",
-            guessRoute: "coreReferenceData",
-            runText: "The AI now guesses the core reference data of the business around the master data, reads what their rows denote and classifies them: a few minutes.",
+            aiProposalsKey: "coreReferenceData",
+            generationRoute: "coreReferenceData",
+            generationText: "The AI now proposes the core reference data of the business around the master data, reads what their rows denote and classifies them: a few minutes.",
             entryLegend: "Core reference data",
             entryNoun: "core reference data",
             reasonLabel: "Why core reference data",
         },
         {
             label: "Orchestration classes",
-            guessKey: "eventsGuess",
-            chatStep: "events",
-            guessRoute: "events",
-            runText:
-                "The AI now guesses the orchestration classes of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
+            aiProposalsKey: "events",
+            generationRoute: "events",
+            generationText:
+                "The AI now proposes the orchestration classes of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
             entryLegend: "Orchestration class",
             entryNoun: "orchestration classes",
             reasonLabel: "Why",
         },
         {
             label: "Semantic relations",
-            guessKey: "linksGuess",
-            chatStep: "links",
-            guessRoute: "links",
-            runText:
+            aiProposalsKey: "links",
+            generationRoute: "links",
+            generationText:
                 "The AI now proposes the properties of the upper ontologies for the relations between the classes of steps 1 to 3, for each alternative of a class still undecided: a few minutes.",
             entryLegend: "Class",
             entryNoun: "relations",
             reasonLabel: "Why",
         },
-        // no guess of its own: it writes the domain ontology of steps 1 to 4 in the source, before the mapping
-        { label: "Ontology", chatStep: "links", isOntologyStep: true },
+        // no proposals of its own: it writes the domain ontology of steps 1 to 4 in the source, before the mapping
+        { label: "Ontology", isOntologyStep: true },
         {
             label: "Mapping",
-            guessKey: "mappingGuess",
-            chatStep: "mapping",
-            guessRoute: "mapping",
-            runText:
+            aiProposalsKey: "mapping",
+            generationRoute: "mapping",
+            generationText:
                 "The AI now reads the columns of the table of each class of steps 1 to 3 and proposes how one row gives one instance, then what each column becomes: an existing or new property, a code list, an implicit class, an instant of an event, or nothing. About a minute per class.",
             entryLegend: "Class",
             entryNoun: "class mappings",
             reasonLabel: "Why",
         },
-        // no guess of its own: it writes the mapping of MappingModeler from the steps before
-        { label: "Build", chatStep: "mapping", isBuildStep: true },
+        // no proposals of its own: it writes the mapping of MappingModeler from the steps before
+        { label: "Build", isBuildStep: true },
     ];
     self.currentStepIndex = 0;
     // step 4: the link open on the card
@@ -103,7 +100,7 @@ var Semantizer = (function () {
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
         self.currentDatabaseId = null;
-        self.currentGuess = null;
+        self.currentStepProposals = null;
         Lineage_sources.loadedSources = {};
         UI.initMenuBar(function () {
             // the source beside Change source, as in MappingModeler
@@ -148,13 +145,13 @@ var Semantizer = (function () {
         });
     };
 
-    // the entries of a guess: the master data of step 1, the core reference data of step 2, the event classes of step 3
-    self.getGuessEntries = function (guess) {
-        var guessEntries = guess.masterData || guess.coreReferenceData || guess.eventClasses;
-        return guessEntries;
+    // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the event classes of step 3
+    self.getStepItems = function (stepProposals) {
+        var stepItems = stepProposals.masterData || stepProposals.coreReferenceData || stepProposals.eventClasses;
+        return stepItems;
     };
 
-    // a step is reached once the step before it is guessed: an undecided class goes on with its alternatives
+    // a step is reached once the step before it has its proposals: an undecided class goes on with its alternatives
     self.isStepReached = function (stepIndex) {
         // the keys of the database are still read
         if (!self.decidedSemantizer) {
@@ -163,16 +160,22 @@ var Semantizer = (function () {
         if (stepIndex == 0) {
             return true;
         }
-        // the ontology step guesses nothing: the step after it waits for the guess before it
-        var isReached = Boolean(self.decidedSemantizer[self.getLastGuessedStepBefore(stepIndex).guessKey]);
+        // the ontology step proposes nothing: the step after it waits for the proposals before it
+        var isReached = Boolean(self.decidedSemantizer[self.getLastProposedStepBefore(stepIndex).aiProposalsKey]);
         return isReached;
     };
 
-    self.getLastGuessedStepBefore = function (stepIndex) {
+    self.getLastProposedStepBefore = function (stepIndex) {
         var stepsBefore = self.workflowSteps.slice(0, stepIndex);
-        var guessedStepsBefore = stepsBefore.filter((workflowStep) => workflowStep.guessKey);
-        var lastGuessedStep = guessedStepsBefore[guessedStepsBefore.length - 1];
-        return lastGuessedStep;
+        var proposedStepsBefore = stepsBefore.filter((workflowStep) => workflowStep.aiProposalsKey);
+        var lastProposedStep = proposedStepsBefore[proposedStepsBefore.length - 1];
+        return lastProposedStep;
+    };
+
+    // the ontology and build steps read the proposals of the last step before them
+    self.getStepAiProposalsKey = function (stepIndex) {
+        var proposingStep = self.workflowSteps[stepIndex].aiProposalsKey ? self.workflowSteps[stepIndex] : self.getLastProposedStepBefore(stepIndex);
+        return proposingStep.aiProposalsKey;
     };
 
     // a step reached is chosen by its tab, the next one is not reachable yet
@@ -183,8 +186,8 @@ var Semantizer = (function () {
             var stepTab = $("<button type='button' class='semantizer-tab'>").text(stepIndex + 1 + " " + workflowStep.label);
             stepTab.toggleClass("semantizer-selectedTab", stepIndex == self.currentStepIndex);
             if (!self.isStepReached(stepIndex)) {
-                var lastGuessedStep = self.getLastGuessedStepBefore(stepIndex);
-                var notReachedText = lastGuessedStep ? "Guess the " + lastGuessedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
+                var lastProposedStep = self.getLastProposedStepBefore(stepIndex);
+                var notReachedText = lastProposedStep ? "Generate the " + lastProposedStep.label.toLowerCase() + " first" : "The keys of the database are still read";
                 stepTab.prop("disabled", true).attr("title", notReachedText);
             }
             stepTab.on("click", function () {
@@ -244,7 +247,7 @@ var Semantizer = (function () {
     self.getChatContext = function () {
         var screen = {
             database: self.databaseSources[self.currentDatabaseId].name || self.currentDatabaseId,
-            step: self.workflowSteps[self.currentStepIndex].chatStep,
+            step: self.getStepAiProposalsKey(self.currentStepIndex),
             openCard: null,
         };
         var card = self.entryCard;
@@ -280,7 +283,7 @@ var Semantizer = (function () {
         return chatContext;
     };
 
-    // the keys, the guesses with their decisions and the chat of the database go, then the AI reads it again from scratch
+    // the keys, the proposals with their decisions and the chat of the database go, then the AI reads it again from scratch
     self.deleteSemantizer = function () {
         var databaseId = self.currentDatabaseId;
         if (!databaseId) {
@@ -308,8 +311,8 @@ var Semantizer = (function () {
         });
     };
 
-    // starts the key detection and the master data guess of a database whose mapping holds none yet, and prepares the upper
-    // ontologies the guess classifies the master data in; callback(error), for the chat, once they are prepared
+    // starts the key detection and the master data proposals of a database whose mapping holds none yet, and prepares the
+    // upper ontologies the proposals classify the master data in; callback(error), for the chat, once they are prepared
     self.prepareSource = function (databaseId, callback) {
         var payload = { source: self.currentSource, upperOntologies: Semantizer_GraphPopupMenu.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
         $.ajax({
@@ -358,14 +361,14 @@ var Semantizer = (function () {
                     self.endAiWait("");
                     return self.showExplanation("The AI found no keys in this database: " + tableKeys.keyDetectionError);
                 }
-                var masterDataGuess = tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.masterDataGuess : null;
-                if (tableKeys.keyDetectionStatus == "done" && masterDataGuess) {
+                var masterDataProposals = tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.masterData : null;
+                if (tableKeys.keyDetectionStatus == "done" && masterDataProposals) {
                     self.decidedSemantizer = tableKeys.decidedSemantizer;
                     return self.showStep(0);
                 }
                 if (tableKeys.keyDetectionStatus == "done") {
                     self.endAiWait("");
-                    return self.showExplanation("The AI found the keys of this database but guessed no master data: open it again to retry the guess.");
+                    return self.showExplanation("The AI found the keys of this database but proposed no master data: open it again to retry.");
                 }
                 // running, or not started yet while the preparation is on its way: the end of the detection comes by socket, see showKeyDetectionStep
             },
@@ -421,7 +424,7 @@ var Semantizer = (function () {
         $("#semantizer_explanation").empty().append($("<div class='masterData-note'>").text(explanationText));
     };
 
-    // the guess of a step, or the button running it for a step not guessed yet
+    // the proposals of a step, or the button generating them for a step without proposals yet
     self.showStep = function (stepIndex) {
         self.currentStepIndex = stepIndex;
         self.entryCard = null;
@@ -436,21 +439,21 @@ var Semantizer = (function () {
         if (workflowStep.isOntologyStep) {
             return AIMappingBuild.showOntologyPanel();
         }
-        var guess = self.decidedSemantizer[workflowStep.guessKey];
-        if (guess) {
-            return self.showGuess(guess);
+        var stepProposals = self.decidedSemantizer[workflowStep.aiProposalsKey];
+        if (stepProposals) {
+            return self.showStepProposals(stepProposals);
         }
-        self.clearGuessGraph();
+        self.clearStepGraph();
         var runPanel = $("<div class='masterData-panel'>");
-        runPanel.append($("<div>").text(workflowStep.runText), self.getStepRunButton("Guess the " + workflowStep.entryNoun, stepIndex));
+        runPanel.append($("<div>").text(workflowStep.generationText), self.getStepRunButton("Propose the " + workflowStep.entryNoun, stepIndex));
         $("#semantizer_explanation").empty().append(runPanel);
     };
 
-    self.clearGuessGraph = function () {
-        if (self.guessGraph && self.guessGraph.network) {
-            self.guessGraph.network.destroy();
+    self.clearStepGraph = function () {
+        if (self.stepGraph && self.stepGraph.network) {
+            self.stepGraph.network.destroy();
         }
-        self.guessGraph = null;
+        self.stepGraph = null;
         LegendOverlayWidget.destroy(self.graphDivId);
     };
 
@@ -462,20 +465,20 @@ var Semantizer = (function () {
                 return;
             }
             runButton.prop("disabled", true);
-            self.guessStep(stepIndex);
+            self.generateStepProposals(stepIndex);
         });
         return runButton;
     };
 
-    self.guessStep = function (stepIndex) {
+    self.generateStepProposals = function (stepIndex) {
         var workflowStep = self.workflowSteps[stepIndex];
         var databaseId = self.currentDatabaseId;
         self.endAiWait("");
-        self.showAiWaitStep("Guessing the " + workflowStep.entryNoun);
+        self.showAiWaitStep("Proposing the " + workflowStep.entryNoun);
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/" + workflowStep.guessRoute,
+            url: Config.apiUrl + "/ai/semantizer/" + workflowStep.generationRoute,
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -491,41 +494,41 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 self.endAiWait("");
-                self.showExplanation("The " + workflowStep.entryNoun + " are not guessed: " + AIColumnClassSuggestion.getErrorText(error));
+                self.showExplanation("The " + workflowStep.entryNoun + " are not proposed: " + AIColumnClassSuggestion.getErrorText(error));
             },
         });
     };
 
-    // guess: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
-    self.showGuess = function (guess) {
+    // stepProposals: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    self.showStepProposals = function (stepProposals) {
         var workflowStep = self.workflowSteps[self.currentStepIndex];
-        self.currentGuess = guess;
-        // a guess drawn at the end of an operation, not on a change of step
+        self.currentStepProposals = stepProposals;
+        // proposals drawn at the end of an operation, not on a change of step
         if (self.aiWaitMessage.startTime) {
             var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
-            self.endAiWait(workflowStep.label + " guessed in " + totalDuration);
+            self.endAiWait(workflowStep.label + " proposed in " + totalDuration);
         }
         var explanation = $("<div class='masterData-panel'>");
         // step 1 has no route of its own: the master data come with the key detection, run again by the reset
         if (self.currentStepIndex > 0) {
-            var confirmationText = "Guess the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
+            var confirmationText = "Propose the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
             // steps 2 and 3 carry to the next ones, the relations and the mapping carry to none
-            var isCarriedToNextSteps = workflowStep.guessKey == "coreReferenceDataGuess" || workflowStep.guessKey == "eventsGuess";
+            var isCarriedToNextSteps = workflowStep.aiProposalsKey == "coreReferenceData" || workflowStep.aiProposalsKey == "events";
             if (isCarriedToNextSteps) {
                 confirmationText +=
                     "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 6 is not updated.";
             }
-            explanation.append(self.getStepRunButton("Guess them again, their decisions are lost", self.currentStepIndex, confirmationText));
+            explanation.append(self.getStepRunButton("Propose them again, their decisions are lost", self.currentStepIndex, confirmationText));
         }
-        if (workflowStep.guessKey != "mappingGuess") {
+        if (workflowStep.aiProposalsKey != "mapping") {
             var findingsButton = $("<button type='button' class='masterData-applyButton'>").text("Everything the AI found");
-            findingsButton.on("click", Semantizer_AllGuessesTable.showAiFindings);
+            findingsButton.on("click", Semantizer_AllProposalsTable.showAiFindings);
             explanation.append(findingsButton);
         }
-        if (workflowStep.guessKey == "linksGuess") {
+        if (workflowStep.aiProposalsKey == "links") {
             return Semantizer_Relations.showLinksExplanation(explanation);
         }
-        if (workflowStep.guessKey == "mappingGuess") {
+        if (workflowStep.aiProposalsKey == "mapping") {
             return Semantizer_Mapping.showMappingExplanation(explanation);
         }
         explanation.prepend(
@@ -535,25 +538,25 @@ var Semantizer = (function () {
                 $("<div>").text("- Undecided: kept for later"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterDataGuess.domain)));
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterData.domain)));
         $("#semantizer_explanation").empty().append(explanation);
-        Semantizer_Classes.drawGuessGraph();
+        Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };
 
-    // the semantizer as decided once the chat or a card changed the guess of the step of guessKey: the graph of the step
+    // the semantizer as decided once the chat or a card changed the proposals of the step of aiProposalsKey: the graph of the step
     // shown is drawn again, and the card open shows the change
-    self.replaceGuess = function (guessKey, decidedSemantizer) {
+    self.replaceStepProposals = function (aiProposalsKey, decidedSemantizer) {
         self.decidedSemantizer = decidedSemantizer;
-        var guess = decidedSemantizer[guessKey];
+        var stepProposals = decidedSemantizer[aiProposalsKey];
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the findings
         var isFindingsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".aiFindings-table:visible");
         if (isFindingsTableOpen) {
-            var findingRows = Semantizer_AllGuessesTable.getAiFindingRows();
+            var findingRows = Semantizer_AllProposalsTable.getAiFindingRows();
             Export.dataTable.clear().rows.add(findingRows).draw(false);
         }
-        var changedStepIndex = self.workflowSteps.findIndex((workflowStep) => workflowStep.guessKey == guessKey);
+        var changedStepIndex = self.workflowSteps.findIndex((workflowStep) => workflowStep.aiProposalsKey == aiProposalsKey);
         // a change of an earlier step may make the step shown outdated, or no longer reached
         if (changedStepIndex < self.currentStepIndex) {
             return self.showStep(self.isStepReached(self.currentStepIndex) ? self.currentStepIndex : 0);
@@ -561,13 +564,13 @@ var Semantizer = (function () {
         if (changedStepIndex > self.currentStepIndex) {
             return;
         }
-        self.currentGuess = guess;
-        Semantizer_Classes.drawGuessGraph();
+        self.currentStepProposals = stepProposals;
+        Semantizer_Classes.drawStepGraph();
         if ($("#semantizer_card").children().length == 0) {
             return;
         }
         if (Semantizer_MappingCard.currentMappingCard) {
-            var savedClassMapping = guess.classMappings.find((classMapping) => classMapping.classLabel == Semantizer_MappingCard.currentMappingCard.classMapping.classLabel);
+            var savedClassMapping = stepProposals.classMappings.find((classMapping) => classMapping.classLabel == Semantizer_MappingCard.currentMappingCard.classMapping.classLabel);
             if (!savedClassMapping) {
                 return self.closeCard();
             }
@@ -575,7 +578,7 @@ var Semantizer = (function () {
             return Semantizer_MappingCard.renderMappingCard();
         }
         if (self.currentLinkCard) {
-            var savedLink = (guess.links || []).find((candidateLink) => candidateLink.id == self.currentLinkCard.link.id);
+            var savedLink = (stepProposals.links || []).find((candidateLink) => candidateLink.id == self.currentLinkCard.link.id);
             if (!savedLink) {
                 return self.closeCard();
             }
@@ -587,7 +590,7 @@ var Semantizer = (function () {
         if (!card) {
             return;
         }
-        var changedEntry = self.getGuessEntries(guess).find((guessEntry) => guessEntry.label == card.entry.label);
+        var changedEntry = self.getStepItems(stepProposals).find((proposalItem) => proposalItem.label == card.entry.label);
         if (!changedEntry) {
             return self.closeCard();
         }
@@ -599,19 +602,19 @@ var Semantizer = (function () {
         Semantizer_Classes.renderEntryCard();
     };
 
-    // a change of the change_guess tool of the chat, made by the user from the graph or a card; the guess comes back as
+    // a change of the change_proposal tool of the chat, made by the user from the graph or a card; the proposals come back as
     // saved and is drawn as a change of the chat is
-    self.changeGuessByHand = function (change, changeInput, callback) {
+    self.changeProposalByHand = function (change, changeInput, callback) {
         var databaseId = self.currentDatabaseId;
         // a change of step 4 may decide an entry of steps 1 to 3, which names its step
-        changeInput.step = changeInput.step || self.workflowSteps[self.currentStepIndex].chatStep;
+        changeInput.step = changeInput.step || self.getStepAiProposalsKey(self.currentStepIndex);
         var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput };
-        // the server rewrites the whole guess: a second click would race the first; the card drawn again frees them
+        // the server rewrites the whole semantizer: a second click would race the first; the card drawn again frees them
         var cardButtons = $("#semantizer_card button");
         cardButtons.prop("disabled", true);
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/guessChange",
+            url: Config.apiUrl + "/ai/semantizer/proposalChange",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -619,7 +622,7 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                self.replaceGuess(result.guessKey, result.decidedSemantizer);
+                self.replaceStepProposals(result.step, result.decidedSemantizer);
                 UI.message(CommonBotFunctions.escapeHtml(result.summary));
                 if (callback) {
                     callback();
@@ -634,17 +637,17 @@ var Semantizer = (function () {
 
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
     // classStep names the step of the entry when it is not the step shown
-    self.applyDecision = function (guessEntry, decision, classStep, callback) {
-        var reading = Semantizer_Classes.getReadings(guessEntry)[decision.readingIndex];
+    self.applyDecision = function (proposalItem, decision, classStep, callback) {
+        var reading = Semantizer_Classes.getReadings(proposalItem)[decision.readingIndex];
         var decideInput = {
             step: classStep,
-            entry: guessEntry.label,
+            entry: proposalItem.label,
             reading: reading.label,
             superClass: decision.superClassId,
             isLeftToLinks: Boolean(decision.isLeftToLinks),
             isChosenInLinks: Boolean(decision.isChosenInLinks),
         };
-        self.changeGuessByHand("apply_decision", decideInput, callback);
+        self.changeProposalByHand("apply_decision", decideInput, callback);
     };
 
     return self;

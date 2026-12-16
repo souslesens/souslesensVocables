@@ -14,7 +14,7 @@ var Semantizer_MappingCard = (function () {
         if (!node || !node.data || node.data.type != "Class") {
             return;
         }
-        var classMapping = Semantizer.currentGuess.classMappings.find((candidateMapping) => candidateMapping.classLabel == node.data.label);
+        var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classLabel == node.data.label);
         self.currentMappingCard = self.getMappingCardState(classMapping);
         self.renderMappingCard();
     };
@@ -145,12 +145,12 @@ var Semantizer_MappingCard = (function () {
             for (const [columnsKey, userOption] of Object.entries(cardState.userOptionByColumns)) {
                 columnChoices.push({ columns: columnsKey, option: userOption });
             }
-            Semantizer.changeGuessByHand("apply_class_mapping", { classLabel: classMapping.classLabel, instance: cardState.instance, columnChoices: columnChoices });
+            Semantizer.changeProposalByHand("apply_class_mapping", { classLabel: classMapping.classLabel, instance: cardState.instance, columnChoices: columnChoices });
         });
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
         undoButton.prop("disabled", !classMapping.decision);
         undoButton.on("click", function () {
-            Semantizer.changeGuessByHand("undo_class_mapping", { classLabel: classMapping.classLabel });
+            Semantizer.changeProposalByHand("undo_class_mapping", { classLabel: classMapping.classLabel });
         });
         var writtenText = classMapping.decision ? "applied, " + classMapping.columnMappings.length + " columns chosen" : "nothing applied yet";
         var footer = $("<div class='masterData-footer'>");
@@ -469,7 +469,7 @@ var Semantizer_MappingCard = (function () {
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
     self.getMappingOtherDiv = function (cardState, columnsKey) {
-        // what Other offers beside the properties, the kinds of mapping_guess.md that need no property
+        // what Other offers beside the properties, the kinds of mapping_proposal.md that need no property
         var mappingOtherKinds = ["implicitClass", "subclassPerValue"];
         var mappingOtherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
         var propertySearchResultCount = 8;

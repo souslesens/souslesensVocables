@@ -31,7 +31,7 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 var AIMappingBuild = (function () {
     var self = {};
 
-    self.classGuessKeys = ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"];
+    self.classStepKeys = ["masterData", "coreReferenceData", "events"];
     self.mappedPropertyKinds = ["existingProperty", "newProperty"];
     // the edge MappingModeler draws from a table to its columns
     self.tableEdgeColor = "#8f8a8c";
@@ -41,7 +41,7 @@ var AIMappingBuild = (function () {
     self.restrictionConstraintType = "http://www.w3.org/2002/07/owl#someValuesFrom";
 
     self.showBuildPanel = function () {
-        Semantizer.clearGuessGraph();
+        Semantizer.clearStepGraph();
         var buildPanel = $("<div class='masterData-panel'>");
         buildPanel.append(
             $("<div class='masterData-note'>").append(
@@ -140,7 +140,7 @@ var AIMappingBuild = (function () {
         });
         ontologyPanel.append(writeButton, writtenText);
         $("#semantizer_explanation").empty().append(ontologyPanel);
-        Semantizer.clearGuessGraph();
+        Semantizer.clearStepGraph();
         // the layout and fonts of the Lineage whiteboard
         var visjsOptions = {
             interaction: { hover: true },
@@ -148,16 +148,16 @@ var AIMappingBuild = (function () {
             nodes: { font: { color: Lineage_whiteboard.defaultNodeFontColor } },
             edges: { font: { multi: true, size: 10, strokeWidth: 0 } },
         };
-        Semantizer.guessGraph = new VisjsGraphClass(Semantizer.graphDivId, ontologyGraph, {
+        Semantizer.stepGraph = new VisjsGraphClass(Semantizer.graphDivId, ontologyGraph, {
             visjsOptions: visjsOptions,
             onclickFn: function () {
                 PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
             },
             onRightClickFn: self.showOntologyPopupMenu,
         });
-        Semantizer.guessGraph.draw(function () {
+        Semantizer.stepGraph.draw(function () {
             Lineage_sources.setTopLevelOntologyFromImports(Semantizer.currentSource);
-            Lineage_decoration.decorateByUpperOntologyByClass(ontologyGraph.nodes, Semantizer.guessGraph);
+            Lineage_decoration.decorateByUpperOntologyByClass(ontologyGraph.nodes, Semantizer.stepGraph);
         });
     };
 
@@ -169,7 +169,7 @@ var AIMappingBuild = (function () {
         }
         var html = "";
         if (nodeOrEdge.data.noProposalLinkId) {
-            Semantizer_GraphPopupMenu.popupMenuLink = Semantizer.decidedSemantizer.linksGuess.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
+            Semantizer_GraphPopupMenu.popupMenuLink = Semantizer.decidedSemantizer.links.links.find((link) => link.id == nodeOrEdge.data.noProposalLinkId);
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog()">Choose the property</span>';
             html += '<span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeLink()">Remove</span>';
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
@@ -246,7 +246,7 @@ var AIMappingBuild = (function () {
                 data: { type: "rdfs:subClassOf" },
             });
         });
-        var links = (decidedSemantizer.linksGuess || {}).links || [];
+        var links = (decidedSemantizer.links || {}).links || [];
         links.forEach(function (link) {
             if (!classPlan[link.fromClass] || !classPlan[link.toClass]) {
                 return;
@@ -315,8 +315,8 @@ var AIMappingBuild = (function () {
     self.buildMapping = function (callback) {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var source = Semantizer.currentSource;
-        if (!decidedSemantizer.mappingGuess) {
-            return callback("Guess the mapping of step 6 first");
+        if (!decidedSemantizer.mapping) {
+            return callback("Generate the mapping of step 6 first");
         }
         var buildReport = { createdResources: [], defaults: [], notBuilt: [] };
         var classPlan = self.getClassPlan(decidedSemantizer, buildReport);
@@ -354,7 +354,7 @@ var AIMappingBuild = (function () {
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    self.writeNewResources(source, classPlan, decidedSemantizer.mappingGuess, buildReport, function (error, iriByLabel) {
+                    self.writeNewResources(source, classPlan, decidedSemantizer.mapping, buildReport, function (error, iriByLabel) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -419,12 +419,12 @@ var AIMappingBuild = (function () {
     // new classes
     self.getClassPlan = function (decidedSemantizer, buildReport) {
         var classPlan = {};
-        self.classGuessKeys.forEach(function (guessKey) {
-            var guess = decidedSemantizer[guessKey];
-            if (!guess) {
+        self.classStepKeys.forEach(function (aiProposalsKey) {
+            var stepProposals = decidedSemantizer[aiProposalsKey];
+            if (!stepProposals) {
                 return;
             }
-            (guess.localClasses || []).forEach(function (localClass) {
+            (stepProposals.localClasses || []).forEach(function (localClass) {
                 classPlan[localClass.label] = {
                     classIri: null,
                     superClassId: localClass.superClassId,
@@ -433,9 +433,9 @@ var AIMappingBuild = (function () {
                     definition: localClass.definition,
                 };
             });
-            Semantizer.getGuessEntries(guess).forEach(function (guessEntry) {
-                var classification = Semantizer_Classes.getDecidedClassification(guessEntry, guess);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(guessEntry, guess);
+            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
+                var classification = Semantizer_Classes.getDecidedClassification(proposalItem, stepProposals);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem, stepProposals);
                 if (classPlan[classLabel]) {
                     return;
                 }
@@ -447,8 +447,8 @@ var AIMappingBuild = (function () {
                     buildReport.notBuilt.push(classLabel + ": not classified");
                     return;
                 }
-                var decision = guessEntry.decision || {};
-                var reading = Semantizer_Classes.getReadings(guessEntry)[Semantizer_Classes.getDecidedReadingIndex(guessEntry)];
+                var decision = proposalItem.decision || {};
+                var reading = Semantizer_Classes.getReadings(proposalItem)[Semantizer_Classes.getDecidedReadingIndex(proposalItem)];
                 var parentOptions = classification.parentOptions || [];
                 var superClassParent = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassParent) {
@@ -459,7 +459,7 @@ var AIMappingBuild = (function () {
                     }
                     buildReport.defaults.push(classLabel + ": subclass of " + superClassParent.parentLabel + " (" + superClassParent.probability + " %)");
                 }
-                var definition = (reading && reading.definition) || guessEntry.definition;
+                var definition = (reading && reading.definition) || proposalItem.definition;
                 classPlan[classLabel] = {
                     classIri: null,
                     superClassId: superClassParent.parentId,
@@ -474,7 +474,7 @@ var AIMappingBuild = (function () {
 
     // the classes and datatype properties to create, a class after its superclass when that one is created too; a resource
     // of the source of the same type already holding the label is reused, so a build run again creates nothing twice
-    self.writeNewResources = function (source, classPlan, mappingGuess, buildReport, callback) {
+    self.writeNewResources = function (source, classPlan, mappingProposals, buildReport, callback) {
         var classLabels = Object.keys(classPlan);
         var newClassLabels = classLabels.filter((classLabel) => !classPlan[classLabel].classIri);
         var classDepths = {};
@@ -490,8 +490,8 @@ var AIMappingBuild = (function () {
         });
         newClassLabels.sort((classLabel, otherClassLabel) => classDepths[classLabel] - classDepths[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
         var newPropertyRanges = {};
-        // the ontology step writes the classes before any mapping is guessed
-        var classMappings = mappingGuess ? mappingGuess.classMappings : [];
+        // the ontology step writes the classes before any mapping is proposed
+        var classMappings = mappingProposals ? mappingProposals.classMappings : [];
         classMappings.forEach(function (classMapping) {
             classMapping.columnMappings.forEach(function (columnMapping) {
                 var option = self.getColumnOption(columnMapping);
@@ -695,7 +695,7 @@ var AIMappingBuild = (function () {
     self.getMappingGraph = function (decidedSemantizer, classPlan, resourceIriByLabel, buildReport) {
         var datasourceId = Semantizer.currentDatabaseId;
         var source = Semantizer.currentSource;
-        var classMappings = decidedSemantizer.mappingGuess.classMappings;
+        var classMappings = decidedSemantizer.mapping.classMappings;
         var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
         var virtualColumnLegendItem = Semantizer_Classes.getLegendItem("VirtualColumn");
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
@@ -807,7 +807,7 @@ var AIMappingBuild = (function () {
             }
             var instance = self.getClassInstance(classMapping);
             if (!instance) {
-                buildReport.notBuilt.push(classLabel + ": no instance guessed in step 6");
+                buildReport.notBuilt.push(classLabel + ": no instance proposed in step 6");
                 return;
             }
             if (!classMapping.decision) {
@@ -868,7 +868,7 @@ var AIMappingBuild = (function () {
             });
         });
 
-        var links = decidedSemantizer.linksGuess ? decidedSemantizer.linksGuess.links : [];
+        var links = decidedSemantizer.links ? decidedSemantizer.links.links : [];
         links.forEach(function (link) {
             var linkText = link.fromClass + " -> " + link.toClass;
             var linkChoice = self.getLinkChoice(link, classPlan);
@@ -911,7 +911,7 @@ var AIMappingBuild = (function () {
             var toNode = getClassNode(link.toClass, table, toColumn);
             var subjectNode = propertyOption.inverse ? toNode : fromNode;
             var objectNode = propertyOption.inverse ? fromNode : toNode;
-            // the same relation guessed twice, from two keys of one table, is drawn once
+            // the same relation proposed twice, from two keys of one table, is drawn once
             var propertyEdgeKey = subjectNode.id + " " + propertyOption.propertyIri + " " + objectNode.id;
             if (propertyEdgeKeys[propertyEdgeKey]) {
                 return;

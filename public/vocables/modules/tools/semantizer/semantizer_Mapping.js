@@ -10,7 +10,7 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Mapping = (function () {
     var self = {};
 
-    // how the card names each kind of mapping of prompts/mapping_guess.md, and the kinds older guesses still hold
+    // how the card names each kind of mapping of prompts/mapping_proposal.md, and the kinds older proposals still hold
     self.mappingKindLabels = {
         existingProperty: "existing property",
         newProperty: "new property",
@@ -26,7 +26,7 @@ var Semantizer_Mapping = (function () {
     self.mappingValueColumnColor = "#dddddd";
 
     self.showMappingExplanation = function (explanation) {
-        var mappingGuess = Semantizer.currentGuess;
+        var mappingProposals = Semantizer.currentStepProposals;
         explanation.prepend(
             $("<div class='masterData-note'>").append(
                 $("<div>").text("- Click a class: check its mapping, then apply"),
@@ -34,12 +34,12 @@ var Semantizer_Mapping = (function () {
                 $("<div>").text("- Hover its ?: why the AI chose it"),
             ),
         );
-        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterDataGuess.domain)));
-        if (mappingGuess.classesWithoutTables.length > 0) {
-            explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingGuess.classesWithoutTables.join(", ") + ": they have no mapping."));
+        explanation.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
+        if (mappingProposals.classesWithoutTables.length > 0) {
+            explanation.append($("<div class='masterData-note'>").text("No table of the database was found for " + mappingProposals.classesWithoutTables.join(", ") + ": they have no mapping."));
         }
         $("#semantizer_explanation").empty().append(explanation);
-        Semantizer_Classes.drawGuessGraph();
+        Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
     };
 
@@ -48,12 +48,12 @@ var Semantizer_Mapping = (function () {
         if (Semantizer_MappingCard.currentMappingCard) {
             return self.drawMappingClassGraph();
         }
-        if (Semantizer.guessGraph && Semantizer.guessGraph.network) {
-            Semantizer.guessGraph.network.destroy();
+        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
+            Semantizer.stepGraph.network.destroy();
         }
-        Semantizer.guessGraph = null;
+        Semantizer.stepGraph = null;
         // the class with the most columns to choose first
-        var sortedMappings = Semantizer.currentGuess.classMappings.slice();
+        var sortedMappings = Semantizer.currentStepProposals.classMappings.slice();
         sortedMappings.sort(
             (firstMapping, secondMapping) => secondMapping.columnMappings.length - firstMapping.columnMappings.length || firstMapping.classLabel.localeCompare(secondMapping.classLabel),
         );
@@ -162,7 +162,7 @@ var Semantizer_Mapping = (function () {
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
     // pointing to this class is how the rows of its table reach it, every such column kept, sorted
     self.addForeignMappingColumns = function (classLabel, tableViewIndex) {
-        Semantizer.currentGuess.classMappings.forEach(function (otherMapping) {
+        Semantizer.currentStepProposals.classMappings.forEach(function (otherMapping) {
             if (otherMapping.classLabel == classLabel) {
                 return;
             }
@@ -359,22 +359,22 @@ var Semantizer_Mapping = (function () {
             x: classX,
             y: layout.classY,
         });
-        if (Semantizer.guessGraph && Semantizer.guessGraph.network) {
-            Semantizer.guessGraph.network.destroy();
+        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
+            Semantizer.stepGraph.network.destroy();
         }
         $("#semantizer_mappingList").remove();
         var graphOptions = { visjsOptions: { physics: { enabled: false }, interaction: { hover: true } } };
-        var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
-        Semantizer.guessGraph = guessGraph;
-        guessGraph.draw(function () {
-            if (Semantizer.guessGraph != guessGraph) {
+        var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
+        Semantizer.stepGraph = stepGraph;
+        stepGraph.draw(function () {
+            if (Semantizer.stepGraph != stepGraph) {
                 return;
             }
             var backButton = $("<button type='button' id='semantizer_mappingBack' class='masterData-applyButton'>").text("Back to the classes");
             backButton.on("click", function () {
                 Semantizer_MappingCard.currentMappingCard = null;
                 Semantizer.closeCard();
-                Semantizer_Classes.drawGuessGraph();
+                Semantizer_Classes.drawStepGraph();
             });
             $("#semantizer_mappingBack").remove();
             $("#" + Semantizer.graphDivId).append(backButton);

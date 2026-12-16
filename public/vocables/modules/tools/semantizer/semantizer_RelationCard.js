@@ -44,7 +44,7 @@ var Semantizer_RelationCard = (function () {
     // the card of one link: the link as a sentence, its cardinality both ways, what carries it in the database, and the
     // property options of the upper ontologies, under each superclass of a class still undecided
     self.renderLinkCard = function () {
-        // the cardinalities the AI guessed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
+        // the cardinalities the AI proposed as UML multiplicities, for a key it found in the data, where the schema guarantees nothing
         var cardinalitySymbols = { one: "1", several: "0..*" };
         var link = Semantizer.currentLinkCard.link;
         var arrowAssumption = Semantizer.currentLinkCard.assumption;
@@ -68,7 +68,7 @@ var Semantizer_RelationCard = (function () {
                 $("<span style='" + multiplicityStyle + ";right:10px'>").text(referencedTableMultiplicity),
             );
             if (tableMultiplicity && referencedTableMultiplicity) {
-                var multiplicityOriginText = foreignKey.multiplicities ? "read in the schema" : "guessed by the AI";
+                var multiplicityOriginText = foreignKey.multiplicities ? "read in the schema" : "proposed by the AI";
                 var multiplicityText =
                     AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
                 joinLine.attr("title", multiplicityText);
@@ -156,7 +156,7 @@ var Semantizer_RelationCard = (function () {
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
         undoButton.prop("disabled", !link.decision);
         undoButton.on("click", function () {
-            Semantizer.changeGuessByHand("undo_link_decision", { link: link.id });
+            Semantizer.changeProposalByHand("undo_link_decision", { link: link.id });
         });
         footer.append($("<div>").append($("<span class='masterData-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenText)), undoButton);
         cardDiv.append(footer);
@@ -171,7 +171,7 @@ var Semantizer_RelationCard = (function () {
 
     // the decision of a link goes through the server as the changes of the chat do
     self.applyLinkDecision = function (link, decision) {
-        Semantizer.changeGuessByHand("apply_link_decision", { step: "links", link: link.id, property: decision.propertyIri });
+        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: link.id, property: decision.propertyIri });
     };
 
     return self;

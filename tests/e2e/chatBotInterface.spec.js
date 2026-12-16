@@ -11,7 +11,7 @@ import * as path from "path";
 const baseUrl = process.env.SLS_URL || "http://localhost:3100";
 const mcpUrl = process.env.SLS_MCP_URL || "http://localhost:3111/mcp";
 const screenshotDir = process.env.CHAT_SCREENSHOT_DIR || path.resolve("test-results", "chat-e2e");
-// one database, its guesses saved in the mapping: the chat shows under the master data graph
+// one database, its proposals saved in the mapping: the chat shows under the master data graph
 const mappedSource = "ADVENTUREWORKS_AI_TEST";
 const toolLoadTimeoutMs = 150000;
 // an answer of the LLM behind the chat routes takes tens of seconds

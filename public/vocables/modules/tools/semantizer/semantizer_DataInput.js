@@ -134,7 +134,7 @@ var Semantizer_DataInput = (function () {
     };
 
     // the data source is written in the mapping MappingModeler opens, where the server writes the keys the AI finds in a
-    // database; one already there keeps its keys and guesses
+    // database; one already there keeps its keys and proposals
     self.addDataSourceToMapping = function (sourceType, dataSourceId, dataSourceConfig) {
         self.readMappingFile(function (error, mapping) {
             if (error) {
@@ -314,7 +314,7 @@ var Semantizer_DataInput = (function () {
         // read again, else the tree would be built again inside the click that opens the database
         self.databaseColumns = null;
         Semantizer.decidedSemantizer = null;
-        Semantizer.currentGuess = null;
+        Semantizer.currentStepProposals = null;
         Semantizer.entryCard = null;
         Semantizer.currentLinkCard = null;
         Semantizer_Relations.linksByEdgeId = {};
@@ -325,7 +325,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.endAiWait("");
         Semantizer.closeCard();
         Semantizer.showExplanation("The AI reads the database: its keys, then its master data and their classes in the upper ontologies.");
-        Semantizer.clearGuessGraph();
+        Semantizer.clearStepGraph();
         SemantizerChat.hide();
         Semantizer.prepareSource(databaseId);
         Semantizer.readTableKeys(databaseId);

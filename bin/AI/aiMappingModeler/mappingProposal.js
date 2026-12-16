@@ -6,20 +6,20 @@ import { databaseModel } from "../../../model/databases.js";
 import { getColumnProfile, getRepeatedValueRows, getSampleData } from "../../databases/dbConnector.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { askKeyModel, keyDetectionModelId, getKeyDetection, readDatabaseSchema } from "./keyDetection.js";
-import { getGuessPhaseStep, saveStepProposedAgain } from "./masterData.js";
-import { getClassGuesses, describeClassAnchors } from "./linksGuess.js";
+import { getProposalPhaseStep, saveStepProposedAgain } from "./masterData.js";
+import { getClassStepViews, describeClassAnchors } from "./linksProposal.js";
 import { getDecidedSemantizer, getMappedClasses, getTableOfColumn, getClassIds, getUserId, assignIds, isUserMade } from "./semantizerView.js";
 import { getPreparedSource, getNotPreparedError } from "./sourcePreparation.js";
 import { getSampleTexts } from "../ontologyFromDb/databaseDescription.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const mappingGuessPromptPath = join(currentDirectory, "prompts/mapping_guess.md");
+const mappingPromptPath = join(currentDirectory, "prompts/mapping_proposal.md");
 // a column holding at most this many distinct values shows its most frequent ones: a code list is read on them
 const codeListValueLimit = 50;
 const frequentValueCount = 6;
 const sampleRowCount = 5;
 const parallelModelCallCount = 3;
-// the kinds of mapping a column may take, as prompts/mapping_guess.md lists them
+// the kinds of mapping a column may take, as prompts/mapping_proposal.md lists them
 const mappingKinds = ["existingProperty", "newProperty", "subclassPerValue", "implicitClass", "unmapped", "other"];
 const uriTypes = ["fromLabel", "blankNode", "randomIdentifier"];
 const dateRanges = ["xsd:date", "xsd:dateTime"];
@@ -241,10 +241,10 @@ function readClassMapping(answer, classMapping, columnEvidences, propertyByIri) 
     });
 }
 
-async function guessClassMapping(classMapping, classAnchorText, domain, columnEvidences, propertiesText, propertyByIri) {
+async function proposeClassMapping(classMapping, classAnchorText, domain, columnEvidences, propertiesText, propertyByIri) {
     const rowResourceLines = classMapping.rowResources.map((rowResource) => "- " + rowResource.classLabel + ", " + rowResource.via);
     const mappingPrompt =
-        readFileSync(mappingGuessPromptPath, "utf8") +
+        readFileSync(mappingPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n" +
@@ -298,17 +298,17 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
-// row of its table gives one instance, then what each column becomes, among the kinds of mapping_guess.md, rested on what
+// row of its table gives one instance, then what each column becomes, among the kinds of mapping_proposal.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
-async function guessMapping(source, databaseId, userInfo, userSources, tellStep) {
+async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getKeyDetection(source, databaseId)).semantizer);
-    const classGuesses = getClassGuesses(decidedSemantizer);
-    if (classGuesses.error) {
-        return classGuesses;
+    const classStepViews = getClassStepViews(decidedSemantizer);
+    if (classStepViews.error) {
+        return classStepViews;
     }
-    const eventsGuess = decidedSemantizer.eventsGuess;
-    if (!eventsGuess) {
-        return { error: "the associations of this database are not guessed" };
+    const eventsView = decidedSemantizer.events;
+    if (!eventsView) {
+        return { error: "the associations of this database are not proposed" };
     }
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
@@ -316,9 +316,9 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const classGuessList = [classGuesses.masterDataGuess, classGuesses.coreReferenceDataGuess, eventsGuess];
-    const { mappedClasses } = getMappedClasses(classGuesses, eventsGuess);
-    const links = decidedSemantizer.linksGuess?.links || [];
+    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, eventsView];
+    const { mappedClasses } = getMappedClasses(classStepViews, eventsView);
+    const links = decidedSemantizer.links?.links || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
         const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
         const classMapping = {
@@ -337,14 +337,14 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
         }
         return classMapping;
     });
-    const tellPropertiesStep = getGuessPhaseStep(tellStep, 1, mappingPhaseCount);
+    const tellPropertiesStep = getProposalPhaseStep(tellStep, 1, mappingPhaseCount);
     tellPropertiesStep("reading the properties of the ontologies and of the vocabularies of base");
     const propertyByIri = await readAvailableProperties(preparedSource, { user: userInfo, userSources: userSources });
     const propertyLines = Object.entries(propertyByIri).map(
         ([propertyIri, property]) => "- <" + propertyIri + "> " + property.label + (property.range ? ", range " + property.range : "") + ", in " + property.source,
     );
     const propertiesText = propertyLines.join("\n");
-    const tellColumnsStep = getGuessPhaseStep(tellStep, 2, mappingPhaseCount);
+    const tellColumnsStep = getProposalPhaseStep(tellStep, 2, mappingPhaseCount);
     const columnEvidencesByTable = {};
     classMappings.forEach(function (classMapping) {
         if (!columnsByTable[classMapping.table]) {
@@ -358,15 +358,15 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
             columnEvidencesByTable[classMapping.table] = await readColumnEvidence(connection, clientDriver, classMapping.table, columnsByTable[classMapping.table]);
         }
     }
-    const classAnchors = describeClassAnchors(classGuessList);
-    const tellModelStep = getGuessPhaseStep(tellStep, 3, mappingPhaseCount);
+    const classAnchors = describeClassAnchors(classStepViewList);
+    const tellModelStep = getProposalPhaseStep(tellStep, 3, mappingPhaseCount);
     let answeredCount = 0;
     tellModelStep("the model maps the columns of " + modelledMappings.length + " classes, about a minute each, three at a time");
     await async.eachLimit(modelledMappings, parallelModelCallCount, async function (classMapping) {
-        await guessClassMapping(
+        await proposeClassMapping(
             classMapping,
             classAnchors.anchorTexts[classMapping.classLabel],
-            classGuesses.masterDataGuess.domain,
+            classStepViews.masterData.domain,
             columnEvidencesByTable[classMapping.table],
             propertiesText,
             propertyByIri,
@@ -376,7 +376,7 @@ async function guessMapping(source, databaseId, userInfo, userSources, tellStep)
     });
     const classIdByLabel = getClassIds(decidedSemantizer).classIdByLabel;
     const storedClassMappings = classMappings.map((classMapping) => toStoredClassMapping(classMapping, classIdByLabel));
-    const mappingProposal = { classMappings: storedClassMappings, model: keyDetectionModelId, guessedAt: new Date().toISOString() };
+    const mappingProposal = { classMappings: storedClassMappings, model: keyDetectionModelId, proposedAt: new Date().toISOString() };
     const proposedAgain = await saveStepProposedAgain(source, databaseId, "mapping", mappingProposal, schema, { columnEvidences: columnEvidencesByTable });
     return proposedAgain;
 }
@@ -420,7 +420,7 @@ async function changeProposalMapping(semantizer, mappingView, changeName, change
     const classLabel = readText(changeInput.classLabel);
     const classMapping = mappingView.classMappings.find((candidateMapping) => candidateMapping.classLabel == classLabel);
     if (!classMapping) {
-        const noClassError = "no class " + JSON.stringify(classLabel) + " in the mapping guess, name it as the guess does";
+        const noClassError = "no class " + JSON.stringify(classLabel) + " in the mapping proposals, name it as they do";
         return { error: noClassError };
     }
     const storedMapping = semantizer.aiProposals.mapping.classMappings.find((candidateMapping) => candidateMapping.classId == classMapping.classId);
@@ -519,4 +519,4 @@ async function changeProposalMapping(semantizer, mappingView, changeName, change
     return { summary: appliedSummary, entryLabel: classLabel };
 }
 
-export { guessMapping, changeProposalMapping, mappingChangeNames, readAvailableProperties };
+export { generateMappingProposals, changeProposalMapping, mappingChangeNames, readAvailableProperties };

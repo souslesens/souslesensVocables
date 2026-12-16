@@ -4,7 +4,7 @@ import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js"
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Steps 1 to 3 of Semantizer: the graph of the classes guessed with their superclass options, and the card of an entry.
+ * Steps 1 to 3 of Semantizer: the graph of the classes proposed with their superclass options, and the card of an entry.
  * @module Semantizer_Classes
  */
 var Semantizer_Classes = (function () {
@@ -19,7 +19,7 @@ var Semantizer_Classes = (function () {
 
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
-    self.classKindColors = { masterDataGuess: "#2a9d8f", coreReferenceDataGuess: "#e05780", eventsGuess: "#9b5de5", upperClass: "#00afef" };
+    self.classKindColors = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
 
     // the color of a class of steps 1 to 3 by its label, blue for any other class
     self.getClassKindColor = function (classLabel) {
@@ -29,32 +29,32 @@ var Semantizer_Classes = (function () {
 
     // the key of classKindColors of a class by its label
     self.getClassKind = function (classLabel) {
-        var classGuessKey = ["masterDataGuess", "coreReferenceDataGuess", "eventsGuess"].find(function (guessKey) {
-            var guess = Semantizer.decidedSemantizer[guessKey];
-            return guess && Semantizer.getGuessEntries(guess).some((guessEntry) => self.getDecidedClassLabel(guessEntry, guess) == classLabel);
+        var classStepKey = ["masterData", "coreReferenceData", "events"].find(function (aiProposalsKey) {
+            var stepProposals = Semantizer.decidedSemantizer[aiProposalsKey];
+            return stepProposals && Semantizer.getStepItems(stepProposals).some((proposalItem) => self.getDecidedClassLabel(proposalItem, stepProposals) == classLabel);
         });
-        var classKind = classGuessKey || "upperClass";
+        var classKind = classStepKey || "upperClass";
         return classKind;
     };
 
     // every node and edge the graphs of the steps may draw, by legend key, in the order of the legend
     self.getStepLegendItems = function () {
-        var classKindLabels = { masterDataGuess: "Master data", coreReferenceDataGuess: "Core reference data", eventsGuess: "Orchestration class", upperClass: "Class of the upper ontologies" };
+        var classKindLabels = { masterData: "Master data", coreReferenceData: "Core reference data", events: "Orchestration class", upperClass: "Class of the upper ontologies" };
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getLegendItem("Column").color;
         var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         var stepLegendItems = {
             entry: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
             unclassifiedEntry: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
-            newClass: { section: "nodes", label: "Proposed class", color: self.classKindColors[workflowStep.guessKey], swatch: "box" },
-            importedClass: { section: "nodes", label: "Existing class", color: self.classKindColors[workflowStep.guessKey], swatch: "frame" },
+            newClass: { section: "nodes", label: "Proposed class", color: self.classKindColors[workflowStep.aiProposalsKey], swatch: "box" },
+            importedClass: { section: "nodes", label: "Existing class", color: self.classKindColors[workflowStep.aiProposalsKey], swatch: "frame" },
             table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getLegendItem("RowIndex").color, swatch: "triangle" },
-            masterDataGuess: { section: "nodes", label: classKindLabels.masterDataGuess, color: self.classKindColors.masterDataGuess, swatch: "box" },
-            coreReferenceDataGuess: { section: "nodes", label: classKindLabels.coreReferenceDataGuess, color: self.classKindColors.coreReferenceDataGuess, swatch: "box" },
-            eventsGuess: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.eventsGuess, swatch: "frame" },
+            masterData: { section: "nodes", label: classKindLabels.masterData, color: self.classKindColors.masterData, swatch: "box" },
+            coreReferenceData: { section: "nodes", label: classKindLabels.coreReferenceData, color: self.classKindColors.coreReferenceData, swatch: "box" },
+            events: { section: "nodes", label: "Orchestration class", color: self.classKindColors.events, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classKindColors.events, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classKindColors.upperClass, swatch: "box" },
             columnTarget: { section: "nodes", label: "Value class", color: self.getLegendItem("Class").color, swatch: "box" },
@@ -103,33 +103,33 @@ var Semantizer_Classes = (function () {
         return legendItem;
     };
 
-    // a guess saved before the readings holds no reading: its class is the entry itself
-    self.getReadings = function (guessEntry) {
-        var defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: guessEntry.definition, classKey: guessEntry.label };
-        var readings = guessEntry.readings || [defaultReading];
+    // a proposal saved before the readings holds no reading: its class is the entry itself
+    self.getReadings = function (proposalItem) {
+        var defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: proposalItem.definition, classKey: proposalItem.label };
+        var readings = proposalItem.readings || [defaultReading];
         return readings;
     };
 
     // the index among its readings of the reading decided for an entry, the first one while undecided
-    self.getDecidedReadingIndex = function (guessEntry) {
-        var decidedReadingId = guessEntry.decision ? guessEntry.decision.readingId : null;
-        var readingIndex = self.getReadings(guessEntry).findIndex((reading) => reading.id == decidedReadingId);
+    self.getDecidedReadingIndex = function (proposalItem) {
+        var decidedReadingId = proposalItem.decision ? proposalItem.decision.readingId : null;
+        var readingIndex = self.getReadings(proposalItem).findIndex((reading) => reading.id == decidedReadingId);
         var decidedReadingIndex = Math.max(readingIndex, 0);
         return decidedReadingIndex;
     };
 
     // the local class a superclass option names, added by the chat; null for a class of the upper ontologies
     self.getLocalClass = function (parentOption) {
-        var localClasses = Semantizer.currentGuess.localClasses || [];
+        var localClasses = Semantizer.currentStepProposals.localClasses || [];
         var localClass = localClasses.find((candidateClass) => candidateClass.label == parentOption.parentId) || null;
         return localClass;
     };
 
     // the classification of the reading chosen, the one the data point to most until a choice is applied
-    self.getClassification = function (guessEntry, readingIndex) {
-        var reading = self.getReadings(guessEntry)[readingIndex];
-        var classificationByClass = Semantizer.currentGuess.classificationByClass;
-        var classification = (classificationByClass && classificationByClass[reading.classKey]) || guessEntry.classification;
+    self.getClassification = function (proposalItem, readingIndex) {
+        var reading = self.getReadings(proposalItem)[readingIndex];
+        var classificationByClass = Semantizer.currentStepProposals.classificationByClass;
+        var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
         }
@@ -137,23 +137,23 @@ var Semantizer_Classes = (function () {
     };
 
     // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
-    // them; a guess saved without tables takes those step 3 found for its class, else the entry label
-    self.getEntryDataNames = function (guessEntry) {
-        var stepThreeTables = ((Semantizer.decidedSemantizer.eventsGuess || {}).classTables || {})[self.getDecidedClassLabel(guessEntry, Semantizer.currentGuess)];
-        var dataNames = [guessEntry.tables, guessEntry.columns, stepThreeTables].find((names) => names && names.length > 0);
-        return dataNames || [guessEntry.label];
+    // them; a proposal saved without tables takes those step 3 found for its class, else the entry label
+    self.getEntryDataNames = function (proposalItem) {
+        var stepThreeTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem, Semantizer.currentStepProposals)];
+        var dataNames = [proposalItem.tables, proposalItem.columns, stepThreeTables].find((names) => names && names.length > 0);
+        return dataNames || [proposalItem.label];
     };
 
     // drawn as the mapping graph draws a mapped column: the entry at the bottom, its class above it, and for a new class
     // its possible superclasses above the class, dashed until one is applied, one tree per entry
-    self.drawGuessGraph = function () {
+    self.drawStepGraph = function () {
         // only the mapping step has its legend, its list and its back button over the graph
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
-        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].guessKey == "linksGuess") {
+        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "links") {
             return Semantizer_Relations.drawLinksGraph();
         }
-        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].guessKey == "mappingGuess") {
+        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "mapping") {
             return Semantizer_Mapping.drawMappingGraph();
         }
         var classLegendItem = self.getLegendItem("Class");
@@ -164,9 +164,9 @@ var Semantizer_Classes = (function () {
         // the left edge of the next tree
         var treeX = 0;
         Semantizer.entryByNodeId = {};
-        Semantizer.getGuessEntries(Semantizer.currentGuess).forEach(function (guessEntry) {
-            var decision = guessEntry.decision || { superClassId: null };
-            var classification = self.getClassification(guessEntry, self.getDecidedReadingIndex(guessEntry));
+        Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
+            var decision = proposalItem.decision || { superClassId: null };
+            var classification = self.getClassification(proposalItem, self.getDecidedReadingIndex(proposalItem));
             var isImportedClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
@@ -178,9 +178,9 @@ var Semantizer_Classes = (function () {
             var treeWidth = Math.max(1, parentOptions.length) * Semantizer.superClassSpacing;
             var treeCenterX = treeX + treeWidth / 2;
             treeX += treeWidth;
-            var entryNodeId = "entry|" + guessEntry.label;
-            Semantizer.entryByNodeId[entryNodeId] = guessEntry;
-            var entryDataNames = self.getEntryDataNames(guessEntry);
+            var entryNodeId = "entry|" + proposalItem.label;
+            Semantizer.entryByNodeId[entryNodeId] = proposalItem;
+            var entryDataNames = self.getEntryDataNames(proposalItem);
             nodes.push({
                 id: entryNodeId,
                 label: entryDataNames[0],
@@ -190,8 +190,8 @@ var Semantizer_Classes = (function () {
                 y: 200,
                 // an entry the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { id: entryNodeId, label: guessEntry.label, type: "Column" },
-                title: self.getTooltip([guessEntry.label, guessEntry.definition, guessEntry.reason, "Data: " + entryDataNames.join(", ")]),
+                data: { id: entryNodeId, label: proposalItem.label, type: "Column" },
+                title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + entryDataNames.join(", ")]),
             });
             if (isUnclassified) {
                 legendKeys.add("unclassifiedEntry");
@@ -201,14 +201,14 @@ var Semantizer_Classes = (function () {
             legendKeys.add("rdfType");
             var classLabel = isImportedClass
                 ? self.getClassLabel(classification.classSource, classification.classLabel)
-                : self.getClassLabel(Semantizer.currentSource, classification.classLabel || guessEntry.label);
+                : self.getClassLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
             var classNodeId = entryNodeId + "|class";
-            Semantizer.entryByNodeId[classNodeId] = guessEntry;
+            Semantizer.entryByNodeId[classNodeId] = proposalItem;
             nodes.push({
                 id: classNodeId,
                 label: classLabel,
                 shape: classLegendItem.shape,
-                color: self.classKindColors[Semantizer.workflowSteps[Semantizer.currentStepIndex].guessKey],
+                color: self.classKindColors[Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey],
                 x: treeCenterX,
                 y: 0,
                 borderWidth: isImportedClass ? 3 : 1,
@@ -256,21 +256,21 @@ var Semantizer_Classes = (function () {
             });
         });
 
-        if (Semantizer.guessGraph && Semantizer.guessGraph.network) {
-            Semantizer.guessGraph.network.destroy();
+        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
+            Semantizer.stepGraph.network.destroy();
         }
         var graphOptions = {
             visjsOptions: { physics: { enabled: false }, edges: { smooth: true }, interaction: { hover: true } },
             onclickFn: self.showEntryCard,
             onRightClickFn: Semantizer_GraphPopupMenu.showGraphPopupMenu,
         };
-        var guessGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
-        Semantizer.guessGraph = guessGraph;
-        guessGraph.draw(function () {
-            if (Semantizer.guessGraph == guessGraph) {
+        var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
+        Semantizer.stepGraph = stepGraph;
+        stepGraph.draw(function () {
+            if (Semantizer.stepGraph == stepGraph) {
                 self.renderStepLegend(legendKeys);
             }
-            self.setStartView(guessGraph, Date.now());
+            self.setStartView(stepGraph, Date.now());
         });
     };
 
@@ -285,49 +285,49 @@ var Semantizer_Classes = (function () {
 
     // the network fits its whole extent several times after its opening, too far out to read: the view is set on the
     // first trees, at a readable scale, again after each of those fits for a moment, then it belongs to the user
-    self.setStartView = function (guessGraph, startViewTime) {
+    self.setStartView = function (stepGraph, startViewTime) {
         var startViewScale = 0.8;
         // in ms, the time the graph takes to end the fits of its opening
         var startViewDuration = 4000;
-        if (Semantizer.guessGraph != guessGraph || Date.now() - startViewTime > startViewDuration) {
+        if (Semantizer.stepGraph != stepGraph || Date.now() - startViewTime > startViewDuration) {
             return;
         }
         var graphWidth = $("#" + Semantizer.graphDivId).width();
-        guessGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
-        guessGraph.network.once("afterDrawing", function () {
-            self.setStartView(guessGraph, startViewTime);
+        stepGraph.network.moveTo({ position: { x: graphWidth / 2 / startViewScale, y: 0 }, scale: startViewScale });
+        stepGraph.network.once("afterDrawing", function () {
+            self.setStartView(stepGraph, startViewTime);
         });
     };
 
-    // the classification decided for one entry of steps 1 to 3, read in its own guess: the links graph shows the guess of step 4
-    self.getDecidedClassification = function (guessEntry, guess) {
-        var reading = guessEntry.readings ? guessEntry.readings[self.getDecidedReadingIndex(guessEntry)] : null;
-        // a guess saved before the readings: its class is the entry itself, as the server reads it
+    // the classification decided for one entry of steps 1 to 3, read in its own step: the links graph shows the proposals of step 4
+    self.getDecidedClassification = function (proposalItem, stepProposals) {
+        var reading = proposalItem.readings ? proposalItem.readings[self.getDecidedReadingIndex(proposalItem)] : null;
+        // a proposal saved before the readings: its class is the entry itself, as the server reads it
         if (!reading) {
             return {};
         }
-        var classification = (guess.classificationByClass && guess.classificationByClass[reading.classKey]) || guessEntry.classification || {};
+        var classification = (stepProposals.classificationByClass && stepProposals.classificationByClass[reading.classKey]) || proposalItem.classification || {};
         return classification;
     };
 
     // the label the links of the server name the class of an entry by: its class, or the entry itself while unclassified
-    self.getDecidedClassLabel = function (guessEntry, guess) {
-        var classification = self.getDecidedClassification(guessEntry, guess);
+    self.getDecidedClassLabel = function (proposalItem, stepProposals) {
+        var classification = self.getDecidedClassification(proposalItem, stepProposals);
         var isClassNamed = classification.classKind == "newClass" || classification.classKind == "existingClass";
-        var classLabel = isClassNamed ? classification.classLabel : guessEntry.label;
+        var classLabel = isClassNamed ? classification.classLabel : proposalItem.label;
         return classLabel;
     };
 
     self.showEntryCard = function (node) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = node && Semantizer.entryByNodeId[node.id];
+        var proposalItem = node && Semantizer.entryByNodeId[node.id];
         // a superclass, an edge or the blank canvas
-        if (!guessEntry) {
+        if (!proposalItem) {
             return;
         }
-        var superClassId = guessEntry.decision ? guessEntry.decision.superClassId : null;
+        var superClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
         Semantizer.currentLinkCard = null;
-        Semantizer.entryCard = { entry: guessEntry, readings: self.getReadings(guessEntry), readingIndex: self.getDecidedReadingIndex(guessEntry), superClassId: superClassId };
+        Semantizer.entryCard = { entry: proposalItem, readings: self.getReadings(proposalItem), readingIndex: self.getDecidedReadingIndex(proposalItem), superClassId: superClassId };
         self.renderEntryCard();
     };
 
@@ -355,7 +355,7 @@ var Semantizer_Classes = (function () {
         cardDiv.append(headerPanel);
 
         var stepNumber = 1;
-        // a guess saved before the readings shared the class of the entry: each reading has its own class, picked first
+        // a proposal saved before the readings shared the class of the entry: each reading has its own class, picked first
         var readingClassKeys = new Set(card.readings.map((reading) => reading.classKey));
         var isReadingPickedFirst = readingClassKeys.size > 1;
         if (card.readings.length > 1 && !isReadingPickedFirst) {
@@ -433,7 +433,7 @@ var Semantizer_Classes = (function () {
             var splitParentLabel = self.getClassLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
             var splitButton = $("<button type='button' class='masterData-applyButton'>").text("Split into two classes");
             splitButton.on("click", function () {
-                Semantizer.changeGuessByHand("split_entry", { entry: entry.label });
+                Semantizer.changeProposalByHand("split_entry", { entry: entry.label });
             });
             cardDiv.append(
                 $("<div class='masterData-stepContent'>").append(
@@ -467,7 +467,7 @@ var Semantizer_Classes = (function () {
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text(entry.splitFrom ? "Undo the split" : "Undo the choice");
         undoButton.prop("disabled", !entry.decision && !isClassReplaced && !entry.splitFrom);
         undoButton.on("click", function () {
-            Semantizer.changeGuessByHand("undo_decision", { entry: entry.label });
+            Semantizer.changeProposalByHand("undo_decision", { entry: entry.label });
         });
         var footer = $("<div class='masterData-footer'>");
         footer.append(
@@ -529,32 +529,32 @@ var Semantizer_Classes = (function () {
     };
 
     // the reading a change acts on: the one picked on the card of the entry, else the one decided, else the first
-    self.getEntryReadingIndex = function (guessEntry) {
-        var isCardOfEntry = Boolean(Semantizer.entryCard) && Semantizer.entryCard.entry.label == guessEntry.label;
-        var readingIndex = isCardOfEntry ? Semantizer.entryCard.readingIndex : self.getDecidedReadingIndex(guessEntry);
+    self.getEntryReadingIndex = function (proposalItem) {
+        var isCardOfEntry = Boolean(Semantizer.entryCard) && Semantizer.entryCard.entry.label == proposalItem.label;
+        var readingIndex = isCardOfEntry ? Semantizer.entryCard.readingIndex : self.getDecidedReadingIndex(proposalItem);
         return readingIndex;
     };
 
     self.renameEntry = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = Semantizer_GraphPopupMenu.popupMenuEntry;
-        var readingIndex = self.getEntryReadingIndex(guessEntry);
-        var classification = self.getClassification(guessEntry, readingIndex);
-        var newLabel = prompt("New name of " + guessEntry.label, classification.classLabel || guessEntry.label);
+        var proposalItem = Semantizer_GraphPopupMenu.popupMenuEntry;
+        var readingIndex = self.getEntryReadingIndex(proposalItem);
+        var classification = self.getClassification(proposalItem, readingIndex);
+        var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
         if (!newLabel) {
             return;
         }
-        var reading = self.getReadings(guessEntry)[readingIndex];
-        Semantizer.changeGuessByHand("update_class", { entry: guessEntry.label, reading: reading.label, newLabel: newLabel });
+        var reading = self.getReadings(proposalItem)[readingIndex];
+        Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, newLabel: newLabel });
     };
 
     self.removeEntry = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var guessEntry = Semantizer_GraphPopupMenu.popupMenuEntry;
-        if (!confirm("Remove " + guessEntry.label + " from the guess?")) {
+        var proposalItem = Semantizer_GraphPopupMenu.popupMenuEntry;
+        if (!confirm("Remove " + proposalItem.label + " from the proposals?")) {
             return;
         }
-        Semantizer.changeGuessByHand("remove_entry", { entry: guessEntry.label });
+        Semantizer.changeProposalByHand("remove_entry", { entry: proposalItem.label });
     };
 
     return self;

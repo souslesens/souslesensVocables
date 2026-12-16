@@ -1,7 +1,7 @@
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import ChatBotInterface from "../../shared/chatBotInterface.js";
 
-// the conversation about the master data guess and the data of the database, under the graph
+// the conversation about the proposals and the data of the database, under the graph
 var SemantizerChat = (function () {
     var self = {};
     self.chatRoute = "/ai/semantizer/chat";
@@ -22,7 +22,7 @@ var SemantizerChat = (function () {
         run_sql: "Reading the database",
         search_upper_ontologies: "Searching the upper ontologies",
         get_upper_ontology_terms: "Reading upper ontology terms",
-        change_guess: "Changing the guess",
+        change_proposal: "Changing the proposals",
     };
     // set at the first question, the conversation is saved under it after each answer
     self.conversationId = null;
@@ -47,7 +47,7 @@ var SemantizerChat = (function () {
         ChatBotInterface.unmountUnderGraph();
     };
 
-    // shown once the guess of a database is drawn, a new conversation for each database
+    // shown once the proposals of a database are drawn, a new conversation for each database
     self.show = function () {
         ChatBotInterface.setShownUnderGraph(true);
         self.reset();
@@ -130,9 +130,9 @@ var SemantizerChat = (function () {
                 ChatBotInterface.appendEntry(failedToolLine);
             }
             ChatBotInterface.setWorking(true, "Thinking");
-        } else if (streamEvent.type == "guessChange") {
+        } else if (streamEvent.type == "proposalChange") {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(streamEvent.summary));
-            Semantizer.replaceGuess(streamEvent.guessKey, streamEvent.decidedSemantizer);
+            Semantizer.replaceStepProposals(streamEvent.step, streamEvent.decidedSemantizer);
         } else if (streamEvent.type == "resultTable") {
             self.showResultTable(streamEvent);
         } else if (streamEvent.type == "answer") {

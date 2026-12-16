@@ -5,7 +5,7 @@ description: What is master data and what is not, and how to find the master dat
 
 # Master data
 
-These are the rules Semantizer applies to guess the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
+These are the rules Semantizer applies to propose the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
 
 ## How to use them
 
@@ -25,7 +25,7 @@ These are the rules Semantizer applies to guess the master data of a database. T
 • Master data in the data management sense, as opposed to transactional data and reference data.
 • Only the core master data, the objects the business is about; leave out secondary or generic ones. Transactional and reference data stay out, however central they are.
 • Name each one by its business term, with its nuance.
-• The master data are the objects the business transacts with or manages: guess the business first, then name its objects, whether or not the schema holds a clean table or key for each one.
+• The master data are the objects the business transacts with or manages: work out the business first, then name its objects, whether or not the schema holds a clean table or key for each one.
 • A table can hold several of them mixed together: name each object the business would manage, even when the schema does not separate them.
 • A term that only gathers the kinds of an object, which the business never transacts with directly, is generic: the kinds are the master data, and they carry it by inheritance in the ontology, so it is not named. A kind is a master data of its own when the business runs dedicated processes on it, never because of the fields it holds.
 • An object that belongs to another master data, as its addresses or its payment cards, is not a master data: it is part of what the business holds about it.

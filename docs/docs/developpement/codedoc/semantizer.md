@@ -3,7 +3,7 @@
 ## Purpose
 
 Semantizer builds a domain ontology and its MappingModeler mapping from a relational database, step by step, with
-an AI proposing and the user deciding. Each step guesses one layer of the model, the user reviews it on cards and a
+an AI proposing and the user deciding. Each step proposes one layer of the model, the user reviews it on cards and a
 graph, and the next step starts from what was decided.
 
 The tool never asks the AI for the whole ontology at once. Each step asks a narrow question, grounded in the schema,
@@ -23,7 +23,7 @@ in samples of the data and in the upper ontologies the source imports.
 | Upper ontologies | The ontologies the source imports (IOF, BFO...). Every new class is placed under one of their classes. |
 | Reading | What one row of a table really stands for: a physical object, a kind of object in a catalog, a role, a period... The table name often does not say. |
 | Superclass option | A class of the upper ontologies the new class could go under, with a probability. The user picks one. |
-| Guess | What the AI proposes at a step. Each entry of a guess waits for the decision of the user. |
+| Proposal | What the AI proposes at a step. Each item of a proposal waits for the decision of the user. |
 
 ### The whole workflow
 
@@ -139,7 +139,7 @@ flowchart TD
 
     schema --> saved{semantizer saved<br/>in the mapping?}
     saved -->|complete| reuse[Reused as they are]:::program
-    saved -->|tableGroups or<br/>masterDataGuess missing| complete[Only the missing steps run]:::ai
+    saved -->|tableGroups or<br/>masterData missing| complete[Only the missing steps run]:::ai
     saved -->|none| detect[Key detection<br/>see next section]:::ai
     detect <--> checks[(databaseChecks.json<br/>data/semanticVirtualDB/database/<br/>samples, profiles, pair measures)]
     complete & detect --> write[(semantizer written<br/>in the mapping file)]
@@ -164,7 +164,7 @@ flowchart TD
 
 - **A declared key always wins.** An AI primary key is kept only for a table that declares none, an AI foreign key only
   for a column that declares none.
-- **Deleting the keys** (`DELETE /tableKeys`) removes the `semantizer` from the mapping, every guess included, the
+- **Deleting the keys** (`DELETE /tableKeys`) removes the `semantizer` from the mapping, every proposal included, the
   readings of the tables kept: the next
   opening of the database detects them again from scratch. The measures of `databaseChecks.json` stay.
 - A detection that failed is not run again before the server restarts.
@@ -194,7 +194,7 @@ flowchart TD
 - **Measuring a pair** counts the distinct values both columns share. If `order.customer_id` has 800 distinct values,
   `customer.id` 1000, and they share 795, nearly every value of the first is found in the second: it is very likely a
   foreign key. If they share 40, it is not.
-- **The decision** is taken by the model of the guesses (`openai/gpt-6.1-sol`) from the schema, the samples, the
+- **The decision** is taken by the model of the proposals (`openai/gpt-6.1-sol`) from the schema, the samples, the
   profiles and the measures. It decides every measured pair and never adds a pair that was not measured. The pairs or
   tables it left out are asked again once.
 - **Repeated identifiers**: when the values of a chosen PK repeat, a program reads a few rows sharing the same value
@@ -208,20 +208,20 @@ flowchart TD
 
 ### Step 1: master data
 
-Runs at the end of the key detection, not from a route of its own (`guessMasterData` in `masterData.js`).
+Runs at the end of the key detection, not from a route of its own (`generateMasterDataProposals` in `masterData.js`).
 
 ```mermaid
 flowchart TD
-    in[Prompt master_data_guess.md<br/>+ rules of the master-data skill<br/>+ database text: schema, declared and AI keys,<br/>tables pointing at each table,<br/>tables without identifier, code and computed tables<br/>no rows]:::program
-    in --> g[1. Guess, one call<br/>domain: one sentence<br/>per master data: label, definition, reason,<br/>tables, evidence query when the schema<br/>leaves open what a row denotes]:::ai
-    g --> r[2. readGuessedEntries<br/>a table the schema does not hold is dropped<br/>the evidence query runs: 20 rows]:::program
+    in[Prompt master_data_proposal.md<br/>+ rules of the master-data skill<br/>+ database text: schema, declared and AI keys,<br/>tables pointing at each table,<br/>tables without identifier, code and computed tables<br/>no rows]:::program
+    in --> g[1. Proposal, one call<br/>domain: one sentence<br/>per master data: label, definition, reason,<br/>tables, evidence query when the schema<br/>leaves open what a row denotes]:::ai
+    g --> r[2. readProposedItems<br/>a table the schema does not hold is dropped<br/>the evidence query runs: 20 rows]:::program
     r --> t[3. layOutReadings: one agent per master data, all at once<br/>prompt master_data_readings.md<br/>up to 6 run_sql to test its readings,<br/>looking for rows that contradict them<br/>answers 1 to 3 readings]:::ai
     t --> c[4. classifyClasses: one call for all<br/>prompt master_data_classification.md<br/>+ upper ontology classes, most specific first<br/>existing class, or new class with<br/>up to 3 superclass options adding up to 100,<br/>a split when two readings fall in disjoint branches]:::ai
     c -->|entries refused| c2[asked again once,<br/>then unclassified]:::ai
     c --> s[(masterData<br/>written in semantizer.aiProposals)]
     c2 --> s
     s --> u[Card of each master data:<br/>choose the reading and the superclass,<br/>or leave it to the links of step 4]:::user
-    u --> next[Decisions feed step 2,<br/>and a change is carried<br/>to the guesses already made]:::program
+    u --> next[Decisions feed step 2,<br/>and a change is carried<br/>to the proposals already made]:::program
 
     classDef program fill:#eeeeee,stroke:#888888
     classDef ai fill:#dbe8ff,stroke:#4a6fd0
@@ -230,7 +230,7 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `masterDataGuess` | `domain`, `masterData` [entries], `classificationByClass` {class key: classification}, `model`, `guessedAt`, `changeLog` |
+| `masterData` | `domain`, `masterData` [entries], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
 | entry | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
 | reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
 | classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
@@ -239,16 +239,16 @@ flowchart TD
 - **What the master data are** is set by the rules of the `master-data` skill: the objects the business transacts with
   or manages, not transactional nor reference data, one entry per object even over several tables, labelled by its
   business term in the singular.
-- **The guess reads no row.** Rows are read only by the evidence query of an entry and by its readings agent.
+- **The proposal reads no row.** Rows are read only by the evidence query of an entry and by its readings agent.
 - **A reading must come from the data.** The agent looks for rows that contradict each reading; a reading the data
   contradict is dropped or kept with the contradiction said in `inData`. Its example is the rows of a query the agent
   really ran.
 - **Readings share one class.** The superclass the user picks settles which reading holds.
-- **The next steps name a class by its id.** A class renamed or removed after step 2 is guessed shows renamed or gone in
-  step 3 and in the links of step 4 at once, without guessing them again; a change of its tables computes the links
+- **The next steps name a class by its id.** A class renamed or removed after step 2 is proposed shows renamed or gone in
+  step 3 and in the links of step 4 at once, without proposing them again; a change of its tables computes the links
   again.
 - **On failure** (ontologies not prepared, model error, classification refused) the step is only logged on the server
-  and `masterDataGuess` stays empty; it is asked again at the next opening, after a server restart.
+  and `masterData` stays empty; it is asked again at the next opening, after a server restart.
 
 ### Step 2: core reference data
 
@@ -265,7 +265,7 @@ flowchart TD
 
 ### Step 4: semantic relations
 
-Runs when you click, from `guessLinks` in `linksGuess.js`. One AI call only: the program finds the links, the AI
+Runs when you click, from `generateLinkProposals` in `linksProposal.js`. One AI call only: the program finds the links, the AI
 only names their property.
 
 ```mermaid
@@ -290,7 +290,7 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `linksGuess` | `links`, `model`, `guessedAt`, `changeLog` |
+| `links` | `links`, `model`, `proposedAt`, `changeLog` |
 | link | `id` (kept when the links are computed again), `fromClass`, `toClass`, `viaEvent` (the association it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
 | `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `foundInData` (AI key), `multiplicities` (declared key only) |
 | property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
@@ -301,9 +301,9 @@ flowchart TD
   outside the allowed list is dropped after it. `hasNoAllowedProperty` marks a link where no property fits any
   combination: the graph shows "no proposal".
 - **Combinations grow fast.** A link between two classes with 3 superclass options each makes 9 combinations. Past
-  180 in total (about 4 minutes of AI), the guess is refused until some superclasses are decided.
-- **Deciding a superclass later** does not guess every link again: only the links of that class left with no option
-  fitting the two decided superclasses (`guessLinksLeftWithoutOption`).
+  180 in total (about 4 minutes of AI), the generation is refused until some superclasses are decided.
+- **Deciding a superclass later** does not propose every link again: only the links of that class left with no option
+  fitting the two decided superclasses (`proposeLinksLeftWithoutOption`).
 - **Multiplicities:** read from the schema for a declared key, asked to the AI for an AI key, an association or a
   shared row.
 
@@ -316,7 +316,7 @@ flowchart TD
 
 ### Step 6: mapping
 
-Runs when you click, from `guessMapping` in `mappingGuess.js`. One AI call per class, three at a time.
+Runs when you click, from `generateMappingProposals` in `mappingProposal.js`. One AI call per class, three at a time.
 
 ```mermaid
 flowchart TD
@@ -327,7 +327,7 @@ flowchart TD
     imp -->|yes| bn[No AI call:<br/>one blank node per row of its table]:::program
     imp -->|no| pr[3. readAvailableProperties<br/>datatype and annotation properties<br/>of the upper ontologies and of the vocabularies of base,<br/>read by OntologyModels]:::program
     pr --> ev[4. readColumnEvidence, per table<br/>row count, filled and distinct count per column,<br/>5 sample rows, the 6 most frequent values<br/>when a column has 50 distinct values or less]:::program
-    ev --> m[5. One AI call per class, 3 at a time<br/>mapping_guess.md + domain + class and its superclass<br/>+ table and identifier + resources of the row<br/>+ evidence of each column + properties available]:::ai
+    ev --> m[5. One AI call per class, 3 at a time<br/>mapping_proposal.md + domain + class and its superclass<br/>+ table and identifier + resources of the row<br/>+ evidence of each column + properties available]:::ai
     m --> rd[6. readClassMapping<br/>the instance: identifier columns, URI type, label column<br/>per column: options of the 9 kinds,<br/>an option that does not fit keeps a problem,<br/>a column the AI forgot is left unmapped]:::program
     rd --> s[(mapping<br/>written in semantizer.aiProposals)]
     bn --> s
@@ -340,7 +340,7 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `mappingGuess` | `classMappings`, `classesWithoutTables` (computed on read), `model`, `guessedAt`, `changeLog` |
+| `mapping` | `classMappings`, `classesWithoutTables` (computed on read), `model`, `proposedAt`, `changeLog` |
 | class mapping | `classLabel`, `table`, `otherTables`, `isImplicit`, `identifierColumns` (the primary key found before), `rowResources` [{`classLabel`, `via`}], `instance`, `columnMappings`, `unmappedColumns`, `error`, `decision` |
 | `instance` | `identifierColumns`, `uriType` (`fromLabel`, `blankNode` or `randomIdentifier`), `prefixURI`, `labelColumn`, `reason` |
 | column mapping | `columns` (one or several read together), `reason`, `evidences` (stored once per table in `semantizer.computed.columnEvidences`), `options`, `decision` |
@@ -378,7 +378,7 @@ flowchart LR
     end
     subgraph server[Node server]
         routes[API routes<br/>/ai/aiMappingModeler<br/>/ai/semantizer]
-        engine[bin/AI/aiMappingModeler<br/>guesses and decisions]
+        engine[bin/AI/aiMappingModeler<br/>proposals and decisions]
         socket[SocketManager<br/>channel aiKeyDetection]
     end
     llm[(LLM<br/>through llmClient)]
@@ -399,7 +399,7 @@ flowchart LR
     build -->|MappingModeler mapping| file
 ```
 
-The server guesses, the browser writes. Every guess runs on the server and is stored in the mapping file. The two
+The server proposes, the browser writes. Every proposal is generated on the server and is stored in the mapping file. The two
 steps that write the result (Ontology and Build) run in the browser, with the same calls as the rest of SousLeSens:
 `Sparql_generic.insertTriples` for the new classes, `/data/file` for the mapping.
 
@@ -407,16 +407,16 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 
 | Side    | Module                                         | Role                                                                                                                                                  |
 | ------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser | `semantizer/semantizer.js`     | The workflow: step tabs, run buttons, cards of each guess, graph of each step, decisions sent to the server                                           |
+| Browser | `semantizer/semantizer.js`     | The workflow: step tabs, run buttons, cards of each proposal, graph of each step, decisions sent to the server                                           |
 | Browser | `semantizer/aiMappingBuild.js`         | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
 | Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
 | Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
 | Server  | `semantizerView.js`                            | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied   |
-| Server  | `masterData.js`                                | Steps 1 and 2 (master data, core reference data) and every change of a guess, from a card or from the chat                                              |
-| Server  | `linksGuess.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
-| Server  | `mappingGuess.js`                              | Step 6: how each row and each column of a table becomes RDF                                                                                           |
+| Server  | `masterData.js`                                | Steps 1 and 2 (master data, core reference data) and every change of a proposal, from a card or from the chat                                              |
+| Server  | `linksProposal.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
+| Server  | `mappingProposal.js`                              | Step 6: how each row and each column of a table becomes RDF                                                                                           |
 | Server  | `prompts/*.md`                                 | One prompt per question asked to the AI                                                                                                               |
 
 ## Workflow
@@ -436,11 +436,11 @@ flowchart TD
     class s5,s7 browserStep
 ```
 
-Steps 1 to 4 and 6 are guesses: the server asks the AI, stores the guess, and the user decides on each entry. Steps 5
-and 7 have no guess of their own: they write what the steps before decided, taking the most probable option of the AI
+Steps 1 to 4 and 6 are proposals: the server asks the AI, stores the proposal, and the user decides on each item. Steps 5
+and 7 have no proposal of their own: they write what the steps before decided, taking the most probable option of the AI
 where the user did not decide.
 
-A step starts from the decisions of the steps before it. Guessing a step again replaces its guess and keeps the
+A step starts from the decisions of the steps before it. Proposing a step again replaces its proposal and keeps the
 decisions of the steps before.
 
 ### What each step does
@@ -449,7 +449,7 @@ decisions of the steps before.
 flowchart TD
     subgraph classes[Steps 1 to 3: the classes, one shared pipeline]
         direction LR
-        c1[Guess the entries<br/>and their tables<br/>one prompt per step] --> c2[Read the tables<br/>of each entry<br/>in the data] --> c3[Readings: what one row<br/>denotes, tested with SQL<br/>one agent per entry] --> c4[Classify<br/>superclass options in the<br/>upper ontologies]
+        c1[Propose the entries<br/>and their tables<br/>one prompt per step] --> c2[Read the tables<br/>of each entry<br/>in the data] --> c3[Readings: what one row<br/>denotes, tested with SQL<br/>one agent per entry] --> c4[Classify<br/>superclass options in the<br/>upper ontologies]
     end
     subgraph links[Step 4: the relations]
         direction LR
@@ -465,27 +465,27 @@ flowchart TD
     mapping -->|decided mappings| s7[Step 7: write the<br/>MappingModeler mapping]
 ```
 
-Steps 1 to 3 differ by their first prompt only (`master_data_guess.md`, `core_reference_data_guess.md`,
-`events_guess.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
+Steps 1 to 3 differ by their first prompt only (`master_data_proposal.md`, `core_reference_data_proposal.md`,
+`events_proposal.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
 nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
-of each link. A step that runs long reads the semantizer again right before writing its guess, so a change made meanwhile
+of each link. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
 from a card or the chat is kept.
 
-### Steps 1 to 3: guessing classes
+### Steps 1 to 3: proposing classes
 
 ```mermaid
 flowchart TD
     input[Prompt of the step<br/>+ domain + schema with keys<br/>+ decided classes of the steps before<br/>+ change log: why the user decided them]
-    input --> guess[1. One model call<br/>entries: label, definition, reason,<br/>tables, one evidence query]
-    guess --> read[2. readGuessedEntries<br/>tables not in the schema dropped<br/>evidence query run, 20 rows]
+    input --> proposal[1. One model call<br/>entries: label, definition, reason,<br/>tables, one evidence query]
+    proposal --> read[2. readProposedItems<br/>tables not in the schema dropped<br/>evidence query run, 20 rows]
     read --> readings[3. layOutReadings<br/>one agent per entry, all at once<br/>up to 6 SQL queries each<br/>up to 3 readings: what a row denotes]
     readings --> classify[4. classifyClasses<br/>one call for every class<br/>existing class of the upper ontologies,<br/>or new class with superclass options<br/>and probabilities]
     classify -->|refused entries| again[asked again once] --> unclassified[still refused:<br/>unclassified]
-    classify --> saved[guess written in semantizer.aiProposals]
+    classify --> saved[proposal written in semantizer.aiProposals]
     saved --> user[User decides on the card:<br/>reading + superclass]
 ```
 
-- **The data back every reading.** The model does not guess what a row denotes from the schema: it runs its own queries
+- **The data back every reading.** The model does not infer what a row denotes from the schema: it runs its own queries
   first, and the example shown on a reading is the rows of one of those queries, never a query written blind. A source
   given as a SQL schema file has no rows, so each entry keeps one default reading.
 - **Evidence queries are guarded on the server**: one `SELECT` or `WITH`, in a read-only transaction, on the public
@@ -517,11 +517,11 @@ flowchart LR
   deleted.
 - **Everything is named by id**: classes, readings, options, links. The later steps name a class by its id, so a
   renamed class keeps its links and its mapping.
-- **A step guessed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a link
+- **A step proposed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a link
   whose class is gone, which is dropped and said.
 - **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
-  chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterDataGuess`, `coreReferenceDataGuess`,
-  `eventsGuess`, `linksGuess`, `mappingGuess`, with the items deleted left out and the additions of the user after
+  chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterData`, `coreReferenceData`,
+  `events`, `links`, `mapping`, with the items deleted left out and the additions of the user after
   those of the AI.
 - **Only the server writes it.** The file is read again right before each write and written whole, through a temporary
   file renamed in place; the save of MappingModeler copies the semantizer of the file, never the one the page loaded.
@@ -530,8 +530,8 @@ The progress of a running step is not stored: it goes to the page through the so
 
 ## Chat
 
-The chat answers questions on the guesses and changes them when the user asks. It runs one agent loop per message, on
-the server, with the model the guesses were made with.
+The chat answers questions on the proposals and changes them when the user asks. It runs one agent loop per message, on
+the server, with the model the proposals were made with.
 
 ```mermaid
 sequenceDiagram
@@ -542,24 +542,24 @@ sequenceDiagram
     participant page as Semantizer
 
     chat->>route: source, databaseId, screen, messages
-    route->>route: system prompt = workflow_chat.md + every guess + screen + schema with keys
+    route->>route: system prompt = workflow_chat.md + every proposal + screen + schema with keys
     route->>agent: system, conversation, 4 tools
     loop at most 12 turns
-        agent->>tools: run_sql, search_upper_ontologies, get_upper_ontology_terms, change_guess
-        tools-->>chat: table event (each query), guessChange event (each change)
-        chat->>page: onGuessChange: card and graph drawn again
+        agent->>tools: run_sql, search_upper_ontologies, get_upper_ontology_terms, change_proposal
+        tools-->>chat: table event (each query), proposalChange event (each change)
+        chat->>page: onProposalChange: card and graph drawn again
     end
     agent-->>chat: answer event
     chat->>chat: conversation saved, tables left out
 ```
 
-- **Context.** The model reads every guess of steps 1 to 6 and what the user has open (`screen`: step, card, choices).
+- **Context.** The model reads every proposal of steps 1 to 6 and what the user has open (`screen`: step, card, choices).
   It never reads the database rows unless it queries them with `run_sql`, read-only.
-- **One tool for every change.** `change_guess` carries all changes of all steps (19 kinds), so the agent does not hold
-  a tool per change. It calls `changeGuess` of `masterData.js`, the same function the cards call through `/guessChange`.
-- **Why a change was made is kept.** Each change is logged in the `changeLog` of its guess with the user request, the
+- **One tool for every change.** `change_proposal` carries all changes of all steps (19 kinds), so the agent does not hold
+  a tool per change. It calls `changeProposal` of `masterData.js`, the same function the cards call through `/proposalChange`.
+- **Why a change was made is kept.** Each change is logged in the `changeLog` of its proposal with the user request, the
   rationale of the model and the first rows of the queries it read. The next steps read that log in their prompt.
 - **Stream.** The route answers one JSON event per line (`textDelta`, `toolCall`, `toolResult`, `table`,
-  `guessChange`, `answer`, `error`). A closed page aborts the model call under way.
+  `proposalChange`, `answer`, `error`). A closed page aborts the model call under way.
 - **Server restart.** The upper ontologies of the source are forgotten: the page prepares the source again and sends
   the question again, once.

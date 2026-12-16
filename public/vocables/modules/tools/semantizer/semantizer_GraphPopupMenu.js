@@ -154,7 +154,7 @@ var Semantizer_GraphPopupMenu = (function () {
     // as for any entry
     self.showAddEntryDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        Semantizer_DataInput.loadDatabaseColumns(function (error, columnsByTable) {
+        Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
             }
@@ -174,7 +174,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showEntryTablesDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var proposalItem = self.popupMenuEntry;
-        Semantizer_DataInput.loadDatabaseColumns(function (error, columnsByTable) {
+        Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
             }
@@ -262,7 +262,7 @@ var Semantizer_GraphPopupMenu = (function () {
     // its property is chosen after, as for any link
     self.showAddLinkDialog = function (isOnRow) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        Semantizer_DataInput.loadDatabaseColumns(function (error, columnsByTable) {
+        Semantizer_DataInput.loadCurrentDatabaseColumns(function (error, columnsByTable) {
             if (error) {
                 return MainController.errorAlert(error);
             }

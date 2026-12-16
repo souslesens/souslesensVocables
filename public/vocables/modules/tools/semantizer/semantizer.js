@@ -117,7 +117,7 @@ var Semantizer = (function () {
             $("#lateralPanelDiv").load("./modules/tools/semantizer/html/semantizerLeftPanel.html", function () {
                 self.initCardDialog();
                 $("#semantizer_deleteAllButton").on("click", self.deleteSemantizer);
-                Semantizer_DataInput.readMappingDatabases(function (error) {
+                Semantizer_DataInput.readMappingDataSources(function (error) {
                     if (error) {
                         return self.showHelpMessage("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
                     }

@@ -700,8 +700,8 @@ var Semantizer_MappingBuild = (function () {
         var mappingGraph = { nodes: [], edges: [] };
         var addedNodeIds = {};
         var drawnPropertyEdgeSignatures = {};
+        // by label: two labels may share the IRI of one existing class, and the nodes written to the mapping file carry no label
         var identifierNodeByClassLabel = {};
-        var columnNodeByTableColumn = {};
         var columnsByTable = {};
         var detectedForeignKeys = decidedSemantizer.foreignKeys || [];
 
@@ -742,7 +742,6 @@ var Semantizer_MappingBuild = (function () {
                 data: { id: classIri, label: classLabel, type: "Class", source: classSource },
             });
             mappingGraph.edges.push(AIMappingColumnsGraph.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
-            columnNodeByTableColumn[table + "." + column] = columnNode;
             return columnNode;
         };
         // the column giving the URI of a class in a table: its identifier column, else the column of the table holding the
@@ -775,7 +774,7 @@ var Semantizer_MappingBuild = (function () {
             if (identifierNode.data.dataTable == table && identifierNode.data.id == column) {
                 return identifierNode;
             }
-            var existingNode = columnNodeByTableColumn[table + "." + column];
+            var existingNode = self.getColumnNode(mappingGraph, table, column);
             if (existingNode) {
                 return existingNode;
             }
@@ -823,7 +822,7 @@ var Semantizer_MappingBuild = (function () {
             }
             var nodeType = identifierColumn ? "Column" : "VirtualColumn";
             var identifierNodeColumn = identifierColumn || classLabel;
-            if (columnNodeByTableColumn[classMapping.table + "." + identifierNodeColumn]) {
+            if (self.getColumnNode(mappingGraph, classMapping.table, identifierNodeColumn)) {
                 buildReport.notBuilt.push(classLabel + ": " + classMapping.table + "." + identifierNodeColumn + " already gives another class");
                 return;
             }
@@ -919,6 +918,12 @@ var Semantizer_MappingBuild = (function () {
             addEdge(edge);
         });
         return mappingGraph;
+    };
+
+    // the column node of a table, its table node aside
+    self.getColumnNode = function (mappingGraph, table, column) {
+        var columnNode = mappingGraph.nodes.find((node) => node.data.type != "Table" && node.data.dataTable == table && node.data.id == column) || null;
+        return columnNode;
     };
 
     self.showBuildReport = function (buildReport) {

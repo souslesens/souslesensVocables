@@ -317,7 +317,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentStepProposals = null;
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = null;
-        Semantizer_Relations.relationsByEdgeId = {};
+        Semantizer_Relations.relationEdges = [];
         Semantizer_Relations.classNodeIdByClassLabel = {};
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();

@@ -93,13 +93,11 @@ var Semantizer_AllProposalsTable = (function () {
     // the edge of the relation drawing the pointed option, under its superclass assumption, else its first edge: a
     // decided relation draws only its decided option
     self.showRelationProposalCard = function (relation, pointedPropertyOption) {
-        var edgesOfRelation = Semantizer_Relations.relationEdges.filter((candidateEdge) =>
-            Semantizer_Relations.relationsByEdgeId[candidateEdge.id].some((edgeRelation) => edgeRelation.id == relation.id),
-        );
+        var edgesOfRelation = Semantizer_Relations.relationEdges.filter((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
         var pointedEdge = !pointedPropertyOption
             ? null
             : edgesOfRelation.find(function (candidateEdge) {
-                  var candidateEdgeRelation = Semantizer_Relations.relationsByEdgeId[candidateEdge.id].find((edgeRelation) => edgeRelation.id == relation.id);
+                  var candidateEdgeRelation = candidateEdge.relations.find((edgeRelation) => edgeRelation.id == relation.id);
                   var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(candidateEdgeRelation, candidateEdge.superClassAssumption);
                   var isPointedOptionOnEdge = edgePropertyOptions.some((option) => option.propertyIri == pointedPropertyOption.propertyIri);
                   return isPointedOptionOnEdge;
@@ -108,9 +106,9 @@ var Semantizer_AllProposalsTable = (function () {
         if (!relationEdge) {
             return UI.message(relation.fromClass + " -> " + relation.toClass + " is no longer in the proposals");
         }
-        Semantizer_Relations.focusClassRelations(Semantizer_Relations.classNodeIdByNodeId[relationEdge.from]);
+        Semantizer_Relations.focusClassRelations(relationEdge.from);
         Semantizer_RelationCard.showRelationCard({ id: relationEdge.id });
-        Semantizer_RelationCard.currentRelationCard.relation = Semantizer_Relations.relationsByEdgeId[relationEdge.id].find((edgeRelation) => edgeRelation.id == relation.id);
+        Semantizer_RelationCard.currentRelationCard.relation = relationEdge.relations.find((edgeRelation) => edgeRelation.id == relation.id);
         Semantizer_RelationCard.currentRelationCard.pointedPropertyIri = pointedPropertyOption ? pointedPropertyOption.propertyIri : null;
         Semantizer_RelationCard.renderRelationCard();
     };

@@ -580,7 +580,8 @@ var Semantizer = (function () {
             if (!savedLink) {
                 return self.closeCard();
             }
-            var arrowLinks = Object.values(Semantizer_Relations.relationsByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
+            var savedLinkEdge = Semantizer_Relations.relationEdges.find((relationEdge) => relationEdge.relations.indexOf(savedLink) > -1);
+            var arrowLinks = savedLinkEdge ? savedLinkEdge.relations : null;
             Semantizer_RelationCard.currentRelationCard = { relation: savedLink, edgeRelations: arrowLinks, superClassAssumption: Semantizer_RelationCard.currentRelationCard.superClassAssumption };
             return Semantizer_RelationCard.renderRelationCard();
         }

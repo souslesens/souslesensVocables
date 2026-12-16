@@ -13,7 +13,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
         self.popupMenuProposalItem = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an edge drawing several relations, the one open on the card, else the first
-        var edgeRelations = nodeOrEdge ? Semantizer_Relations.relationsByEdgeId[nodeOrEdge.id] || [] : [];
+        var edgeRelations = nodeOrEdge && nodeOrEdge.data && nodeOrEdge.data.relations ? nodeOrEdge.data.relations : [];
         var cardRelation = Semantizer_RelationCard.currentRelationCard ? Semantizer_RelationCard.currentRelationCard.relation : null;
         self.popupMenuRelation = edgeRelations.indexOf(cardRelation) > -1 ? cardRelation : edgeRelations[0] || null;
         self.popupMenuEdgeId = nodeOrEdge ? nodeOrEdge.id : null;
@@ -55,7 +55,7 @@ var Semantizer_GraphPopupMenu = (function () {
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = {
             relation: self.popupMenuRelation,
-            edgeRelations: Semantizer_Relations.relationsByEdgeId[relationEdge.id],
+            edgeRelations: relationEdge.relations,
             superClassAssumption: relationEdge.superClassAssumption,
         };
         Semantizer_RelationCard.renderRelationCard();

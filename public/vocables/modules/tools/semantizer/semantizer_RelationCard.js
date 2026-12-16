@@ -20,16 +20,15 @@ var Semantizer_RelationCard = (function () {
             Semantizer_Relations.focusClassRelations(null);
             return;
         }
-        var clickedClassNodeId = Semantizer_Relations.classNodeIdByNodeId[clickedNodeOrEdgeId];
-        if (clickedClassNodeId) {
-            Semantizer_Relations.focusClassRelations(clickedClassNodeId);
-            return;
-        }
-        var edgeRelations = Semantizer_Relations.relationsByEdgeId[clickedNodeOrEdgeId];
-        if (!edgeRelations) {
+        if (Semantizer.stepGraph.data.nodes.get(clickedNodeOrEdgeId)) {
+            Semantizer_Relations.focusClassRelations(clickedNodeOrEdgeId);
             return;
         }
         var clickedRelationEdge = Semantizer_Relations.relationEdges.find((relationEdge) => relationEdge.id == clickedNodeOrEdgeId);
+        if (!clickedRelationEdge) {
+            return;
+        }
+        var edgeRelations = clickedRelationEdge.relations;
         Semantizer_Classes.currentClassCard = null;
         self.currentRelationCard = { relation: edgeRelations[0], edgeRelations: edgeRelations, superClassAssumption: clickedRelationEdge.superClassAssumption };
         // a click on an edge both of whose classes are decided chooses its property, its card on the right click

@@ -48,10 +48,7 @@ var Semantizer_Mapping = (function () {
         if (Semantizer_MappingCard.currentMappingCard) {
             return self.drawMappingClassGraph();
         }
-        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
-            Semantizer.stepGraph.network.destroy();
-        }
-        Semantizer.stepGraph = null;
+        self.destroyStepGraph();
         // the class with the most columns to choose first
         var sortedClassMappings = Semantizer.currentStepProposals.classMappings.slice();
         sortedClassMappings.sort(
@@ -72,6 +69,14 @@ var Semantizer_Mapping = (function () {
             classMappingTable.append(classRow);
         });
         $("#" + Semantizer.graphDivId).append($("<div id='semantizer_mappingList'>").append(classMappingTable));
+    };
+
+    // the graph drawn before, its legend kept: the class list and the class graph replace it
+    self.destroyStepGraph = function () {
+        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
+            Semantizer.stepGraph.network.destroy();
+        }
+        Semantizer.stepGraph = null;
     };
 
     // its property or else its kind
@@ -361,9 +366,7 @@ var Semantizer_Mapping = (function () {
             x: classX,
             y: layout.classY,
         });
-        if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
-            Semantizer.stepGraph.network.destroy();
-        }
+        self.destroyStepGraph();
         $("#semantizer_mappingList").remove();
         var graphOptions = { visjsOptions: { physics: { enabled: false }, interaction: { hover: true } } };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);

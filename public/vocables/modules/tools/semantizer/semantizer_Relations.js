@@ -679,9 +679,9 @@ var Semantizer_Relations = (function () {
         $("#semantizer_relationEdgePopup").css("display", "none");
     };
 
-    // a relation of the step shown, null once it is no longer in the proposals
+    // a relation of step 4, null once it is no longer in the proposals; the ontology step reads it too
     self.getRelation = function (relationId) {
-        var relations = Semantizer.currentStepProposals.links || [];
+        var relations = (Semantizer.decidedSemantizer.links || {}).links || [];
         var relation = relations.find((candidateRelation) => candidateRelation.id == relationId) || null;
         return relation;
     };

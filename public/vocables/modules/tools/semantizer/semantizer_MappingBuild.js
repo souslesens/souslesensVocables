@@ -306,7 +306,7 @@ var Semantizer_MappingBuild = (function () {
                             classTriples.push({ subject: classTriples[0].subject, predicate: "skos:definition", object: Sparql_common.formatStringForTriple(plannedClass.definition) + "@en" });
                         }
                         return Lineage_createResource.writeResource(source, classTriples, function (error, createdIri) {
-                            self.registerWrittenResource(newResource, resourceIriByLabel, buildReport, error, createdIri, callbackEach);
+                            self.registerWrittenResource(error, createdIri, newResource, resourceIriByLabel, buildReport, callbackEach);
                         });
                     }
                     // written as createResource_bot writes a datatype property
@@ -319,11 +319,11 @@ var Semantizer_MappingBuild = (function () {
                     ];
                     Sparql_generic.insertTriples(source, propertyTriples, null, function (error) {
                         if (error) {
-                            return self.registerWrittenResource(newResource, resourceIriByLabel, buildReport, error, null, callbackEach);
+                            return self.registerWrittenResource(error, null, newResource, resourceIriByLabel, buildReport, callbackEach);
                         }
                         var addedModelProperties = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: newResource.label, range: propertyRange } } };
                         OntologyModels.updateModel(source, addedModelProperties, {}, function (error) {
-                            self.registerWrittenResource(newResource, resourceIriByLabel, buildReport, error, propertyIri, callbackEach);
+                            self.registerWrittenResource(error, propertyIri, newResource, resourceIriByLabel, buildReport, callbackEach);
                         });
                     });
                 },
@@ -335,7 +335,7 @@ var Semantizer_MappingBuild = (function () {
     };
 
     // a class or datatype property written by writeNewResources: its IRI kept for the next resources, its label reported
-    self.registerWrittenResource = function (newResource, resourceIriByLabel, buildReport, error, createdIri, callbackEach) {
+    self.registerWrittenResource = function (error, createdIri, newResource, resourceIriByLabel, buildReport, callbackEach) {
         if (error) {
             return callbackEach(newResource.label + ": " + AIColumnClassSuggestion.getErrorText(error));
         }

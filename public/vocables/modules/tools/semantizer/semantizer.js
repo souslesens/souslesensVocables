@@ -230,7 +230,6 @@ var Semantizer = (function () {
         cardDiv.dialog("moveToTop");
     };
 
-    // no card is open any more
     self.closeCard = function () {
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentRelationCard = null;

@@ -45,7 +45,9 @@ var Semantizer_Mapping = (function () {
 
     // the list of the classes while none is open, the mapping of the class open otherwise
     self.drawMappingGraph = function () {
-        if (Semantizer_MappingCard.currentMappingCard) {
+        var mappingCard = Semantizer_MappingCard.currentMappingCard;
+        // a class mapping gone with the last change: refreshMappingCard closes its card after this draw
+        if (mappingCard && Semantizer_MappingCard.getClassMapping(mappingCard.classId)) {
             return self.drawMappingClassGraph();
         }
         self.destroyStepGraph();
@@ -125,12 +127,13 @@ var Semantizer_Mapping = (function () {
         // the groups of a table in this order, the columns of another class and the implicit classes last
         var orderedGroupIds = ["text", "dates", "numbers", "booleans", "urls"];
         shownTableViews.forEach(function (tableView) {
+            var rankByGroupId = {};
             tableView.groups.forEach(function (group) {
                 var groupRank = orderedGroupIds.indexOf(group.groupId);
                 var lastRank = group.groupId == "implicit" ? orderedGroupIds.length + 1 : orderedGroupIds.length;
-                group.rank = groupRank > -1 ? groupRank : lastRank;
+                rankByGroupId[group.groupId] = groupRank > -1 ? groupRank : lastRank;
             });
-            tableView.groups.sort((firstGroup, secondGroup) => firstGroup.rank - secondGroup.rank);
+            tableView.groups.sort((firstGroup, secondGroup) => rankByGroupId[firstGroup.groupId] - rankByGroupId[secondGroup.groupId]);
         });
         var mappingView = { tableViews: shownTableViews, otherKindColumnCount: otherKindColumnCount, leftOutColumns: leftOutColumns };
         return mappingView;

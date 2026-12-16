@@ -137,13 +137,13 @@ flowchart TD
     readSchema -->|yes, no rows| file
     live & file --> schema[schema<br/>columns, primaryKeys, foreignKeys, comments<br/>indexed by table and by table.column]:::program
 
-    schema --> saved{aiKeys saved<br/>in the mapping?}
+    schema --> saved{semantizer saved<br/>in the mapping?}
     saved -->|complete| reuse[Reused as they are]:::program
     saved -->|tableGroups or<br/>masterDataGuess missing| complete[Only the missing steps run]:::ai
     saved -->|none| detect[Key detection<br/>see next section]:::ai
     detect <--> checks[(databaseChecks.json<br/>data/semanticVirtualDB/database/<br/>samples, profiles, pair measures)]
-    complete & detect --> write[(aiKeys written<br/>in the mapping file)]
-    reuse & write --> merged[addAiKeysToSchema<br/>AI keys added to the schema,<br/>a declared key always wins]:::program
+    complete & detect --> write[(semantizer written<br/>in the mapping file)]
+    reuse & write --> merged[addProposedKeysToSchema<br/>AI keys added to the schema,<br/>a declared key always wins]:::program
     merged --> prompts[Database text of every prompt<br/>describeKeyedDatabase]:::program
     start -.->|progress, socket aiKeyDetection| open
 
@@ -158,12 +158,14 @@ flowchart TD
 | `columnsByTable`, `columnsByQualifiedName` | the same columns indexed by table and by `table.column` | memory |
 | `tableInspections` | per table: 5 sample rows as text, and per column the filled count and the distinct count | `databaseChecks.json` |
 | `databaseChecks` | `inspectionsByTable`, and `overlapsByPairKey`: the shared distinct values of each measured pair | `data/semanticVirtualDB/<database>/databaseChecks.json` |
-| `aiKeys` (keys part) | `primaryKeys` [table, columns, reason], `tablesWithoutIdentifier` [table, columns, reason], `foreignKeys` [table, column, referenced table, referenced column], `tableGroups` [table, group, reason] | mapping file of the source |
+| `semantizer.aiProposals` (keys part) | `primaryKeys` [table, columns, reason], `tablesWithoutIdentifier` [table, columns, reason], `foreignKeys` [table, column, referenced table, referenced column], `rejectedPairs` (refused by the model), `tableGroups` [table, group, reason] | mapping file of the source |
+| `semantizer.computed` (keys part) | `rejectedPairs` refused by a check of the code, `repeatedValueChecks` {table: what reading the repeated values of its primary key showed} | mapping file of the source |
 | database text of the prompts | each table with its columns, types, keys declared and AI, comments, then the tables pointing at each table and the tables without identifier | built for each prompt |
 
 - **A declared key always wins.** An AI primary key is kept only for a table that declares none, an AI foreign key only
   for a column that declares none.
-- **Deleting the keys** (`DELETE /tableKeys`) removes `aiKeys` from the mapping, every guess included: the next
+- **Deleting the keys** (`DELETE /tableKeys`) removes the `semantizer` from the mapping, every guess included, the
+  readings of the tables kept: the next
   opening of the database detects them again from scratch. The measures of `databaseChecks.json` stay.
 - A detection that failed is not run again before the server restarts.
 
@@ -182,7 +184,7 @@ flowchart TD
     d --> r[6. Repeated identifiers<br/>rows sharing a value of a chosen PK<br/>read, then judged: one object or not]:::ai
     r --> g[7. Table groups<br/>code tables, computed tables]:::ai
     g --> st1[8. Step 1: master data]:::ai
-    st1 --> save[(9. Saved in aiKeys)]
+    st1 --> save[(9. Saved in the semantizer)]
     classDef program fill:#eeeeee,stroke:#888888
     classDef ai fill:#dbe8ff,stroke:#4a6fd0
 ```
@@ -216,7 +218,7 @@ flowchart TD
     r --> t[3. layOutReadings: one agent per master data, all at once<br/>prompt master_data_readings.md<br/>up to 6 run_sql to test its readings,<br/>looking for rows that contradict them<br/>answers 1 to 3 readings]:::ai
     t --> c[4. classifyClasses: one call for all<br/>prompt master_data_classification.md<br/>+ upper ontology classes, most specific first<br/>existing class, or new class with<br/>up to 3 superclass options adding up to 100,<br/>a split when two readings fall in disjoint branches]:::ai
     c -->|entries refused| c2[asked again once,<br/>then unclassified]:::ai
-    c --> s[(masterDataGuess<br/>written in aiKeys)]
+    c --> s[(masterData<br/>written in semantizer.aiProposals)]
     c2 --> s
     s --> u[Card of each master data:<br/>choose the reading and the superclass,<br/>or leave it to the links of step 4]:::user
     u --> next[Decisions feed step 2,<br/>and a change is carried<br/>to the guesses already made]:::program
@@ -229,10 +231,10 @@ flowchart TD
 | Structure | Fields |
 |---|---|
 | `masterDataGuess` | `domain`, `masterData` [entries], `classificationByClass` {class key: classification}, `model`, `guessedAt`, `changeLog` |
-| entry | `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `classification`, `decision` |
-| reading | `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
-| classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
-| decision | `readingIndex`, `superClassId`; or `isLeftToLinks` when the user lets the relations of step 4 settle the superclass |
+| entry | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
+| reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
+| classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
+| decision | `status` (`retained`, `replaced` when what is chosen is the user's), `readingId`, `superClassId`; or `isLeftToLinks` when the user lets the relations of step 4 settle the superclass; null while undecided |
 
 - **What the master data are** is set by the rules of the `master-data` skill: the objects the business transacts with
   or manages, not transactional nor reference data, one entry per object even over several tables, labelled by its
@@ -242,8 +244,9 @@ flowchart TD
   contradict is dropped or kept with the contradiction said in `inData`. Its example is the rows of a query the agent
   really ran.
 - **Readings share one class.** The superclass the user picks settles which reading holds.
-- **A change made after step 2 is guessed** (a class renamed, removed, its tables changed) is carried to the guesses of
-  the next steps: renamed or removed in step 3 and in the links of step 4, without guessing them again.
+- **The next steps name a class by its id.** A class renamed or removed after step 2 is guessed shows renamed or gone in
+  step 3 and in the links of step 4 at once, without guessing them again; a change of its tables computes the links
+  again.
 - **On failure** (ontologies not prepared, model error, classification refused) the step is only logged on the server
   and `masterDataGuess` stays empty; it is asked again at the next opening, after a server restart.
 
@@ -275,7 +278,7 @@ flowchart TD
     k -->|180 or less| f[4. readFittingPropertiesByClassPair<br/>per pair of upper classes, both ways,<br/>the properties whose domain and range fit,<br/>read by OntologyModels as the plugin does,<br/>10 pairs at a time]:::program
     f --> p[5. One AI call, link_properties.md<br/>+ object properties of the upper ontologies<br/>+ domain + each link with its evidence<br/>and, per combination, the allowed properties]:::ai
     p --> r[6. readPropertyOptions<br/>an option outside the allowed properties dropped,<br/>at most 3 per combination,<br/>cardinality one or several unless the key is declared]:::program
-    r --> s[(linksGuess<br/>written in aiKeys)]
+    r --> s[(links<br/>written in semantizer.aiProposals)]
     s --> u[Links graph: you pick the property of each link,<br/>or choose a superclass of a class as a trial]:::user
     u -->|superclass decided| g[Links of that class with no option fitting<br/>the two decided superclasses<br/>are asked again to the AI, the others keep theirs]:::ai
     g --> s
@@ -287,11 +290,11 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `linksGuess` | `links`, `entriesGuessedFrom` (class and decision of each entry the guess was built from), `model`, `guessedAt`, `changeLog` |
-| link | `id`, `fromClass`, `toClass`, `viaEvent` (the association it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
+| `linksGuess` | `links`, `model`, `guessedAt`, `changeLog` |
+| link | `id` (kept when the links are computed again), `fromClass`, `toClass`, `viaEvent` (the association it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
 | `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `foundInData` (AI key), `multiplicities` (declared key only) |
-| property option | `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
-| decision | `propertyIri` |
+| property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
+| decision | `status`, `propertyIri` |
 
 - **Which classes are linked is never an AI choice.** A link needs a key or a shared row in the database.
 - **The AI chooses only among allowed properties.** Domain and range are checked before the call, and an option
@@ -326,7 +329,7 @@ flowchart TD
     pr --> ev[4. readColumnEvidence, per table<br/>row count, filled and distinct count per column,<br/>5 sample rows, the 6 most frequent values<br/>when a column has 50 distinct values or less]:::program
     ev --> m[5. One AI call per class, 3 at a time<br/>mapping_guess.md + domain + class and its superclass<br/>+ table and identifier + resources of the row<br/>+ evidence of each column + properties available]:::ai
     m --> rd[6. readClassMapping<br/>the instance: identifier columns, URI type, label column<br/>per column: options of the 9 kinds,<br/>an option that does not fit keeps a problem,<br/>a column the AI forgot is left unmapped]:::program
-    rd --> s[(mappingGuess<br/>written in aiKeys)]
+    rd --> s[(mapping<br/>written in semantizer.aiProposals)]
     bn --> s
     s --> u[Card of each class: you choose the instance<br/>and the option of each column]:::user
 
@@ -337,13 +340,13 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `mappingGuess` | `classMappings`, `classesWithoutTables`, `entriesGuessedFrom`, `model`, `guessedAt`, `changeLog` |
+| `mappingGuess` | `classMappings`, `classesWithoutTables` (computed on read), `model`, `guessedAt`, `changeLog` |
 | class mapping | `classLabel`, `table`, `otherTables`, `isImplicit`, `identifierColumns` (the primary key found before), `rowResources` [{`classLabel`, `via`}], `instance`, `columnMappings`, `unmappedColumns`, `error`, `decision` |
 | `instance` | `identifierColumns`, `uriType` (`fromLabel`, `blankNode` or `randomIdentifier`), `prefixURI`, `labelColumn`, `reason` |
-| column mapping | `columns` (one or several read together), `reason`, `evidences`, `options`, `decision` |
+| column mapping | `columns` (one or several read together), `reason`, `evidences` (stored once per table in `semantizer.computed.columnEvidences`), `options`, `decision` |
 | column evidence | `column`, `type`, `rowCount`, `filledCount`, `distinctCount`, `frequentValues` [{`value`, `rowCount`}], `sampleValues`; `isSchemaOnly` for a schema file |
-| option | `kind`, `propertyIri`, `propertyLabel`, `propertySource`, `newPropertyName`, `onClass` (the class of the row it goes on), `range`, `dateFormat`, `detail`, `probability`, `problem` |
-| decision | class: `instance` {`identifierColumns`, `uriType`, `prefixURI`, `suffixURI`, `labelColumn`}; column: `optionIndex` |
+| option | `id`, `kind`, `propertyIri`, `propertyLabel`, `propertySource`, `newPropertyName`, `onClass` (the class of the row it goes on), `range`, `dateFormat`, `detail`, `probability`, `problem` |
+| decision | class: `status`, `instance` {`identifierColumns`, `uriType`, `prefixURI`, `suffixURI`, `labelColumn`}; column: `optionId` |
 
 The 6 kinds of option: `existingProperty`, `newProperty`, `subclassPerValue`, `implicitClass` (code lists included),
 `unmapped`, `other`.
@@ -389,7 +392,7 @@ flowchart LR
     routes --> engine
     engine --> llm
     engine --> db
-    engine -->|aiKeys| file
+    engine -->|semantizer| file
     engine -->|read upper ontologies| store
     engine -.->|step progress| socket -.-> page
     build -->|new classes and properties| store
@@ -409,7 +412,8 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
 | Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
-| Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of `aiKeys` that every step uses |
+| Server  | `keyDetection.js`                              | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
+| Server  | `semantizerView.js`                            | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied   |
 | Server  | `masterData.js`                                | Steps 1 and 2 (master data, important classes) and every change of a guess, from a card or from the chat                                              |
 | Server  | `linksGuess.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
 | Server  | `mappingGuess.js`                              | Step 6: how each row and each column of a table becomes RDF                                                                                           |
@@ -464,7 +468,7 @@ flowchart TD
 Steps 1 to 3 differ by their first prompt only (`master_data_guess.md`, `important_classes_guess.md`,
 `events_guess.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
 nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
-of each link. A step that runs long reads `aiKeys` again right before writing its guess, so a change made meanwhile
+of each link. A step that runs long reads the semantizer again right before writing its guess, so a change made meanwhile
 from a card or the chat is kept.
 
 ### Steps 1 to 3: guessing classes
@@ -477,7 +481,7 @@ flowchart TD
     read --> readings[3. layOutReadings<br/>one agent per entry, all at once<br/>up to 6 SQL queries each<br/>up to 3 readings: what a row denotes]
     readings --> classify[4. classifyClasses<br/>one call for every class<br/>existing class of the upper ontologies,<br/>or new class with superclass options<br/>and probabilities]
     classify -->|refused entries| again[asked again once] --> unclassified[still refused:<br/>unclassified]
-    classify --> saved[guess written in aiKeys]
+    classify --> saved[guess written in semantizer.aiProposals]
     saved --> user[User decides on the card:<br/>reading + superclass]
 ```
 
@@ -495,21 +499,32 @@ flowchart TD
 
 ## Where the state lives
 
-Everything the AI guessed and the user decided is stored in the mapping file of the source, under
-`options.config.databaseSources[databaseId].aiKeys`.
+Everything the AI proposed and the user decided is stored in the mapping file of the source, under
+`options.config.databaseSources[databaseId].semantizer`.
 
 ```mermaid
 flowchart LR
-    aiKeys[aiKeys] --> keysFound[primaryKeys<br/>foreignKeys<br/>tablesWithoutIdentifier<br/>tableGroups]
-    aiKeys --> g1[masterDataGuess]
-    aiKeys --> g2[importantClassesGuess]
-    aiKeys --> g3[eventsGuess]
-    aiKeys --> g4[linksGuess]
-    aiKeys --> g6[mappingGuess]
+    semantizer[semantizer] --> computed[computed<br/>facts read by the code:<br/>rejectedPairs, repeatedValueChecks,<br/>columnEvidences]
+    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, events,<br/>links, mapping]
+    semantizer --> userAdditions[userAdditions<br/>classes, links and local classes<br/>the user added]
+    semantizer --> changeLog[changeLog<br/>every change, with its step]
 ```
 
-A guess holds the proposals of the AI and, on each entry, the decision of the user. The file is read again right before
-each write and written whole, through a temporary file renamed in place.
+- **A proposal is never changed by the user.** What the user does on an item of the AI goes in its `decision`: the
+  `status` (`retained`, `replaced` when the choice is outside the options of the AI, `deleted`), what is `retained`, by
+  id, and his edits (a label, a definition, the tables, the readings and the options he added or removed).
+- **What the user adds** goes in `userAdditions`, with the shape of an item of the AI, edited in place, removed when
+  deleted.
+- **Everything is named by id**: classes, readings, options, links. The later steps name a class by its id, so a
+  renamed class keeps its links and its mapping.
+- **A step guessed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a link
+  whose class is gone, which is dropped and said.
+- **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
+  chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterDataGuess`, `importantClassesGuess`,
+  `eventsGuess`, `linksGuess`, `mappingGuess`, with the items deleted left out and the additions of the user after
+  those of the AI.
+- **Only the server writes it.** The file is read again right before each write and written whole, through a temporary
+  file renamed in place; the save of MappingModeler copies the semantizer of the file, never the one the page loaded.
 
 The progress of a running step is not stored: it goes to the page through the socket channel `aiKeyDetection`.
 

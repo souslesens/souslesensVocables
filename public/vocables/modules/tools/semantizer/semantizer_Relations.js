@@ -10,9 +10,7 @@ import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 var Semantizer_Relations = (function () {
     var self = {};
 
-    self.classNodeIdByClassLabel = {};
-    // the edges with their full label, and the class whose relations are shown
-    self.relationEdges = [];
+    // the class whose relations are shown
     self.focusedClassNodeId = null;
     // the edge whose relations the hover popup shows, and the hide of the popup pending, if any
     self.relationEdgePopupEdgeId = null;
@@ -60,7 +58,6 @@ var Semantizer_Relations = (function () {
         var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
         var classLegendItem = Semantizer_Classes.getLegendItem("Class");
         var graphClasses = [];
-        self.classNodeIdByClassLabel = {};
         self.decidedSuperClassByClassLabel = {};
         self.superClassOptionsByClassLabel = {};
         Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
@@ -72,10 +69,9 @@ var Semantizer_Relations = (function () {
                 var classification = Semantizer_Classes.getSuperClassProposals(proposalItem);
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 // several proposal items may be taken as the same class: one node
-                if (self.classNodeIdByClassLabel[classLabel]) {
+                if (graphClasses.some((graphClass) => graphClass.label == classLabel)) {
                     return;
                 }
-                self.classNodeIdByClassLabel[classLabel] = "class|" + classLabel;
                 var parentOptions = classification.parentOptions || [];
                 var decidedParent = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
                 if (decidedParent) {
@@ -90,7 +86,6 @@ var Semantizer_Relations = (function () {
                 graphClasses.push({
                     label: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
-                    isEvent: stepName == "events",
                     stepName: stepName,
                     ringRank: ringOrderByStepName.indexOf(stepName),
                     // a proposal item left open until step 4 is undecided
@@ -99,14 +94,17 @@ var Semantizer_Relations = (function () {
                 });
             });
         });
-        var relations = (Semantizer.currentStepProposals.links || []).filter((relation) => self.classNodeIdByClassLabel[relation.fromClass] && self.classNodeIdByClassLabel[relation.toClass]);
+        var drawnClassLabels = graphClasses.map((graphClass) => graphClass.label);
+        var stepRelations = (Semantizer.decidedSemantizer.links || {}).links || [];
+        var relations = stepRelations.filter((relation) => drawnClassLabels.indexOf(relation.fromClass) > -1 && drawnClassLabels.indexOf(relation.toClass) > -1);
         var ringPositionByClassLabel = self.placeClassesOnRings(graphClasses, relations);
 
         var nodes = [];
         var edges = [];
         graphClasses.forEach(function (graphClass) {
-            var classNodeId = self.classNodeIdByClassLabel[graphClass.label];
-            var classKindKey = graphClass.isEvent ? "orchestrationClass" : graphClass.stepName;
+            var classNodeId = self.getClassNodeId(graphClass.label);
+            var isEventClass = graphClass.stepName == "events";
+            var classKindKey = isEventClass ? "orchestrationClass" : graphClass.stepName;
             var classPosition = ringPositionByClassLabel[graphClass.label];
             nodes.push({
                 id: classNodeId,
@@ -115,7 +113,7 @@ var Semantizer_Relations = (function () {
                 color: Semantizer_Classes.classColorByStep[graphClass.stepName],
                 x: classPosition.x,
                 y: classPosition.y,
-                borderWidth: graphClass.isEvent ? 3 : 1,
+                borderWidth: isEventClass ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
                 widthConstraint: self.superClassOptionsByClassLabel[graphClass.label]
                     ? { minimum: self.getLabelWidth(graphClass.nodeLabel, self.nodeLabelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
@@ -125,6 +123,7 @@ var Semantizer_Relations = (function () {
                 data: {
                     id: classNodeId,
                     label: graphClass.nodeLabel,
+                    classLabel: graphClass.label,
                     type: "Class",
                     legendKeys: graphClass.isDecided ? [classKindKey] : [classKindKey, "undecidedClass"],
                     ringPosition: classPosition,
@@ -161,16 +160,14 @@ var Semantizer_Relations = (function () {
                 }),
             );
         });
-        self.relationEdges = Object.values(relationEdgeIndex.relationEdgeById);
+        var relationEdges = Object.values(relationEdgeIndex.relationEdgeById);
         // several keys joining the same two classes may carry different relations: their edges name their tables
         var relationCountByClassPair = {};
         relations.forEach(function (relation) {
-            var classPair = [relation.fromClass, relation.toClass];
-            classPair.sort();
-            var classPairId = classPair.join(">");
+            var classPairId = self.getClassPairId(relation.fromClass, relation.toClass);
             relationCountByClassPair[classPairId] = (relationCountByClassPair[classPairId] || 0) + 1;
         });
-        self.relationEdges.forEach(function (relationEdge) {
+        relationEdges.forEach(function (relationEdge) {
             var edgeRelations = relationEdge.relations;
             var labelOption = relationEdge.decidedPropertyOption || relationEdge.bestPropertyOption;
             var probabilityText = labelOption && !relationEdge.decidedPropertyOption ? " " + labelOption.probability + "%" : "";
@@ -182,14 +179,14 @@ var Semantizer_Relations = (function () {
                 propertyText = relationEdge.superClassAssumption.superClass;
             }
             var superClassText = relationEdge.superClassAssumption && !isOpenSuperClassEdge ? " (" + relationEdge.superClassAssumption.superClass + ")" : "";
-            var classPair = [edgeRelations[0].fromClass, edgeRelations[0].toClass];
-            classPair.sort();
-            var isSharedClassPair = edgeRelations.length == 1 && relationCountByClassPair[classPair.join(">")] > 1;
-            var isAgainstForeignKey = relationEdge.from != self.classNodeIdByClassLabel[edgeRelations[0].fromClass];
+            var isSharedClassPair = edgeRelations.length == 1 && relationCountByClassPair[self.getClassPairId(edgeRelations[0].fromClass, edgeRelations[0].toClass)] > 1;
+            var isAgainstForeignKey = relationEdge.from != self.getClassNodeId(edgeRelations[0].fromClass);
             var tablesText = isSharedClassPair ? "\n" + self.getRelationTablesText(edgeRelations[0], isAgainstForeignKey) : "";
             relationEdge.label = propertyText + superClassText + (edgeRelations.length > 1 ? ", " + edgeRelations.length + " relations" : "") + tablesText;
-            var joinKind = joinKindOrder.find((orderedJoinKind) => relationEdge.joinKinds.indexOf(orderedJoinKind) > -1);
+            var edgeJoinKinds = edgeRelations.map(self.getRelationJoinKind);
+            var joinKind = joinKindOrder.find((orderedJoinKind) => edgeJoinKinds.indexOf(orderedJoinKind) > -1);
             relationEdge.joinKind = joinKind;
+            var classPairEdgeIds = relationEdgeIndex.edgeIdsByClassPair[self.getClassPairId(relationEdge.from, relationEdge.to)];
             edges.push({
                 id: relationEdge.id,
                 from: relationEdge.from,
@@ -200,13 +197,11 @@ var Semantizer_Relations = (function () {
                 color: self.relationEdgeStyle.fadedColor,
                 arrows: { to: { enabled: true, type: "arrow" } },
                 // the edges of one pair of classes bend apart, each a little more than the one before
-                smooth:
-                    relationEdge.classPairEdgeIds.length > 1
-                        ? { type: "curvedCW", roundness: self.relationEdgeStyle.oppositeRoundness * (relationEdge.classPairEdgeIds.indexOf(relationEdge.id) + 1) }
-                        : false,
+                smooth: classPairEdgeIds.length > 1 ? { type: "curvedCW", roundness: self.relationEdgeStyle.oppositeRoundness * (classPairEdgeIds.indexOf(relationEdge.id) + 1) } : false,
                 // along its line: the labels of the edges of one pair of classes lie side by side, as their curves
                 font: { color: self.relationEdgeStyle.color, background: self.relationEdgeStyle.labelBackground, align: "middle" },
-                data: { id: relationEdge.id, relations: relationEdge.relations },
+                // its full label too: the label drawn is cleared outside a focus
+                data: relationEdge,
             });
         });
         if (Semantizer.stepGraph && Semantizer.stepGraph.network) {
@@ -228,7 +223,7 @@ var Semantizer_Relations = (function () {
             // vis hovers an edge only on its line, never on its label
             $(stepGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
                 var hoveredEdgeId = self.getShownRelationEdgeAt({ x: event.offsetX, y: event.offsetY });
-                var hoveredEdge = self.relationEdges.find((relationEdge) => relationEdge.id == hoveredEdgeId);
+                var hoveredEdge = self.getRelationEdges().find((relationEdge) => relationEdge.id == hoveredEdgeId);
                 // a green edge, both classes decided, is chosen by a click
                 if (!hoveredEdge || !hoveredEdge.superClassAssumption) {
                     return self.scheduleRelationEdgePopupHide();
@@ -250,8 +245,8 @@ var Semantizer_Relations = (function () {
     self.addRelationToEdge = function (relationEdgeIndex, { relation, propertyOption, superClassAssumption, isDecided, isVague }) {
         // an edge points the way its property reads, against the foreign key for an inverse option
         var isInverse = Boolean(propertyOption) && propertyOption.inverse;
-        var fromNodeId = self.classNodeIdByClassLabel[isInverse ? relation.toClass : relation.fromClass];
-        var toNodeId = self.classNodeIdByClassLabel[isInverse ? relation.fromClass : relation.toClass];
+        var fromNodeId = self.getClassNodeId(isInverse ? relation.toClass : relation.fromClass);
+        var toNodeId = self.getClassNodeId(isInverse ? relation.fromClass : relation.toClass);
         var edgeId =
             fromNodeId +
             ">" +
@@ -260,9 +255,7 @@ var Semantizer_Relations = (function () {
             (propertyOption ? "|" + propertyOption.propertyIri + "|" + propertyOption.inverse : "") +
             (isVague ? "|vague" : "");
         if (!relationEdgeIndex.relationEdgeById[edgeId]) {
-            var classPair = [fromNodeId, toNodeId];
-            classPair.sort();
-            var classPairId = classPair.join(">");
+            var classPairId = self.getClassPairId(fromNodeId, toNodeId);
             if (!relationEdgeIndex.edgeIdsByClassPair[classPairId]) {
                 relationEdgeIndex.edgeIdsByClassPair[classPairId] = [];
             }
@@ -272,10 +265,8 @@ var Semantizer_Relations = (function () {
                 from: fromNodeId,
                 to: toNodeId,
                 superClassAssumption: superClassAssumption,
-                classPairEdgeIds: relationEdgeIndex.edgeIdsByClassPair[classPairId],
                 isVague: isVague,
                 relations: [],
-                joinKinds: [],
                 decidedPropertyOption: null,
                 bestPropertyOption: null,
                 isEveryRelationDecided: true,
@@ -284,7 +275,6 @@ var Semantizer_Relations = (function () {
         var relationEdge = relationEdgeIndex.relationEdgeById[edgeId];
         if (relationEdge.relations.indexOf(relation) < 0) {
             relationEdge.relations.push(relation);
-            relationEdge.joinKinds.push(self.getRelationJoinKind(relation));
         }
         if (!isDecided) {
             relationEdge.isEveryRelationDecided = false;
@@ -295,6 +285,29 @@ var Semantizer_Relations = (function () {
         if (propertyOption && !isDecided && (!relationEdge.bestPropertyOption || propertyOption.probability > relationEdge.bestPropertyOption.probability)) {
             relationEdge.bestPropertyOption = propertyOption;
         }
+    };
+
+    self.getClassNodeId = function (classLabel) {
+        var classNodeId = "class|" + classLabel;
+        return classNodeId;
+    };
+
+    // the same id for two classes, or two class nodes, either way
+    self.getClassPairId = function (firstClass, secondClass) {
+        var classPair = [firstClass, secondClass];
+        classPair.sort();
+        var classPairId = classPair.join(">");
+        return classPairId;
+    };
+
+    // the edges of the step 4 graph as drawRelationsGraph built them, none on another step
+    self.getRelationEdges = function () {
+        if (!Semantizer.stepGraph || !Semantizer.stepGraph.network) {
+            return [];
+        }
+        var relationVisEdges = Semantizer.stepGraph.data.edges.get({ filter: (edge) => Boolean(edge.data && edge.data.relations) });
+        var relationEdges = relationVisEdges.map((relationVisEdge) => relationVisEdge.data);
+        return relationEdges;
     };
 
     // the width of the longest line of a label drawn in a font, in canvas pixels
@@ -334,7 +347,7 @@ var Semantizer_Relations = (function () {
             .find(".semantizer-superClassButton")
             .each(function () {
                 var superClassButton = $(this);
-                var classNodeId = self.classNodeIdByClassLabel[superClassButton.data("classLabel")];
+                var classNodeId = self.getClassNodeId(superClassButton.data("classLabel"));
                 if (Semantizer.stepGraph.data.nodes.get(classNodeId).hidden) {
                     return superClassButton.hide();
                 }
@@ -459,8 +472,9 @@ var Semantizer_Relations = (function () {
         var superClassAssumptionLegendItems = [];
         var colorBySuperClassAssumptionId = {};
         var shownEdges = [];
+        var relationEdges = self.getRelationEdges();
         // every superclass an undecided class of a shown edge may take, drawn or not, so that its swatch matches its edges
-        self.relationEdges.forEach(function (relationEdge) {
+        relationEdges.forEach(function (relationEdge) {
             if (!self.isRelationEdgeOfClass(relationEdge, classNodeId)) {
                 return;
             }
@@ -482,7 +496,7 @@ var Semantizer_Relations = (function () {
                 });
             });
         });
-        var edgeUpdates = self.relationEdges.map(function (relationEdge) {
+        var edgeUpdates = relationEdges.map(function (relationEdge) {
             var isEdgeOfClass = self.isRelationEdgeOfClass(relationEdge, classNodeId);
             if (!classNodeId || isEdgeOfClass) {
                 legendKeys.add(relationEdge.joinKind);
@@ -612,9 +626,9 @@ var Semantizer_Relations = (function () {
     self.showRelationEdgePopup = function (edgeId, mouseEvent) {
         // in screen pixels off the mouse
         var popupMouseOffset = 8;
-        var relationEdge = self.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
-        var edgeRelations = relationEdge.relations;
-        var assumption = relationEdge.superClassAssumption;
+        var visEdge = Semantizer.stepGraph.data.edges.get(edgeId);
+        var edgeRelations = visEdge.data.relations;
+        var assumption = visEdge.data.superClassAssumption;
         var popup = $("#semantizer_relationEdgePopup");
         if (popup.length == 0) {
             popup = $("<div id='semantizer_relationEdgePopup' class='semantizer-relationEdgePopup'>").appendTo("body");
@@ -624,7 +638,7 @@ var Semantizer_Relations = (function () {
         popup.empty();
         if (assumption) {
             // the color focusClassRelations gave the edge, its swatch in the legend
-            var assumptionColor = Semantizer.stepGraph.data.edges.get(edgeId).color || self.relationEdgeStyle.color;
+            var assumptionColor = visEdge.color || self.relationEdgeStyle.color;
             var swatch = $("<span style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
             var superClassText = $("<b>").css("color", assumptionColor).text(self.getSuperClassProbabilityText(assumption));
             var classText = $("<span style='color:#777'>").text(" (" + assumption.class + ")");
@@ -989,7 +1003,7 @@ var Semantizer_Relations = (function () {
         var canvasTolerance = edgeHoverTolerance / network.getScale();
         var closestEdgeId = null;
         var closestDistance = canvasTolerance;
-        self.relationEdges.forEach(function (relationEdge) {
+        self.getRelationEdges().forEach(function (relationEdge) {
             var visEdge = network.body.edges[relationEdge.id];
             if (!visEdge || visEdge.options.hidden || !visEdge.connected) {
                 return;

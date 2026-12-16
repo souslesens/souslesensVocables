@@ -317,8 +317,6 @@ var Semantizer_DataInput = (function () {
         self.currentDatabaseColumns = null;
         Semantizer.decidedSemantizer = null;
         Semantizer.currentStepProposals = null;
-        Semantizer_Relations.relationEdges = [];
-        Semantizer_Relations.classNodeIdByClassLabel = {};
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);

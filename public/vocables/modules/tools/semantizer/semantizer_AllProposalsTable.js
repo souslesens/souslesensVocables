@@ -85,7 +85,7 @@ var Semantizer_AllProposalsTable = (function () {
     // the edge of the relation drawing the pointed option, under its superclass assumption, else its first edge: a
     // decided relation draws only its decided option
     self.showRelationProposalCard = function (relation, pointedPropertyOption) {
-        var edgesOfRelation = Semantizer_Relations.relationEdges.filter((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
+        var edgesOfRelation = Semantizer_Relations.getRelationEdges().filter((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
         var pointedEdge = !pointedPropertyOption
             ? null
             : edgesOfRelation.find(function (candidateEdge) {

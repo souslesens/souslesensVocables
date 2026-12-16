@@ -65,7 +65,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.showRelationPropertyDetails = function (edgeId, relationId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var relationEdge = Semantizer_Relations.relationEdges.find((shownEdge) => shownEdge.id == edgeId);
+        var relationEdge = Semantizer_Relations.getRelationEdges().find((shownEdge) => shownEdge.id == edgeId);
         if (!relationEdge || !Semantizer_Relations.getRelation(relationId)) {
             return;
         }
@@ -297,7 +297,9 @@ var Semantizer_GraphPopupMenu = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var classLabels = Object.keys(Semantizer_Relations.classNodeIdByClassLabel).sort();
+            var classNodes = Semantizer.stepGraph.data.nodes.get({ filter: (node) => Boolean(node.data && node.data.classLabel) });
+            var classLabels = classNodes.map((classNode) => classNode.data.classLabel);
+            classLabels.sort();
             var tableNames = Object.keys(columnsByTable).sort();
             var fields = [
                 { name: "fromClass", label: "From the class", kind: "select", options: classLabels },

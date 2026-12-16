@@ -26,7 +26,7 @@ var Semantizer_RelationCard = (function () {
             Semantizer_Relations.focusClassRelations(clickedNodeOrEdgeId);
             return;
         }
-        var clickedRelationEdge = Semantizer_Relations.relationEdges.find((relationEdge) => relationEdge.id == clickedNodeOrEdgeId);
+        var clickedRelationEdge = Semantizer_Relations.getRelationEdges().find((relationEdge) => relationEdge.id == clickedNodeOrEdgeId);
         if (!clickedRelationEdge) {
             return;
         }
@@ -67,7 +67,7 @@ var Semantizer_RelationCard = (function () {
         if (!relation) {
             return Semantizer.closeCard();
         }
-        var relationEdge = Semantizer_Relations.relationEdges.find((candidateEdge) => candidateEdge.relations.indexOf(relation) > -1);
+        var relationEdge = Semantizer_Relations.getRelationEdges().find((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
         relationCard.edgeRelationIds = relationEdge ? relationEdge.relations.map((edgeRelation) => edgeRelation.id) : null;
         relationCard.pointedPropertyIri = null;
         self.renderRelationCard();

@@ -24,7 +24,7 @@ var Semantizer_Relations = (function () {
     // the default font of vis, as KGquery_graph measures it; bold, as vis draws a selected node
     self.nodeLabelFont = "bold 14px arial,verdana,sans-serif";
 
-    self.showRelationsHelpPanel = function (helpPanel) {
+    self.showRelationsStep = function (helpPanel) {
         helpPanel.prepend(
             $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Click a class: it alone with its relations"),

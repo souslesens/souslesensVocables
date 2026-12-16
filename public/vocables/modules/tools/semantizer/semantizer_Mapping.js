@@ -25,7 +25,7 @@ var Semantizer_Mapping = (function () {
     };
     self.mappingValueColumnColor = "#dddddd";
 
-    self.showMappingHelpPanel = function (helpPanel) {
+    self.showMappingStep = function (helpPanel) {
         var mappingProposals = Semantizer.currentStepProposals;
         helpPanel.prepend(
             $("<div class='semantizer-note'>").append(

@@ -528,10 +528,10 @@ var Semantizer = (function () {
             helpPanel.append(findingsButton);
         }
         if (workflowStep.aiProposalsKey == "links") {
-            return Semantizer_Relations.showRelationsHelpPanel(helpPanel);
+            return Semantizer_Relations.showRelationsStep(helpPanel);
         }
         if (workflowStep.aiProposalsKey == "mapping") {
-            return Semantizer_Mapping.showMappingHelpPanel(helpPanel);
+            return Semantizer_Mapping.showMappingStep(helpPanel);
         }
         helpPanel.prepend(
             $("<div class='semantizer-note'>").append(

@@ -66,9 +66,9 @@ var Semantizer_Classes = (function () {
             implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
             subClassOf: { section: "edges", label: "Superclass", color: classEdgeColor, swatch: "line" },
             possibleSuperClass: { section: "edges", label: "Possible superclass", color: classEdgeColor, swatch: "dashed" },
-            declared: { section: "edges", label: "Declared key", color: Semantizer_Relations.linkArrowStyle.color, swatch: "line" },
-            ai: { section: "edges", label: "AI key", color: Semantizer_Relations.linkArrowStyle.color, swatch: "dashed" },
-            row: { section: "edges", label: "Same row", color: Semantizer_Relations.linkArrowStyle.color, swatch: "dotted" },
+            declared: { section: "edges", label: "Declared key", color: Semantizer_Relations.relationEdgeStyle.color, swatch: "line" },
+            ai: { section: "edges", label: "AI key", color: Semantizer_Relations.relationEdgeStyle.color, swatch: "dashed" },
+            row: { section: "edges", label: "Same row", color: Semantizer_Relations.relationEdgeStyle.color, swatch: "dotted" },
         };
         return stepLegendItems;
     };
@@ -152,7 +152,7 @@ var Semantizer_Classes = (function () {
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBack").remove();
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "links") {
-            return Semantizer_Relations.drawLinksGraph();
+            return Semantizer_Relations.drawRelationsGraph();
         }
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "mapping") {
             return Semantizer_Mapping.drawMappingGraph();

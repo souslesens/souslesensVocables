@@ -13,7 +13,7 @@ var Semantizer_GraphPopupMenu = (function () {
     self.showGraphPopupMenu = function (nodeOrEdge, point, event) {
         self.popupMenuEntry = Semantizer_Classes.getNodeProposalItem(nodeOrEdge);
         // on an arrow drawing several links, the one open on the card, else the first
-        var edgeLinks = nodeOrEdge ? Semantizer_Relations.linksByEdgeId[nodeOrEdge.id] || [] : [];
+        var edgeLinks = nodeOrEdge ? Semantizer_Relations.relationsByEdgeId[nodeOrEdge.id] || [] : [];
         var cardLink = Semantizer_RelationCard.currentLinkCard ? Semantizer_RelationCard.currentLinkCard.link : null;
         self.popupMenuLink = edgeLinks.indexOf(cardLink) > -1 ? cardLink : edgeLinks[0] || null;
         self.popupMenuArrowId = nodeOrEdge ? nodeOrEdge.id : null;
@@ -50,9 +50,9 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.showLinkPropertyDetails = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var linkArrow = Semantizer_Relations.linkArrows.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
+        var linkArrow = Semantizer_Relations.relationEdges.find((shownArrow) => shownArrow.id == self.popupMenuArrowId);
         Semantizer_Classes.currentClassCard = null;
-        Semantizer_RelationCard.currentLinkCard = { link: self.popupMenuLink, edgeLinks: Semantizer_Relations.linksByEdgeId[linkArrow.id], assumption: linkArrow.assumption };
+        Semantizer_RelationCard.currentLinkCard = { link: self.popupMenuLink, edgeLinks: Semantizer_Relations.relationsByEdgeId[linkArrow.id], assumption: linkArrow.superClassAssumption };
         Semantizer_RelationCard.renderLinkCard();
     };
 
@@ -266,7 +266,7 @@ var Semantizer_GraphPopupMenu = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var classLabels = Object.keys(Semantizer_Relations.linkNodeIdByLabel).sort();
+            var classLabels = Object.keys(Semantizer_Relations.classNodeIdByClassLabel).sort();
             var tableNames = Object.keys(columnsByTable).sort();
             var fields = [
                 { name: "fromClass", label: "From the class", kind: "select", options: classLabels },
@@ -485,9 +485,9 @@ var Semantizer_GraphPopupMenu = (function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         var link = self.popupMenuLink;
         var propertyColor = AIMappingModeler.propertyColor;
-        var proposalNodes = Semantizer_Relations.getVisibleLinkOptions(link).map(function (option, optionIndex) {
+        var proposalNodes = Semantizer_Relations.getPossiblePropertyOptions(link).map(function (option, optionIndex) {
             var optionText =
-                Semantizer_Relations.getAssumptionText(option) +
+                Semantizer_Relations.getSuperClassAssumptionText(option) +
                 Semantizer_Classes.getSourcePrefixedLabel(option.propertySource, option.propertyLabel) +
                 (option.inverse ? " (inverse)" : "") +
                 AIColumnClassSuggestion.getProbabilityText(option);

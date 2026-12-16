@@ -260,8 +260,8 @@ var AIMappingBuild = (function () {
                     from: link.fromClass,
                     to: link.toClass,
                     label: "no proposal",
-                    font: { color: Semantizer_Relations.linkArrowStyle.vagueColor },
-                    color: Semantizer_Relations.linkArrowStyle.vagueColor,
+                    font: { color: Semantizer_Relations.relationEdgeStyle.vagueColor },
+                    color: Semantizer_Relations.relationEdgeStyle.vagueColor,
                     dashes: true,
                     arrows: { to: { enabled: true, type: "solid", scaleFactor: 0.5 } },
                     data: { noProposalLinkId: link.id },
@@ -296,7 +296,7 @@ var AIMappingBuild = (function () {
     // the one decided, else the most probable; null when none fits. Steps 5 and 7 take the same property this way
     self.getLinkChoice = function (link, classPlan) {
         var fittingOptions = (link.propertyOptions || []).filter(function (option) {
-            var isFitting = Semantizer_Relations.getOptionAssumptions(option).every(function (assumption) {
+            var isFitting = Semantizer_Relations.getPropertyOptionAssumptions(option).every(function (assumption) {
                 var assumedClass = classPlan[assumption.class];
                 return !assumedClass || assumedClass.superClassLabel == assumption.superClass;
             });

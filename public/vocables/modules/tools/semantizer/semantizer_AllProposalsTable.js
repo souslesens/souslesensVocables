@@ -93,12 +93,12 @@ var Semantizer_AllProposalsTable = (function () {
     // the arrow of the link drawing the pointed option, under its superclass assumption, else its first arrow: a decided
     // link draws only its decided option
     self.showLinkFindingCard = function (link, pointedOption) {
-        var arrowsOfLink = Semantizer_Relations.linkArrows.filter((candidateArrow) => Semantizer_Relations.linksByEdgeId[candidateArrow.id].some((edgeLink) => edgeLink.id == link.id));
+        var arrowsOfLink = Semantizer_Relations.relationEdges.filter((candidateArrow) => Semantizer_Relations.relationsByEdgeId[candidateArrow.id].some((edgeLink) => edgeLink.id == link.id));
         var pointedArrow = !pointedOption
             ? null
             : arrowsOfLink.find(function (candidateArrow) {
-                  var arrowLink = Semantizer_Relations.linksByEdgeId[candidateArrow.id].find((edgeLink) => edgeLink.id == link.id);
-                  var arrowOptions = Semantizer_Relations.getArrowLinkOptions(arrowLink, candidateArrow.assumption);
+                  var arrowLink = Semantizer_Relations.relationsByEdgeId[candidateArrow.id].find((edgeLink) => edgeLink.id == link.id);
+                  var arrowOptions = Semantizer_Relations.getEdgePropertyOptions(arrowLink, candidateArrow.superClassAssumption);
                   var isPointedOptionArrow = arrowOptions.some((option) => option.propertyIri == pointedOption.propertyIri);
                   return isPointedOptionArrow;
               });
@@ -106,9 +106,9 @@ var Semantizer_AllProposalsTable = (function () {
         if (!linkArrow) {
             return UI.message(link.fromClass + " -> " + link.toClass + " is no longer in the proposals");
         }
-        Semantizer_Relations.highlightLinkClass(Semantizer_Relations.linkClassNodeIdByNodeId[linkArrow.from]);
+        Semantizer_Relations.focusClassRelations(Semantizer_Relations.classNodeIdByNodeId[linkArrow.from]);
         Semantizer_RelationCard.showLinksCard({ id: linkArrow.id });
-        Semantizer_RelationCard.currentLinkCard.link = Semantizer_Relations.linksByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
+        Semantizer_RelationCard.currentLinkCard.link = Semantizer_Relations.relationsByEdgeId[linkArrow.id].find((edgeLink) => edgeLink.id == link.id);
         Semantizer_RelationCard.currentLinkCard.pointedPropertyIri = pointedOption ? pointedOption.propertyIri : null;
         Semantizer_RelationCard.renderLinkCard();
     };
@@ -169,13 +169,13 @@ var Semantizer_AllProposalsTable = (function () {
             var propertyOptions = link.propertyOptions || [];
             var decidedOption = link.decision ? propertyOptions.find((option) => option.propertyIri == link.decision.propertyIri) : null;
             var propertyChips = propertyOptions.map((option) => ({
-                label: Semantizer_Relations.getAssumptionText(option) + option.propertyLabel,
+                label: Semantizer_Relations.getSuperClassAssumptionText(option) + option.propertyLabel,
                 probability: option.probability,
                 isDecided: option == decidedOption,
                 option: option,
             }));
             var relationLabel = link.fromClass + " -> " + link.toClass;
-            var keyReason = "joined by " + Semantizer_Relations.getLinkKeyText(link);
+            var keyReason = "joined by " + Semantizer_Relations.getRelationJoinText(link);
             var findingTarget = { stepIndex: linksStepIndex, link: link };
             findingRows.push([relationLabel, tableChips, propertyChips, keyReason, "", linksStepIndex, decidedOption ? decidedOption.propertyLabel : "Not decided", findingTarget]);
         });

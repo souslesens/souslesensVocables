@@ -16,30 +16,35 @@ var Semantizer_RelationCard = (function () {
     self.showLinksCard = function (nodeOrEdge, clickPoint) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
         // vis takes a link only within a few pixels of its line, never on its label
-        var clickedNodeOrEdgeId = nodeOrEdge ? nodeOrEdge.id : Semantizer_Relations.getShownLinkArrowAt(clickPoint);
+        var clickedNodeOrEdgeId = nodeOrEdge ? nodeOrEdge.id : Semantizer_Relations.getShownRelationEdgeAt(clickPoint);
         if (!clickedNodeOrEdgeId) {
-            Semantizer_Relations.highlightLinkClass(null);
+            Semantizer_Relations.focusClassRelations(null);
             return;
         }
-        var clickedClassNodeId = Semantizer_Relations.linkClassNodeIdByNodeId[clickedNodeOrEdgeId];
+        var clickedClassNodeId = Semantizer_Relations.classNodeIdByNodeId[clickedNodeOrEdgeId];
         if (clickedClassNodeId) {
-            Semantizer_Relations.highlightLinkClass(clickedClassNodeId);
+            Semantizer_Relations.focusClassRelations(clickedClassNodeId);
             return;
         }
-        var edgeLinks = Semantizer_Relations.linksByEdgeId[clickedNodeOrEdgeId];
+        var edgeLinks = Semantizer_Relations.relationsByEdgeId[clickedNodeOrEdgeId];
         if (!edgeLinks) {
             return;
         }
-        var clickedArrow = Semantizer_Relations.linkArrows.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
+        var clickedArrow = Semantizer_Relations.relationEdges.find((linkArrow) => linkArrow.id == clickedNodeOrEdgeId);
         Semantizer_Classes.currentClassCard = null;
-        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.assumption };
+        self.currentLinkCard = { link: edgeLinks[0], edgeLinks: edgeLinks, assumption: clickedArrow.superClassAssumption };
         // a click on an arrow both of whose classes are decided chooses its property, its card on the right click
         var isChosenOnClick =
-            Boolean(clickPoint) && !clickedArrow.assumption && !clickedArrow.isVague && Boolean(clickedArrow.bestOption) && edgeLinks.length == 1 && !Semantizer_Relations.getOpenClass(edgeLinks[0]);
+            Boolean(clickPoint) &&
+            !clickedArrow.superClassAssumption &&
+            !clickedArrow.isVague &&
+            Boolean(clickedArrow.bestPropertyOption) &&
+            edgeLinks.length == 1 &&
+            !Semantizer_Relations.getClassWithOpenSuperClass(edgeLinks[0]);
         if (isChosenOnClick) {
             self.currentLinkCard = null;
             Semantizer.closeCard();
-            return Semantizer_Relations.chooseLinkOption(edgeLinks[0], clickedArrow.bestOption);
+            return Semantizer_Relations.chooseRelationPropertyOption(edgeLinks[0], clickedArrow.bestPropertyOption);
         }
         self.renderLinkCard();
     };
@@ -85,7 +90,7 @@ var Semantizer_RelationCard = (function () {
                 ),
             );
         } else {
-            keyPanel.text(Semantizer_Relations.getLinkKeyText(link));
+            keyPanel.text(Semantizer_Relations.getRelationJoinText(link));
         }
         // an arrow drawing several links, one per key: each has its own card
         var edgeLinks = self.currentLinkCard.edgeLinks || [link];
@@ -96,7 +101,7 @@ var Semantizer_RelationCard = (function () {
             }
             var keyButton = $("<button type='button' class='masterData-option'>")
                 .toggleClass("masterData-selected", edgeLink == link)
-                .text(Semantizer_Relations.getLinkTablesText(edgeLink));
+                .text(Semantizer_Relations.getRelationTablesText(edgeLink));
             keyButton.on("click", function () {
                 self.currentLinkCard = { link: edgeLink, edgeLinks: edgeLinks, assumption: self.currentLinkCard.assumption };
                 self.renderLinkCard();
@@ -115,7 +120,7 @@ var Semantizer_RelationCard = (function () {
         cardDiv.append(headerPanel);
         var optionsDiv = $("<div class='masterData-stepContent'>");
         optionsDiv.append($("<div class='masterData-step'>").text("Property"));
-        var visibleOptions = Semantizer_Relations.getArrowLinkOptions(link, arrowAssumption);
+        var visibleOptions = Semantizer_Relations.getEdgePropertyOptions(link, arrowAssumption);
         visibleOptions.forEach(function (option) {
             var isSelected = Boolean(link.decision) && option.propertyIri == link.decision.propertyIri;
             var probabilityFill = $("<div class='masterData-probabilityFill'>").css("width", option.probability + "%");
@@ -125,14 +130,14 @@ var Semantizer_RelationCard = (function () {
             optionButton.toggleClass("masterData-pointed", option.propertyIri == self.currentLinkCard.pointedPropertyIri);
             optionButton.append($("<div class='masterData-optionTitle'>").append($("<span>").text(optionTitle), probability));
             optionButton.on("click", function () {
-                var openAssumption = Semantizer_Relations.getOpenAssumption(option);
+                var openAssumption = Semantizer_Relations.getOpenSuperClassAssumption(option);
                 var confirmationText = openAssumption
-                    ? "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + Semantizer_Relations.getLinkTripleText(link, option)
+                    ? "Validate both choices?\n- " + openAssumption.class + " is a " + openAssumption.superClass + "\n- " + Semantizer_Relations.getRelationTripleText(link, option)
                     : "";
                 if (openAssumption && !confirm(confirmationText)) {
                     return;
                 }
-                Semantizer_Relations.chooseLinkOption(link, option);
+                Semantizer_Relations.chooseRelationPropertyOption(link, option);
             });
             var moreDetails = $("<details>").append(
                 $("<summary>").text("More details"),
@@ -143,7 +148,7 @@ var Semantizer_RelationCard = (function () {
             );
             optionsDiv.append($("<div class='masterData-readingBox'>").append(optionButton, moreDetails));
         });
-        if (Semantizer_Relations.isLinkVague(link)) {
+        if (Semantizer_Relations.hasTwoOpenSuperClasses(link)) {
             optionsDiv.append($("<div class='masterData-note'>").text("Both classes are undecided: decide the superclass of one of them with the button of its box."));
         } else if (visibleOptions.length == 0) {
             var noOptionText = link.hasNoAllowedProperty
@@ -154,8 +159,8 @@ var Semantizer_RelationCard = (function () {
         cardDiv.append(optionsDiv);
         var footer = $("<div class='masterData-footer'>");
         // the choice may be an option of another arrow of the link, under another superclass
-        var decidedOption = link.decision ? Semantizer_Relations.getVisibleLinkOptions(link).find((option) => option.propertyIri == link.decision.propertyIri) : null;
-        var writtenText = decidedOption ? Semantizer_Relations.getLinkTripleText(link, decidedOption) : "nothing chosen yet";
+        var decidedOption = link.decision ? Semantizer_Relations.getPossiblePropertyOptions(link).find((option) => option.propertyIri == link.decision.propertyIri) : null;
+        var writtenText = decidedOption ? Semantizer_Relations.getRelationTripleText(link, decidedOption) : "nothing chosen yet";
         var undoButton = $("<button type='button' class='masterData-applyButton'>").text("Undo the choice");
         undoButton.prop("disabled", !link.decision);
         undoButton.on("click", function () {

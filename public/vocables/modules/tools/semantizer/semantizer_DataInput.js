@@ -317,8 +317,8 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentStepProposals = null;
         Semantizer_Classes.currentClassCard = null;
         Semantizer_RelationCard.currentLinkCard = null;
-        Semantizer_Relations.linksByEdgeId = {};
-        Semantizer_Relations.linkNodeIdByLabel = {};
+        Semantizer_Relations.relationsByEdgeId = {};
+        Semantizer_Relations.classNodeIdByClassLabel = {};
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.databaseSources[databaseId].name || databaseId);

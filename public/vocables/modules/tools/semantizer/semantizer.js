@@ -524,7 +524,7 @@ var Semantizer = (function () {
             helpPanel.append(findingsButton);
         }
         if (workflowStep.aiProposalsKey == "links") {
-            return Semantizer_Relations.showLinksHelpPanel(helpPanel);
+            return Semantizer_Relations.showRelationsHelpPanel(helpPanel);
         }
         if (workflowStep.aiProposalsKey == "mapping") {
             return Semantizer_Mapping.showMappingHelpPanel(helpPanel);
@@ -580,7 +580,7 @@ var Semantizer = (function () {
             if (!savedLink) {
                 return self.closeCard();
             }
-            var arrowLinks = Object.values(Semantizer_Relations.linksByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
+            var arrowLinks = Object.values(Semantizer_Relations.relationsByEdgeId).find((edgeLinks) => edgeLinks.indexOf(savedLink) > -1);
             Semantizer_RelationCard.currentLinkCard = { link: savedLink, edgeLinks: arrowLinks, assumption: Semantizer_RelationCard.currentLinkCard.assumption };
             return Semantizer_RelationCard.renderLinkCard();
         }

@@ -240,8 +240,8 @@ var Semantizer_Mapping = (function () {
             mappingView = self.getMappingView(mappingCard);
         }
         var datatypePropertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
-        var columnLegendItem = Semantizer_Classes.getLegendItem("Column");
-        var rowIndexLegendItem = Semantizer_Classes.getLegendItem("RowIndex");
+        var columnLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Column");
+        var rowIndexLegendItem = Semantizer_Classes.getMappingGraphLegendItem("RowIndex");
         var rdfTypeEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         var identifierColumnsText = mappingCard.instance.identifierColumns.join(", ");
         var nodes = [];
@@ -357,7 +357,7 @@ var Semantizer_Mapping = (function () {
         nodes.push({
             id: classNodeId,
             label: Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel),
-            shape: Semantizer_Classes.getLegendItem("Class").shape,
+            shape: Semantizer_Classes.getMappingGraphLegendItem("Class").shape,
             color: Semantizer_Classes.classColorByStep[classStep],
             x: classX,
             y: layout.classY,

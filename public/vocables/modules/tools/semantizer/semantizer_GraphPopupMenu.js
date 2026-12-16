@@ -199,7 +199,7 @@ var Semantizer_GraphPopupMenu = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            var currentTables = Semantizer_Classes.getProposalDataNames(proposalItem).filter((dataName) => Object.hasOwn(columnsByTable, dataName));
+            var currentTables = Semantizer_Classes.getProposalTablesOrColumns(proposalItem).filter((tableOrColumnName) => Object.hasOwn(columnsByTable, tableOrColumnName));
             var fields = [
                 {
                     name: "tables",
@@ -424,7 +424,7 @@ var Semantizer_GraphPopupMenu = (function () {
             return;
         }
         var reading = Semantizer_Classes.getReadingToChange(proposalItem);
-        var classification = Semantizer_Classes.getSuperClassProposals(proposalItem, reading.id);
+        var classification = Semantizer_Classes.getReadingClassification(proposalItem, reading.id);
         var aiProposalTreeNodes = [];
         if (classification.classKind == "existingClass") {
             var existingClassText = "is " + Semantizer_Classes.getSourcePrefixedLabel(classification.classSource, classification.classLabel);

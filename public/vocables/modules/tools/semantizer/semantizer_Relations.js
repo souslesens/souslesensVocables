@@ -55,7 +55,7 @@ var Semantizer_Relations = (function () {
         // the orchestration classes join the other classes: they sit at the center, the master data around them, the core reference data
         // outside
         var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
-        var classLegendItem = Semantizer_Classes.getLegendItem("Class");
+        var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
         var graphClasses = [];
         self.decidedSuperClassByClassLabel = {};
         self.parentOptionsByClassLabel = {};
@@ -65,7 +65,7 @@ var Semantizer_Relations = (function () {
                 return;
             }
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getSuperClassProposals(proposalItem);
+                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 // several proposal items may be taken as the same class: one node
                 if (graphClasses.some((graphClass) => graphClass.classLabel == classLabel)) {
@@ -1025,7 +1025,7 @@ var Semantizer_Relations = (function () {
             if (!assumedClassProposalItem) {
                 return;
             }
-            var parentOptions = Semantizer_Classes.getSuperClassProposals(assumedClassProposalItem).parentOptions || [];
+            var parentOptions = Semantizer_Classes.getReadingClassification(assumedClassProposalItem).parentOptions || [];
             var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == superClassDecision.superClass) || null;
             if (superClassDecision.superClass && !assumedParent) {
                 return;

@@ -195,7 +195,7 @@ var Semantizer_MappingBuild = (function () {
                 };
             });
             Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getSuperClassProposals(proposalItem);
+                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 if (classPlan[classLabel]) {
                     return;
@@ -543,8 +543,8 @@ var Semantizer_MappingBuild = (function () {
         // the length of the random column node ids MappingModeler gives
         var columnNodeIdLength = 8;
         var mappingGraph = mappingGraphBuild.mappingGraph;
-        var legendItem = Semantizer_Classes.getLegendItem(nodeType == "VirtualColumn" ? "VirtualColumn" : "Column");
-        var classLegendItem = Semantizer_Classes.getLegendItem("Class");
+        var legendItem = Semantizer_Classes.getMappingGraphLegendItem(nodeType == "VirtualColumn" ? "VirtualColumn" : "Column");
+        var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
         var columnNode = {
             id: common.getRandomHexaId(columnNodeIdLength),
             label: column,

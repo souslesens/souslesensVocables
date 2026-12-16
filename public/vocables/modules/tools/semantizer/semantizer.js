@@ -285,12 +285,12 @@ var Semantizer = (function () {
         var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
             var cardProposalItem = Semantizer_Classes.getProposalItem(card.proposalId);
-            var classification = Semantizer_Classes.getSuperClassProposals(cardProposalItem, card.currentSelectedReadingId);
+            var classification = Semantizer_Classes.getReadingClassification(cardProposalItem, card.selectedReadingId);
             var parentOptions = classification.parentOptions || [];
-            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.currentSelectedSuperClassId);
+            var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.selectedSuperClassId);
             screen.openCard = {
                 entry: cardProposalItem.label,
-                readingSelected: Semantizer_Classes.getReading(cardProposalItem, card.currentSelectedReadingId).label,
+                readingSelected: Semantizer_Classes.getReading(cardProposalItem, card.selectedReadingId).label,
                 superClassSelected: chosenParent ? chosenParent.parentLabel : null,
                 decisionSaved: cardProposalItem.decision || null,
             };

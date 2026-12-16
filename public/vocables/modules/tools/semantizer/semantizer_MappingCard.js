@@ -231,7 +231,7 @@ var Semantizer_MappingCard = (function () {
         var prefixInput = $("<input type='text' size='10' placeholder='prefix'>").val(instance.prefixURI);
         var prefixSeparator = $("<span class='semantizer-uriBase'>");
         var identifierSampleSpan = $("<span class='semantizer-uriValue'>")
-            .css("background", Semantizer_Classes.getLegendItem("Column").color)
+            .css("background", Semantizer_Classes.getMappingGraphLegendItem("Column").color)
             .text(self.getUriSampleValue(instance, identifierEvidence))
             .attr("title", "value of " + identifierColumnsText);
         var suffixInput = $("<input type='text' size='6' placeholder='suffix'>").val(instance.suffixURI || "");
@@ -384,7 +384,7 @@ var Semantizer_MappingCard = (function () {
     self.getOtherClassColumnRow = function (mappingColumn, classMapping) {
         var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, mappingColumn.columnsText, mappingColumn.columnMapping);
         var columnNameSpan = $("<span class='semantizer-column'>")
-            .css("background", Semantizer_Classes.getLegendItem("Column").color)
+            .css("background", Semantizer_Classes.getMappingGraphLegendItem("Column").color)
             .text(mappingColumn.columnsText)
             .attr("title", columnTooltipTexts.evidenceText);
         var ownerButton = $("<button type='button' class='semantizer-optionChip'>").text(
@@ -402,7 +402,10 @@ var Semantizer_MappingCard = (function () {
     self.getMappingColumnRows = function (mappingCard, columnsText, columnMapping, classMapping) {
         var columnTooltipTexts = self.getColumnTooltipTexts(classMapping, columnsText, columnMapping);
         var reason = columnTooltipTexts.reason;
-        var columnNameSpan = $("<span class='semantizer-column'>").css("background", Semantizer_Classes.getLegendItem("Column").color).text(columnsText).attr("title", columnTooltipTexts.evidenceText);
+        var columnNameSpan = $("<span class='semantizer-column'>")
+            .css("background", Semantizer_Classes.getMappingGraphLegendItem("Column").color)
+            .text(columnsText)
+            .attr("title", columnTooltipTexts.evidenceText);
         var pickedOption = self.getPickedColumnOption(mappingCard, columnsText, columnMapping);
         var isUserOption = Boolean(mappingCard.userOptionByColumns[columnsText]);
         var optionChip = $("<button type='button' class='semantizer-optionChip'>")

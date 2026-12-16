@@ -138,7 +138,7 @@ var Semantizer_AllProposalsTable = (function () {
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
                 var classTables = proposalItem.tables || tablesByClassLabel[classLabel] || [];
                 var tableChips = classTables.map((table) => ({ label: table }));
-                var parentOptions = Semantizer_Classes.getSuperClassProposals(proposalItem).parentOptions || [];
+                var parentOptions = Semantizer_Classes.getReadingClassification(proposalItem).parentOptions || [];
                 var decidedSuperClassOption = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
                 var superClassChips = parentOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,

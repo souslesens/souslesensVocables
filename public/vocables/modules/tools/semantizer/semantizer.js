@@ -5,6 +5,7 @@ import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion
 import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
+import Semantizer_OntologyBuild from "./semantizer_OntologyBuild.js";
 import Semantizer_DataInput from "./semantizer_DataInput.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
@@ -439,7 +440,7 @@ var Semantizer = (function () {
             return Semantizer_MappingBuild.showBuildPanel();
         }
         if (workflowStep.isOntologyStep) {
-            return Semantizer_MappingBuild.showOntologyPanel();
+            return Semantizer_OntologyBuild.showOntologyPanel();
         }
         var stepProposals = self.decidedSemantizer[workflowStep.aiProposalsKey];
         if (stepProposals) {

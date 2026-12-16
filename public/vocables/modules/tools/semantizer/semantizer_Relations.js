@@ -1,7 +1,7 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import SemantizerChat from "./semantizerChat.js";
-import AIMappingBuild from "./aiMappingBuild.js";
+import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 
 /**
  * Step 4 of Semantizer: the graph of the relations between the classes of steps 1 to 3, under the superclasses still open.
@@ -1001,7 +1001,7 @@ var Semantizer_Relations = (function () {
     // chosen in step 4 is a trial: the next generation of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (assumption, callback) {
         var isDecisionApplied = false;
-        AIMappingBuild.classStepNames.forEach(function (stepName) {
+        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
             if (isDecisionApplied || !stepProposals) {
                 return;

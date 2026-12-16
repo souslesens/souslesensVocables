@@ -25,9 +25,9 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
  * Step 7 of Semantizer: builds the whole mapping of the database from the steps 1 to 6, by code only.
  * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
  * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
- * @module AIMappingBuild
+ * @module Semantizer_MappingBuild
  */
-var AIMappingBuild = (function () {
+var Semantizer_MappingBuild = (function () {
     var self = {};
 
     self.classStepNames = ["masterData", "coreReferenceData", "events"];
@@ -166,7 +166,7 @@ var AIMappingBuild = (function () {
             // a class not written yet has nothing to describe in the source
         } else if (nodeOrEdge.data.type == "Class" && !nodeOrEdge.data.isNewClass) {
             self.popupMenuClassNode = nodeOrEdge;
-            html += '<span class="popupMenuItem" onclick="AIMappingBuild.showPopupMenuClassInfos()">Node Infos</span>';
+            html += '<span class="popupMenuItem" onclick="Semantizer_MappingBuild.showPopupMenuClassInfos()">Node Infos</span>';
         } else {
             return;
         }
@@ -948,5 +948,5 @@ var AIMappingBuild = (function () {
     return self;
 })();
 
-export default AIMappingBuild;
-window.AIMappingBuild = AIMappingBuild;
+export default Semantizer_MappingBuild;
+window.Semantizer_MappingBuild = Semantizer_MappingBuild;

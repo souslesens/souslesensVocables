@@ -1,5 +1,5 @@
 import Export from "../../shared/export.js";
-import AIMappingBuild from "./aiMappingBuild.js";
+import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 
 /**
  * Every proposal of steps 1 to 4 in one table, a row opening its card.
@@ -141,7 +141,7 @@ var Semantizer_AllProposalsTable = (function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
         var tablesByClassLabel = (decidedSemantizer.events || {}).classTables || {};
-        AIMappingBuild.classStepNames.forEach(function (stepName) {
+        Semantizer_MappingBuild.classStepNames.forEach(function (stepName) {
             var stepProposals = decidedSemantizer[stepName];
             if (!stepProposals) {
                 return;

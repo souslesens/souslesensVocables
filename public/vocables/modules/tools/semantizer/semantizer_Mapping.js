@@ -95,7 +95,8 @@ var Semantizer_Mapping = (function () {
         var classMapping = Semantizer_MappingCard.getClassMapping(mappingCard.classId);
         var tableViewIndex = { tableViews: [], tableViewByTable: {} };
         var ownTableView = self.getOrAddMappingTableView(tableViewIndex, classMapping.table);
-        ownTableView.identifierColumns = mappingCard.instance.identifierColumns;
+        // a copy: the columns of kind other another class of this table points here join the Id shown, never the instance applied
+        ownTableView.identifierColumns = mappingCard.instance.identifierColumns.slice();
         var otherKindColumnCount = 0;
         // { columnsText, columnMapping }, columnMapping null for a column the model left unmapped
         var leftOutColumns = [];

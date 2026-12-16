@@ -57,7 +57,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/aiMappingModeler/tableKeys, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/semantizer/proposals, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The classes of steps 1 to 3 are not proposed, the ontologies are not prepared, or the model failed." },

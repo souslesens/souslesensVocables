@@ -87,12 +87,12 @@ var AIDatabaseSchemaGraph = (function () {
         self.hasMappingGraph = !graphDiv;
         var schemaGraphDiv = graphDiv || self.graphDiv;
         var dataSource = AIDataSourceManager.currentConfig.currentDataSource;
-        var tableKeys = dataSource.tableKeys || { foreignKeys: [], decidedSemantizer: null };
+        var proposals = dataSource.proposals || { foreignKeys: [], decidedSemantizer: null };
         var mappedColumnsByTable = self.getMappedColumnsByTable();
 
         // a composite foreign key is one edge carrying all its column pairs
         var foreignKeyEdges = {};
-        tableKeys.foreignKeys.forEach(function (foreignKey) {
+        proposals.foreignKeys.forEach(function (foreignKey) {
             var edgeId = foreignKey.table_name + "|" + foreignKey.constraint_name;
             var columnPair = foreignKey.column_name + " -> " + foreignKey.referenced_column;
             if (foreignKeyEdges[edgeId]) {
@@ -110,7 +110,7 @@ var AIDatabaseSchemaGraph = (function () {
         });
         var edges = Object.values(foreignKeyEdges);
         // the multiplicities read in the schema, drawn at each end of the edge once the graph is drawn
-        var foreignKeyMultiplicities = tableKeys.foreignKeyMultiplicities || {};
+        var foreignKeyMultiplicities = proposals.foreignKeyMultiplicities || {};
         edges.forEach(function (edge) {
             var multiplicities = foreignKeyMultiplicities[edge.id];
             if (multiplicities) {

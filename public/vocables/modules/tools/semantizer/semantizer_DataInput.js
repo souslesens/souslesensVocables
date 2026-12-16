@@ -255,7 +255,7 @@ var Semantizer_DataInput = (function () {
     // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found;
     // focusTable centers it, isFocusTableOnly keeps that table and the tables its keys join, over the dialog opened
     self.showDatabaseSchema = function (databaseId, focusTable, isFocusTableOnly) {
-        var dataSource = { id: databaseId, schemaFile: Semantizer.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, tableKeys: null };
+        var dataSource = { id: databaseId, schemaFile: Semantizer.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, proposals: null };
         async.series(
             [
                 function (callbackSeries) {
@@ -269,17 +269,12 @@ var Semantizer_DataInput = (function () {
                     });
                 },
                 function (callbackSeries) {
-                    $.ajax({
-                        type: "GET",
-                        url: Semantizer.getTableKeysUrl(databaseId),
-                        dataType: "json",
-                        success: function (tableKeys) {
-                            dataSource.tableKeys = tableKeys;
-                            callbackSeries();
-                        },
-                        error: function (error) {
-                            callbackSeries(AIColumnClassSuggestion.getErrorText(error));
-                        },
+                    Semantizer.requestProposals(databaseId, function (error, proposals) {
+                        if (error) {
+                            return callbackSeries(AIColumnClassSuggestion.getErrorText(error));
+                        }
+                        dataSource.proposals = proposals;
+                        callbackSeries();
                     });
                 },
             ],
@@ -328,7 +323,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.clearStepGraph();
         SemantizerChat.hide();
         Semantizer.prepareSource(databaseId);
-        Semantizer.readTableKeys(databaseId);
+        Semantizer.readProposals(databaseId);
         self.loadDatabaseColumns(function (error) {
             if (error) {
                 return UI.message("Tables of the database not read: " + error);

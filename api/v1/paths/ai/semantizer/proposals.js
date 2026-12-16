@@ -42,11 +42,11 @@ export default function () {
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Read the primary and foreign keys of a database, declared and detected by the AI",
+        summary: "Read the keys of a database, declared and found by the AI, and the proposals of Semantizer on it",
         description:
-            "Used by the AI Mapping Modeler to show which columns of a table are primary keys, foreign keys, or both, declared by the schema or detected by the AI from the data. " +
+            "Used by Semantizer to show which columns of a table are primary keys, foreign keys, or both, declared by the schema or found by the AI in the data, and the proposals of each step with their decisions. " +
             "The database analysis runs once per database, in the background, started when the tool prepares the source; databaseAnalysisStatus tells whether it is running, done, failed, or not started.",
-        operationId: "getAiMappingModelerTableKeys",
+        operationId: "getSemantizerProposals",
         parameters: [
             { name: "databaseId", in: "query", type: "string", required: true },
             { name: "source", in: "query", type: "string", required: false, description: "the source whose mapping holds the detected keys" },
@@ -91,11 +91,11 @@ export default function () {
 
     DELETE.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Delete the keys detected by the AI for a database, and every step of Semantizer on them",
+        summary: "Delete the keys found by the AI for a database, and every step of Semantizer on them",
         description:
             "Removes the semantizer from the mapping of the source (keys, table groups, master data, core reference data, events, links and mapping with their decisions, the readings of the tables kept) and the chat conversations of the workflow on the database. " +
             "The next opening of the database in the workflow detects them again from scratch.",
-        operationId: "deleteAiMappingModelerTableKeys",
+        operationId: "deleteSemantizerProposals",
         parameters: [
             { name: "databaseId", in: "query", type: "string", required: true },
             { name: "source", in: "query", type: "string", required: true, description: "the source whose mapping holds the detected keys" },

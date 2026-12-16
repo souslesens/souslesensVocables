@@ -297,18 +297,17 @@ var Semantizer = (function () {
         if (!confirm(confirmationText)) {
             return;
         }
-        $.ajax({
-            type: "DELETE",
-            url: self.getTableKeysUrl(databaseId),
-            dataType: "json",
-            success: function () {
+        self.requestProposals(
+            databaseId,
+            function (error) {
+                if (error) {
+                    return MainController.errorAlert(AIColumnClassSuggestion.getErrorText(error));
+                }
                 Semantizer_DataInput.openDatabase(databaseId);
                 self.showAiWaitStep("Everything deleted on " + databaseName + ", the AI starts again");
             },
-            error: function (error) {
-                MainController.errorAlert(AIColumnClassSuggestion.getErrorText(error));
-            },
-        });
+            "DELETE"
+        );
     };
 
     // starts the database analysis and the master data proposals of a database whose mapping holds none yet, and prepares the
@@ -340,41 +339,46 @@ var Semantizer = (function () {
         });
     };
 
-    // the socket of the page follows the steps of a running database analysis
-    self.getTableKeysUrl = function (databaseId) {
-        var tableKeysParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource, clientSocketId: Config.clientSocketId || "" });
-        var tableKeysUrl = Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + tableKeysParams.toString();
-        return tableKeysUrl;
-    };
-
-    self.readTableKeys = function (databaseId) {
+    // callback(error, proposals) with the raw response; httpMethod is GET when not given, DELETE starts Semantizer again from
+    // scratch on the database; the socket of the page follows the steps of a running database analysis
+    self.requestProposals = function (databaseId, callback, httpMethod) {
+        var proposalsParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource, clientSocketId: Config.clientSocketId || "" });
         $.ajax({
-            type: "GET",
-            url: self.getTableKeysUrl(databaseId),
+            type: httpMethod || "GET",
+            url: Config.apiUrl + "/ai/semantizer/proposals?" + proposalsParams.toString(),
             dataType: "json",
-            success: function (tableKeys) {
-                // another database was opened meanwhile
-                if (self.currentDatabaseId != databaseId) {
-                    return;
-                }
-                if (tableKeys.databaseAnalysisStatus == "failed") {
-                    self.endAiWait("");
-                    return self.showExplanation("The AI found no keys in this database: " + tableKeys.databaseAnalysisError);
-                }
-                var masterDataProposals = tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.masterData : null;
-                if (tableKeys.databaseAnalysisStatus == "done" && masterDataProposals) {
-                    self.decidedSemantizer = tableKeys.decidedSemantizer;
-                    return self.showStep(0);
-                }
-                if (tableKeys.databaseAnalysisStatus == "done") {
-                    self.endAiWait("");
-                    return self.showExplanation("The AI found the keys of this database but proposed no master data: open it again to retry.");
-                }
-                // running, or not started yet while the preparation is on its way: the end of the analysis comes by socket, see showDatabaseAnalysisStep
+            success: function (proposals) {
+                callback(null, proposals);
             },
             error: function (error) {
-                self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
+                callback(error);
             },
+        });
+    };
+
+    self.readProposals = function (databaseId) {
+        self.requestProposals(databaseId, function (error, proposals) {
+            if (error) {
+                return self.showExplanation("Keys of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
+            }
+            // another database was opened meanwhile
+            if (self.currentDatabaseId != databaseId) {
+                return;
+            }
+            if (proposals.databaseAnalysisStatus == "failed") {
+                self.endAiWait("");
+                return self.showExplanation("The AI found no keys in this database: " + proposals.databaseAnalysisError);
+            }
+            var masterDataProposals = proposals.decidedSemantizer ? proposals.decidedSemantizer.masterData : null;
+            if (proposals.databaseAnalysisStatus == "done" && masterDataProposals) {
+                self.decidedSemantizer = proposals.decidedSemantizer;
+                return self.showStep(0);
+            }
+            if (proposals.databaseAnalysisStatus == "done") {
+                self.endAiWait("");
+                return self.showExplanation("The AI found the keys of this database but proposed no master data: open it again to retry.");
+            }
+            // running, or not started yet while the preparation is on its way: the end of the analysis comes by socket, see showDatabaseAnalysisStep
         });
     };
 
@@ -384,7 +388,7 @@ var Semantizer = (function () {
             return;
         }
         if (databaseAnalysisStep.isFinished) {
-            return self.readTableKeys(databaseAnalysisStep.databaseId);
+            return self.readProposals(databaseAnalysisStep.databaseId);
         }
         self.showAiWaitStep(databaseAnalysisStep.message);
     };

@@ -436,8 +436,8 @@ var AIDataSourceManager = (function () {
     // the keys the AI found in the data for this column, those the user deleted left out: { primaryKey, foreignKey }, each
     // null when it found none
     self.getColumnProposedKeys = function (table, column) {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        var decidedSemantizer = tableKeys ? tableKeys.decidedSemantizer : null;
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        var decidedSemantizer = proposals ? proposals.decidedSemantizer : null;
         if (!decidedSemantizer) {
             return { primaryKey: null, foreignKey: null };
         }
@@ -453,8 +453,8 @@ var AIDataSourceManager = (function () {
 
     // "PK", "FK", "AI PK", "AI FK" and their combinations, or "" for a column outside every key, a csv column, or keys not read
     self.getColumnKeyText = function (table, column) {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        if (!tableKeys) {
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        if (!proposals) {
             return "";
         }
         var isColumnKey = function (keyColumn) {
@@ -462,12 +462,12 @@ var AIDataSourceManager = (function () {
         };
         var columnProposedKeys = self.getColumnProposedKeys(table, column);
         var keyKinds = [];
-        if (tableKeys.primaryKeys.some(isColumnKey)) {
+        if (proposals.primaryKeys.some(isColumnKey)) {
             keyKinds.push("PK");
         } else if (columnProposedKeys.primaryKey) {
             keyKinds.push("AI PK");
         }
-        if (tableKeys.foreignKeys.some(isColumnKey)) {
+        if (proposals.foreignKeys.some(isColumnKey)) {
             keyKinds.push("FK");
         } else if (columnProposedKeys.foreignKey) {
             keyKinds.push("AI FK");
@@ -493,17 +493,17 @@ var AIDataSourceManager = (function () {
     // the pairs the AI did not keep as a foreign key of the column, for a column holding no foreign key, declared or found by
     // the AI; keys detected before the rejected pairs named their columns hold none
     self.getColumnRejectedPairs = function (table, column) {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        if (!tableKeys || !tableKeys.decidedSemantizer) {
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        if (!proposals || !proposals.decidedSemantizer) {
             return [];
         }
-        var isDeclaredForeignKey = tableKeys.foreignKeys.some(function (keyColumn) {
+        var isDeclaredForeignKey = proposals.foreignKeys.some(function (keyColumn) {
             return keyColumn.table_name == table && keyColumn.column_name == column;
         });
         if (isDeclaredForeignKey || self.getColumnProposedKeys(table, column).foreignKey) {
             return [];
         }
-        var rejectedPairs = tableKeys.decidedSemantizer.rejectedPairs;
+        var rejectedPairs = proposals.decidedSemantizer.rejectedPairs;
         var columnRejectedPairs = rejectedPairs.filter(function (rejectedPair) {
             return rejectedPair.table == table && rejectedPair.column == column;
         });
@@ -513,8 +513,8 @@ var AIDataSourceManager = (function () {
     // { table, columns, reason } when the AI found no column identifying the object of the table, null otherwise; keys detected
     // before the tables without identifier were told apart hold none
     self.getTableWithoutIdentifier = function (table) {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        var tablesWithoutIdentifier = tableKeys && tableKeys.decidedSemantizer ? tableKeys.decidedSemantizer.tablesWithoutIdentifier : [];
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        var tablesWithoutIdentifier = proposals && proposals.decidedSemantizer ? proposals.decidedSemantizer.tablesWithoutIdentifier : [];
         var tableWithoutIdentifier = tablesWithoutIdentifier.find(function (aiTable) {
             return aiTable.table == table;
         });
@@ -524,24 +524,24 @@ var AIDataSourceManager = (function () {
     // a table declaring no primary key that the AI left without decision, even asked twice: neither an identifier nor
     // a table without identifier
     self.isTableUndecided = function (table) {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        if (!tableKeys || !tableKeys.decidedSemantizer) {
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        if (!proposals || !proposals.decidedSemantizer) {
             return false;
         }
-        var hasDeclaredPrimaryKey = tableKeys.primaryKeys.some((keyColumn) => keyColumn.table_name == table);
-        var hasProposedPrimaryKey = tableKeys.decidedSemantizer.primaryKeys.some((primaryKey) => primaryKey.table == table);
+        var hasDeclaredPrimaryKey = proposals.primaryKeys.some((keyColumn) => keyColumn.table_name == table);
+        var hasProposedPrimaryKey = proposals.decidedSemantizer.primaryKeys.some((primaryKey) => primaryKey.table == table);
         var isUndecided = !hasDeclaredPrimaryKey && !hasProposedPrimaryKey && !self.getTableWithoutIdentifier(table);
         return isUndecided;
     };
 
     // a declared foreign key wins over the one the AI found on the same column, as in the column tree
     self.getUndeclaredAiForeignKeys = function () {
-        var tableKeys = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.tableKeys : null;
-        if (!tableKeys || !tableKeys.decidedSemantizer) {
+        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
+        if (!proposals || !proposals.decidedSemantizer) {
             return [];
         }
-        var undeclaredAiForeignKeys = tableKeys.decidedSemantizer.foreignKeys.filter(function (aiForeignKey) {
-            var isDeclared = tableKeys.foreignKeys.some(function (foreignKey) {
+        var undeclaredAiForeignKeys = proposals.decidedSemantizer.foreignKeys.filter(function (aiForeignKey) {
+            var isDeclared = proposals.foreignKeys.some(function (foreignKey) {
                 return foreignKey.table_name == aiForeignKey.table && foreignKey.column_name == aiForeignKey.column;
             });
             return !isDeclared;
@@ -552,13 +552,13 @@ var AIDataSourceManager = (function () {
     // the most linked tables first; on a tie the most referenced, since an association table points at others but no
     // table points at it
     self.getTablesByLinkCount = function () {
-        var tableKeys = self.currentConfig.currentDataSource.tableKeys;
+        var proposals = self.currentConfig.currentDataSource.proposals;
         var tableLinksByTable = {};
         for (var table in self.currentConfig.currentDataSource.tables) {
             tableLinksByTable[table] = { table: table, referencingTables: [], referencedTables: [] };
         }
-        var declaredLinks = tableKeys
-            ? tableKeys.foreignKeys.map(function (foreignKey) {
+        var declaredLinks = proposals
+            ? proposals.foreignKeys.map(function (foreignKey) {
                   return { from: foreignKey.table_name, to: foreignKey.referenced_table };
               })
             : [];
@@ -619,7 +619,7 @@ var AIDataSourceManager = (function () {
             var tableNode = dataSourceTree.get_node(tableLinks.table);
             return tableNode && tableNode.data.datasource == dataSource.id;
         });
-        var tableGroups = dataSource.tableKeys && dataSource.tableKeys.decidedSemantizer ? dataSource.tableKeys.decidedSemantizer.tableGroups || [] : [];
+        var tableGroups = dataSource.proposals && dataSource.proposals.decidedSemantizer ? dataSource.proposals.decidedSemantizer.tableGroups || [] : [];
         var groupNames = Object.keys(self.tableGroupLabels);
         var tablesByParentId = {};
         tablesByParentId[dataSource.id] = [];
@@ -635,7 +635,7 @@ var AIDataSourceManager = (function () {
                 tableText = "<span style='color:blue'>" + tableLinks.table + tripleCountText + "</span>";
             }
             // without the keys, every count is a 0 that says nothing
-            if (dataSource.tableKeys) {
+            if (dataSource.proposals) {
                 tableText += " <i>(" + tableLinks.referencingTables.length + " in, " + tableLinks.referencedTables.length + " out)</i>";
                 tableNode.a_attr.title = "Referenced by: " + (tableLinks.referencingTables.join(", ") || "none") + "\nPoints at: " + (tableLinks.referencedTables.join(", ") || "none");
             }
@@ -690,17 +690,17 @@ var AIDataSourceManager = (function () {
     // one reading of the keys waits at a time, whatever the data sources opened meanwhile
     self.keyDetectionPollTimer = null;
 
-    // tableKeys: { primaryKeys, foreignKeys, decidedSemantizer, keyDetectionStatus, keyDetectionError }
-    self.setTableKeys = function (dataSource, tableKeys) {
+    // proposals: { primaryKeys, foreignKeys, decidedSemantizer, keyDetectionStatus, keyDetectionError }
+    self.setTableKeys = function (dataSource, proposals) {
         if (!self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != dataSource) {
             return;
         }
-        self.currentConfig.currentDataSource.tableKeys = tableKeys;
-        if (tableKeys.keyDetectionStatus == "failed") {
-            UI.message("keys of the database not found by the AI: " + tableKeys.keyDetectionError);
+        self.currentConfig.currentDataSource.proposals = proposals;
+        if (proposals.keyDetectionStatus == "failed") {
+            UI.message("keys of the database not found by the AI: " + proposals.keyDetectionError);
         }
         clearTimeout(self.keyDetectionPollTimer);
-        if (tableKeys.keyDetectionStatus == "running") {
+        if (proposals.keyDetectionStatus == "running") {
             self.keyDetectionPollTimer = setTimeout(function () {
                 self.readTableKeysAgain(dataSource);
             }, self.keyDetectionPollDelay);
@@ -731,13 +731,13 @@ var AIDataSourceManager = (function () {
             type: "GET",
             url: self.getTableKeysUrl(dataSource),
             dataType: "json",
-            success: function (tableKeys) {
+            success: function (proposals) {
                 // another data source was opened while the keys were read
                 if (!self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != dataSource) {
                     return;
                 }
-                self.setTableKeys(dataSource, tableKeys);
-                if (tableKeys.keyDetectionStatus == "done") {
+                self.setTableKeys(dataSource, proposals);
+                if (proposals.keyDetectionStatus == "done") {
                     AIMappingModeler.updateColumnNodeTexts();
                     self.refreshTableNodes();
                     if ($("#" + AIDatabaseSchemaGraph.graphDiv).css("display") != "none") {
@@ -794,13 +794,13 @@ var AIDataSourceManager = (function () {
 
                 // the column tree shows the keys of each column; without them it lists the columns alone
                 function (callbackSeries) {
-                    self.currentConfig.currentDataSource.tableKeys = null;
+                    self.currentConfig.currentDataSource.proposals = null;
                     $.ajax({
                         type: "GET",
                         url: self.getTableKeysUrl(dataSource),
                         dataType: "json",
-                        success: function (tableKeys) {
-                            self.setTableKeys(dataSource, tableKeys);
+                        success: function (proposals) {
+                            self.setTableKeys(dataSource, proposals);
                             callbackSeries();
                         },
                         error: function (err) {

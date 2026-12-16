@@ -78,7 +78,7 @@ var AIKeyClassPropagation = (function () {
     // the key group of a column holding a foreign key, or a primary key other columns refer to:
     // { referencedKey: { table, column, primaryKey }, referringKeys }, null outside every key
     self.getKeyGroup = function (table, column) {
-        var tableKeys = AIDataSourceManager.currentConfig.currentDataSource ? AIDataSourceManager.currentConfig.currentDataSource.tableKeys : null;
+        var tableKeys = AIDataSourceManager.currentConfig.currentDataSource ? AIDataSourceManager.currentConfig.currentDataSource.proposals : null;
         if (!tableKeys) {
             return null;
         }

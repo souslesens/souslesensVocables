@@ -164,7 +164,7 @@ flowchart TD
 
 - **A declared key always wins.** An AI primary key is kept only for a table that declares none, an AI foreign key only
   for a column that declares none.
-- **Deleting the keys** (`DELETE /tableKeys`) removes the `semantizer` from the mapping, every proposal included, the
+- **Deleting the keys** (`DELETE /ai/semantizer/proposals`) removes the `semantizer` from the mapping, every proposal included, the
   readings of the tables kept: the next
   opening of the database detects them again from scratch. The measures of `databaseChecks.json` stay.
 - A database analysis that failed is not run again before the server restarts.

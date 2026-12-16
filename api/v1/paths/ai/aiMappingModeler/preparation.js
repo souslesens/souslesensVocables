@@ -40,7 +40,7 @@ export default function () {
             "Reads the classes of the upper ontologies and the schemas of the databases once, when the AI Mapping Modeler opens, " +
             "so that a suggestion pays only the call to the model. POST a source, its upper ontologies, most abstract first, and its database ids. " +
             "For a database whose keys the mapping of the source holds no analysis of yet, starts in the background, once, the analysis that finds the primary and foreign keys its schema does not declare; " +
-            "tableKeys tells when it ends.",
+            "GET /ai/semantizer/proposals tells when it ends.",
         operationId: "prepareColumnClassSuggestion",
         parameters: [
             {

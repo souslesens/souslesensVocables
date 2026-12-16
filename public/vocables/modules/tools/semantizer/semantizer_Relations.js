@@ -684,15 +684,15 @@ var Semantizer_Relations = (function () {
     };
 
     // the decision of a relation goes through the server as the changes of the chat do
-    self.applyRelationDecision = function (relation, decision) {
-        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: decision.propertyIri });
+    self.applyRelationDecision = function (relation, propertyIri) {
+        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: propertyIri });
     };
 
     // an option assuming a superclass still undecided decides it first, then the property
     self.chooseRelationPropertyOption = function (relation, propertyOption) {
         var openAssumption = self.getOpenSuperClassAssumption(propertyOption);
         if (!openAssumption) {
-            return self.applyRelationDecision(relation, { propertyIri: propertyOption.propertyIri });
+            return self.applyRelationDecision(relation, propertyOption.propertyIri);
         }
         var relationCard = Semantizer_RelationCard.currentRelationCard;
         self.applySuperClassDecision(openAssumption, function (error) {
@@ -701,7 +701,7 @@ var Semantizer_Relations = (function () {
             }
             // the step drawn again after the superclass closed the card
             Semantizer_RelationCard.currentRelationCard = relationCard;
-            self.applyRelationDecision(relation, { propertyIri: propertyOption.propertyIri });
+            self.applyRelationDecision(relation, propertyOption.propertyIri);
         });
     };
 

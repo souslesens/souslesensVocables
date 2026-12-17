@@ -276,11 +276,15 @@ var Semantizer_Relations = (function () {
     };
 
     // { decidedSuperClass, parentOptions } of a class: from graphClasses while drawRelationsGraph builds the edges, the graph
-    // not drawn yet, else from its node; empty for a class not drawn, or on another step
+    // not drawn yet, else from its node; on the ontology step, which draws no class node, only the superclass of the class
+    // plan, decided else the most probable, as that step draws it; empty for a class not drawn, or on another step
     self.getClassSuperClasses = function (classLabel, graphClasses) {
         var classSuperClasses = null;
         if (graphClasses) {
             classSuperClasses = graphClasses.find((graphClass) => graphClass.classLabel == classLabel);
+        } else if (Semantizer.workflowSteps[Semantizer.currentStepIndex].isOntologyStep) {
+            var plannedClass = self.getDecidedClassPlan()[classLabel];
+            classSuperClasses = plannedClass ? { decidedSuperClass: plannedClass.superClassLabel } : null;
         } else {
             var classNode = Semantizer.stepGraph.data.nodes.get(self.getClassNodeId(classLabel));
             classSuperClasses = classNode ? classNode.data : null;
@@ -289,6 +293,12 @@ var Semantizer_Relations = (function () {
             return {};
         }
         return classSuperClasses;
+    };
+
+    // the report of the plan is left to the ontology and build steps
+    self.getDecidedClassPlan = function () {
+        var classPlan = Semantizer_MappingBuild.getClassPlan(Semantizer.decidedSemantizer, { mostProbableOptionLines: [], notBuiltLines: [] });
+        return classPlan;
     };
 
     // the same id for two classes, or two class nodes, either way

@@ -320,7 +320,7 @@ var Semantizer = (function () {
                 applied: Boolean(cardClassMapping.decision),
             };
         }
-        var chatContext = { source: self.currentSource, databaseId: self.currentDatabaseId, screen: screen };
+        var chatContext = { source: self.currentSource, databaseId: self.currentDatabaseId, screen: screen, clientSocketId: Config.clientSocketId };
         return chatContext;
     };
 
@@ -423,15 +423,32 @@ var Semantizer = (function () {
         });
     };
 
-    // databaseAnalysisStep: { databaseId, message }
+    // databaseAnalysisStep: { databaseId, message }, isFinished at the end of the analysis, or linksProposedAgainText once the
+    // relations of a class decided by hand are proposed again
     self.showDatabaseAnalysisStep = function (databaseAnalysisStep) {
         if (databaseAnalysisStep.databaseId != self.currentDatabaseId) {
             return;
+        }
+        if (databaseAnalysisStep.linksProposedAgainText) {
+            return self.showLinksProposedAgain(databaseAnalysisStep.databaseId, databaseAnalysisStep.linksProposedAgainText);
         }
         if (databaseAnalysisStep.isFinished) {
             return self.readProposals(databaseAnalysisStep.databaseId);
         }
         self.showAiWaitStep(databaseAnalysisStep.message);
+    };
+
+    self.showLinksProposedAgain = function (databaseId, linksProposedAgainText) {
+        self.requestProposals(databaseId, function (error, proposals) {
+            if (self.currentDatabaseId != databaseId) {
+                return;
+            }
+            if (error) {
+                return UI.message(CommonBotFunctions.escapeHtml("Relations proposed again, not read: " + AIColumnClassSuggestion.getErrorText(error)));
+            }
+            self.replaceStepProposals("links", proposals.decidedSemantizer);
+            UI.message(CommonBotFunctions.escapeHtml(linksProposedAgainText));
+        });
     };
 
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
@@ -686,7 +703,7 @@ var Semantizer = (function () {
         var databaseId = self.currentDatabaseId;
         // a change of step 4 may decide an entry of steps 1 to 3, which names its step
         changeInput.step = changeInput.step || self.getStepAiProposalsKey(self.currentStepIndex);
-        var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput };
+        var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput, clientSocketId: Config.clientSocketId };
         // the server rewrites the whole semantizer: a second click would race the first; the card drawn again frees them
         var cardButtons = $("#semantizer_card button");
         cardButtons.prop("disabled", true);

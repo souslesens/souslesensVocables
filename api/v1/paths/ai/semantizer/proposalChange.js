@@ -10,14 +10,25 @@ export default function () {
     // the changes the chat makes with change_proposal, made by the user on a card: same names, same inputs, same log
     async function POST(req, res, _next) {
         try {
-            const { source, databaseId, change, changeInput } = req.body;
+            const { source, databaseId, change, changeInput, clientSocketId } = req.body;
             const found = await findUserSource(req, source);
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
             const cardInput = changeInput || {};
             cardInput.rationale = "changed by the user on the card";
-            const changed = await changeProposal(source, databaseId, change, cardInput, { userRequest: null, queries: [] }, { user: found.userInfo, userSources: found.userSources });
+            const changed = await changeProposal(
+                source,
+                databaseId,
+                change,
+                cardInput,
+                { userRequest: null, queries: [] },
+                {
+                    user: found.userInfo,
+                    userSources: found.userSources,
+                    clientSocketId: clientSocketId,
+                },
+            );
             if (changed.error) {
                 return res.status(409).json({ error: changed.error });
             }
@@ -46,6 +57,11 @@ export default function () {
                         source: { type: "string" },
                         databaseId: { type: "string" },
                         change: { type: "string", description: "a change name of the change_proposal tool: remove_entry, update_class, undo_decision, add_superclass_option, undo_link_decision..." },
+                        clientSocketId: {
+                            type: "string",
+                            description:
+                                "the socket of the page, told on the aiDatabaseAnalysis channel once the relations of a class decided on a superclass the AI did not propose are proposed again",
+                        },
                         changeInput: {
                             type: "object",
                             description: "the inputs of the change_proposal tool, step included: entry, reading, newLabel, existingClassIri, superClassIri, link, propertyIri...",

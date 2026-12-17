@@ -204,7 +204,7 @@ export default function () {
         }
 
         try {
-            const { source, databaseId, screen, messages } = req.body;
+            const { source, databaseId, screen, messages, clientSocketId } = req.body;
             const found = await findUserSource(req, source);
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
@@ -262,7 +262,7 @@ export default function () {
                     toolInput.change,
                     toolInput,
                     { userRequest: userRequest, queries: answerQueries.slice() },
-                    { user: found.userInfo, userSources: found.userSources },
+                    { user: found.userInfo, userSources: found.userSources, clientSocketId: clientSocketId },
                 );
                 if (changed.error) {
                     return { error: changed.error };
@@ -331,6 +331,10 @@ export default function () {
                     properties: {
                         source: { type: "string" },
                         databaseId: { type: "string" },
+                        clientSocketId: {
+                            type: "string",
+                            description: "the socket of the page, told on the aiDatabaseAnalysis channel once the relations of a class decided by the chat are proposed again",
+                        },
                         screen: { type: "object", description: "what the user has open: the database, the step, the card of an entry and the choices on it" },
                         messages: {
                             type: "array",

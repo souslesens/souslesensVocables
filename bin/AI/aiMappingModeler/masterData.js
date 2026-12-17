@@ -14,7 +14,8 @@ import {
     readAllowedLinkProperties,
     isLinkOptionAllowed,
     computeLinks,
-    proposeLinksLeftWithoutOption,
+    getLinksToProposeAgain,
+    proposeLinksAgain,
     toStoredLink,
     toStoredLinkOption,
     getLinkIdentityKey,
@@ -1481,7 +1482,8 @@ function changeProposalLink(preparedSource, semantizer, decidedSemantizer, chang
 // a local class added, logged with what the user asked, the rationale of the model and the queries it read before, so
 // that the next steps and the chat read why each choice was made; { summary, step, decidedSemantizer } once written in
 // the mapping, or { error }.
-// userContext { user, userSources } opens the database for the changes reading its tables
+// userContext { user, userSources, clientSocketId } opens the database for the changes reading its tables, clientSocketId
+// told when the relations of a decided class are proposed again
 async function changeProposal(source, databaseId, changeName, changeInput, chatEvidence, userContext) {
     const rationale = readText(changeInput.rationale);
     if (!rationale) {
@@ -1551,14 +1553,16 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     if (changed.error) {
         return { error: changed.error };
     }
+    let decidedClassLabel = null;
+    let linkIdsToProposeAgain = [];
     if (changeName == "apply_decision" && !changeInput.isLeftToLinks) {
-        const changedStepView = getDecidedSemantizer(semantizer)[step];
+        const changedDecidedSemantizer = getDecidedSemantizer(semantizer);
+        const changedStepView = changedDecidedSemantizer[step];
         const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
-        const decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
-        const proposalError = decidedClassLabel ? await proposeLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) : null;
-        // the decision is written all the same, its relations keep their options
-        if (proposalError) {
-            changed.summary += "; its relations were not proposed again: " + proposalError.error;
+        decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
+        linkIdsToProposeAgain = decidedClassLabel ? getIds(getLinksToProposeAgain(changedDecidedSemantizer, decidedClassLabel)) : [];
+        if (linkIdsToProposeAgain.length > 0) {
+            changed.summary += "; the AI proposes again the " + linkIdsToProposeAgain.length + " relations of " + decidedClassLabel + " proposed under other superclasses";
         }
     }
     const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
@@ -1576,6 +1580,10 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         at: new Date().toISOString(),
     });
     await writeMappingSemantizer(source, databaseId, semantizer);
+    // not awaited: the decision answers at once, the page is told on its socket
+    if (linkIdsToProposeAgain.length > 0) {
+        proposeLinksAgain(source, databaseId, decidedClassLabel, linkIdsToProposeAgain, userContext);
+    }
     return { summary: changed.summary, step, decidedSemantizer: getDecidedSemantizer(semantizer) };
 }
 

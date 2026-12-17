@@ -2,7 +2,19 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
-import { askKeyModel, semantizerModelId, getDatabaseAnalysis, readDatabaseSchema, addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "./databaseAnalysis.js";
+import SocketManager from "../../socketManager.js";
+import { describeExecutionError } from "../../errorText.js";
+import {
+    askKeyModel,
+    semantizerModelId,
+    getDatabaseAnalysis,
+    writeMappingSemantizer,
+    readDatabaseSchema,
+    addProposedKeysToSchema,
+    aiForeignKeyPrefix,
+    getDeclaredKeyMultiplicities,
+    databaseAnalysisChannel,
+} from "./databaseAnalysis.js";
 import {
     getProposalPhaseStep,
     saveStepProposedAgain,
@@ -751,110 +763,126 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
     return proposedAgain;
 }
 
-// both ends decided, some property fitting their two superclasses and no option among them, in its way; a pair the
-// proposal did not read, a superclass decided since, counts as no option. A proposal made before the pairs were kept is
-// left as is
-function hasNoFittingOption(link, upperClassesByClass) {
-    if (!link.fittingPropertiesByClassPair) {
-        return false;
+// the relations of the AI touching a decided class whose options were not proposed under its superclass, its own or one
+// the user chose, with every superclass the other end may take. A relation added by hand keeps the options of its user
+function getLinksToProposeAgain(decidedSemantizer, classLabel) {
+    if (!decidedSemantizer.links || !decidedSemantizer.events) {
+        return [];
     }
-    const fromUpperClasses = upperClassesByClass[link.fromClass] || [];
-    const toUpperClasses = upperClassesByClass[link.toClass] || [];
-    const isFromDecided = fromUpperClasses.length == 1 && !fromUpperClasses[0].superClass;
-    const isToDecided = toUpperClasses.length == 1 && !toUpperClasses[0].superClass;
-    if (!isFromDecided || !isToDecided) {
-        return false;
+    const upperClassesByClass = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events]).upperClassesByClass;
+    const upperClasses = upperClassesByClass[classLabel] || [];
+    const isDecided = upperClasses.length == 1 && !upperClasses[0].superClass;
+    if (!isDecided) {
+        return [];
     }
-    const fromIri = fromUpperClasses[0].classIri;
-    const toIri = toUpperClasses[0].classIri;
-    const forwardProperties = link.fittingPropertiesByClassPair[fromIri + " " + toIri];
-    const inverseProperties = link.fittingPropertiesByClassPair[toIri + " " + fromIri];
-    const isPairRead = Boolean(forwardProperties) && Boolean(inverseProperties);
-    // nothing fits the pair: the model can only answer none
-    if (isPairRead && forwardProperties.length == 0 && inverseProperties.length == 0) {
-        return false;
-    }
-    const hasFittingOption = isPairRead && link.propertyOptions.some((option) => (option.inverse ? inverseProperties : forwardProperties).includes(option.propertyIri));
-    const hasNoFittingOption = !hasFittingOption;
-    return hasNoFittingOption;
+    const linksToProposeAgain = decidedSemantizer.links.links.filter(
+        (link) => !link.isUserAddition && (link.fromClass == classLabel || link.toClass == classLabel) && !isProposedUnder(link, classLabel, upperClasses[0].classIri, upperClassesByClass),
+    );
+    return linksToProposeAgain;
 }
 
-// null or { error }: once the superclass of a class is decided, its links left without an option fitting their two
-// superclasses are proposed again by the model, the others keep theirs; written in the stored semantizer
-async function proposeLinksLeftWithoutOption(semantizer, decidedClassLabel, preparedSource, source, userContext) {
-    const decidedSemantizer = getDecidedSemantizer(semantizer);
-    if (!decidedSemantizer.links || !decidedSemantizer.events) {
-        return null;
+// fittingPropertiesByClassPair keeps both ways of each pair the proposal read, "fromIri toIri" and "toIri fromIri"
+function isProposedUnder(link, classLabel, classIri, upperClassesByClass) {
+    const otherClass = link.fromClass == classLabel ? link.toClass : link.fromClass;
+    const otherUpperClasses = upperClassesByClass[otherClass] || [];
+    const fittingPropertiesByClassPair = link.fittingPropertiesByClassPair || {};
+    const isProposed = otherUpperClasses.every((otherUpperClass) => Boolean(fittingPropertiesByClassPair[classIri + " " + otherUpperClass.classIri]));
+    return isProposed;
+}
+
+// run once the decision of the class is saved, its page told on the socket when done: the model proposes again the
+// relations of linkIds, their options replaced, the choice and the options of the user kept. Never rejects
+async function proposeLinksAgain(source, databaseId, classLabel, linkIds, userContext) {
+    let proposedAgain = null;
+    try {
+        proposedAgain = await proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds, userContext);
+    } catch (error) {
+        console.error("semantizer: relations of " + classLabel + " not proposed again:", error);
+        proposedAgain = { error: describeExecutionError(error) };
+    }
+    if (!proposedAgain) {
+        return;
+    }
+    const linksProposedAgainText = proposedAgain.error ? "the relations of " + classLabel + " were not proposed again: " + proposedAgain.error : proposedAgain.summary;
+    SocketManager.message(userContext.clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, linksProposedAgainText: linksProposedAgainText });
+}
+
+// { summary } once written and logged in the changeLog, { error }, or null when every relation changed during the call to
+// the model: the change made then proposes them again if needed
+async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds, userContext) {
+    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
+    const links = decidedSemantizer.links.links.filter((link) => linkIds.includes(link.id));
+    const preparedSource = await getPreparedSource(source);
+    if (!preparedSource) {
+        return { error: getNotPreparedError(source) };
     }
     const classAnchors = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events]);
-    // a relation added by hand keeps the options of its user, the model proposes on its own relations only
-    const linksWithoutOption = decidedSemantizer.links.links.filter(
-        (link) => !link.isUserAddition && !link.decision && (link.fromClass == decidedClassLabel || link.toClass == decidedClassLabel) && hasNoFittingOption(link, classAnchors.upperClassesByClass),
-    );
-    if (linksWithoutOption.length == 0) {
-        return null;
-    }
-    // a superclass chosen in step 4 is a trial: the options of the other superclasses stay, the new ones assume the chosen one
-    const trialAssumption = getTrialAssumption(decidedSemantizer, decidedClassLabel, classAnchors);
-    const keptOptionsByLink = linksWithoutOption.map(function (link) {
-        if (!trialAssumption) {
-            return [];
-        }
-        const otherSuperClassOptions = link.propertyOptions.filter((option) =>
-            getOptionAssumptions(option).some((assumption) => assumption.class == decidedClassLabel && assumption.superClass != trialAssumption.superClass),
-        );
-        return otherSuperClassOptions;
-    });
-    // a change by hand has no progress line to tell
-    const ignoreStep = function () {};
-    const propertiesError = await proposeLinkProperties(linksWithoutOption, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, ignoreStep);
+    console.log("semantizer: relations of " + classLabel + " sent to the model again: " + linkIds.join(", "));
+    // nothing waits on the progress lines of a change by hand
+    const propertiesError = await proposeLinkProperties(links, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, function () {});
     if (propertiesError) {
         return propertiesError;
     }
-    if (trialAssumption) {
-        linksWithoutOption.forEach(function (link, linkIndex) {
-            link.propertyOptions.forEach(function (option) {
-                option.assumes = getOptionAssumptions(option).concat([trialAssumption]);
-            });
-            link.propertyOptions = link.propertyOptions.concat(keptOptionsByLink[linkIndex]);
-        });
+    // read again: the user went on deciding during the call to the model
+    const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
+    const currentDecidedSemantizer = getDecidedSemantizer(semantizer);
+    if (currentDecidedSemantizer.links?.proposedAt != decidedSemantizer.links.proposedAt) {
+        return null;
     }
-    const classIdByLabel = getClassIds(decidedSemantizer).classIdByLabel;
-    linksWithoutOption.forEach(function (link) {
+    const currentUpperClassesByClass = describeClassAnchors([currentDecidedSemantizer.masterData, currentDecidedSemantizer.coreReferenceData, currentDecidedSemantizer.events]).upperClassesByClass;
+    // a relation whose end took another superclass meanwhile was proposed on superclasses gone
+    const unchangedLinks = links.filter((link) =>
+        [link.fromClass, link.toClass].every((linkClass) => JSON.stringify(currentUpperClassesByClass[linkClass]) == JSON.stringify(classAnchors.upperClassesByClass[linkClass])),
+    );
+    if (unchangedLinks.length == 0) {
+        return null;
+    }
+    const keptChoiceTexts = writeLinkOptionsProposedAgain(semantizer, unchangedLinks, getClassIds(currentDecidedSemantizer).classIdByLabel);
+    const keptChoicesText = keptChoiceTexts.length > 0 ? "; " + keptChoiceTexts.join("; ") : "";
+    const unchangedLinkIds = getIds(unchangedLinks);
+    const summary = unchangedLinks.length + " relations of " + classLabel + " proposed again by the AI: " + unchangedLinkIds.join(", ") + keptChoicesText;
+    semantizer.changeLog.push({
+        step: "links",
+        change: "propose_links_again",
+        entry: classLabel,
+        summary: summary,
+        userRequest: null,
+        rationale: "a superclass the AI did not propose was chosen for " + classLabel,
+        queries: [],
+        at: new Date().toISOString(),
+    });
+    await writeMappingSemantizer(source, databaseId, semantizer);
+    return { summary };
+}
+
+// the options proposed again in place of those of the stored relations; a relation chosen on a property no longer proposed
+// keeps that option, named in the texts returned
+function writeLinkOptionsProposedAgain(semantizer, links, classIdByLabel) {
+    const keptChoiceTexts = [];
+    links.forEach(function (link) {
         const storedLink = semantizer.aiProposals.links.items.find((candidateLink) => candidateLink.id == link.id);
-        // the options the user added stay in his decision
-        const addedOptionIds = getIds(storedLink.decision?.addedPropertyOptions);
-        const proposedOptions = link.propertyOptions.filter((option) => !addedOptionIds.includes(option.id));
-        const storedOptions = proposedOptions.map((option) => toStoredLinkOption(option, classIdByLabel));
+        // removed during the call to the model
+        if (!storedLink || storedLink.decision?.status == "deleted") {
+            return;
+        }
+        const storedOptions = link.propertyOptions.map((option) => toStoredLinkOption(option, classIdByLabel));
         assignIds(storedOptions, "o", getIds(storedLink.propertyOptions));
+        const chosenPropertyIri = storedLink.decision?.retained?.propertyIri;
+        const remainingOptions = storedOptions.concat(storedLink.decision?.addedPropertyOptions || []);
+        const isChoiceRemaining = !chosenPropertyIri || remainingOptions.some((option) => option.propertyIri == chosenPropertyIri);
+        // removing an option clears the choice made on it: the chosen option is among the stored ones
+        if (!isChoiceRemaining) {
+            const chosenOption = storedLink.propertyOptions.find((option) => option.propertyIri == chosenPropertyIri);
+            storedOptions.push(chosenOption);
+            keptChoiceTexts.push(link.id + " keeps its chosen property " + chosenOption.propertyLabel + ", the AI no longer proposes it");
+        }
         storedLink.propertyOptions = storedOptions;
         storedLink.fittingPropertiesByClassPair = link.fittingPropertiesByClassPair;
         storedLink.hasNoAllowedProperty = link.hasNoAllowedProperty;
         storedLink.cardinality = link.cardinality;
         storedLink.inverseCardinality = link.inverseCardinality;
     });
-    return null;
-}
-
-// { class, superClass } of a superclass the user chose in step 4, null for a decision taken on the card of the class
-function getTrialAssumption(decidedSemantizer, classLabel, classAnchors) {
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events];
-    let trialAssumption = null;
-    classStepViews.forEach(function (stepView) {
-        (stepView ? getStepItems(stepView) : []).forEach(function (entry) {
-            const isTrialChoice = getDecidedClassLabel(entry, stepView) == classLabel && entry.decision && entry.decision.isChosenInLinks;
-            if (!isTrialChoice) {
-                return;
-            }
-            const chosenIri = classAnchors.upperClassesByClass[classLabel]?.[0]?.classIri;
-            const openUpperClasses = describeClassAnchors([stepView], true).upperClassesByClass[classLabel] || [];
-            const chosenUpperClass = openUpperClasses.find((upperClass) => upperClass.classIri == chosenIri);
-            if (chosenUpperClass) {
-                trialAssumption = { class: classLabel, superClass: chosenUpperClass.superClass };
-            }
-        });
-    });
-    return trialAssumption;
+    return keptChoiceTexts;
 }
 
 function getOptionAssumptions(option) {
@@ -876,5 +904,6 @@ export {
     computeLinks,
     readAllowedLinkProperties,
     isLinkOptionAllowed,
-    proposeLinksLeftWithoutOption,
+    getLinksToProposeAgain,
+    proposeLinksAgain,
 };

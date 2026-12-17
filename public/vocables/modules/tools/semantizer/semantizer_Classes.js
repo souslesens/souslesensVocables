@@ -224,7 +224,7 @@ var Semantizer_Classes = (function () {
                 legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
                 var superClassOptionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
                 superClassOptionEdge.dashes = !isAppliedSuperClass;
-                superClassOptionEdge.title = self.getTooltip([parentOption.definition, parentOption.impact]);
+                superClassOptionEdge.data.tooltip = [parentOption.definition, parentOption.impact].join("\n");
                 edges.push(superClassOptionEdge);
                 // a local class shows its own superclass above it
                 var localClass = self.getLocalClass(parentOption);
@@ -261,15 +261,6 @@ var Semantizer_Classes = (function () {
             }
             self.setStepGraphStartView(stepGraph, Date.now());
         });
-    };
-
-    // an element: vis.js would read a title string as html
-    self.getTooltip = function (lines) {
-        var tooltip = $("<div style='max-width: 400px; white-space: normal'>");
-        lines.forEach(function (line) {
-            tooltip.append($("<div>").text(line));
-        });
-        return tooltip[0];
     };
 
     // the network fits its whole extent several times after its opening, too far out to read: the view is set on the

@@ -42,7 +42,7 @@ var Semantizer = (function () {
     };
     // in ms, the time left to the mouse to travel between a graph element and its hover popup
     self.hoverPopupDelayOnMouseLeave = 400;
-    self.nodeTooltipDivId = "semantizer_nodeTooltip";
+    self.graphTooltipDivId = "semantizer_graphTooltip";
 
     self.currentSource = null;
     // { databaseId: { name, ... } }, the databases of the mapping of the source
@@ -494,7 +494,7 @@ var Semantizer = (function () {
             self.stepGraph.network.destroy();
         }
         self.stepGraph = null;
-        PopupMenuWidget.hidePopup(self.nodeTooltipDivId);
+        PopupMenuWidget.hidePopup(self.graphTooltipDivId);
         PopupMenuWidget.hidePopup(Semantizer_Relations.relationEdgePopupDivId);
     };
 
@@ -526,22 +526,30 @@ var Semantizer = (function () {
         PopupMenuWidget.closePopupOnMouseLeave(popupDivId);
     };
 
-    // vis.js hides the title of a node as soon as the mouse leaves the node: data.tooltip shows in a popup the mouse can reach
+    // vis.js hides the title of a node or an edge as soon as the mouse leaves it: data.tooltip shows in a popup the mouse can
+    // reach
     self.addNodeTooltips = function (stepGraph) {
         var graphCanvas = $(stepGraph.network.canvas.frame.canvas);
         graphCanvas.on("mousemove", function (event) {
-            var hoveredNodeId = stepGraph.network.getNodeAt({ x: event.offsetX, y: event.offsetY });
-            var hoveredNode = hoveredNodeId === undefined ? null : stepGraph.data.nodes.get(hoveredNodeId);
-            if (!hoveredNode || !hoveredNode.data || !hoveredNode.data.tooltip) {
-                return self.closeGraphHoverPopup(self.nodeTooltipDivId);
+            var pointer = { x: event.offsetX, y: event.offsetY };
+            // a node drawn over an edge takes the hover
+            var hoveredElementId = stepGraph.network.getNodeAt(pointer);
+            var hoveredElements = stepGraph.data.nodes;
+            if (hoveredElementId === undefined) {
+                hoveredElementId = stepGraph.network.getEdgeAt(pointer);
+                hoveredElements = stepGraph.data.edges;
             }
-            self.showGraphHoverPopup(self.nodeTooltipDivId, hoveredNodeId, event, function () {
+            var hoveredElement = hoveredElementId === undefined ? null : hoveredElements.get(hoveredElementId);
+            if (!hoveredElement || !hoveredElement.data || !hoveredElement.data.tooltip) {
+                return self.closeGraphHoverPopup(self.graphTooltipDivId);
+            }
+            self.showGraphHoverPopup(self.graphTooltipDivId, hoveredElementId, event, function () {
                 // as text, its line breaks kept
-                return $("<div class='semantizer-nodeTooltip'>").text(hoveredNode.data.tooltip);
+                return $("<div class='semantizer-graphTooltip'>").text(hoveredElement.data.tooltip);
             });
         });
         graphCanvas.on("mouseleave", function () {
-            self.closeGraphHoverPopup(self.nodeTooltipDivId);
+            self.closeGraphHoverPopup(self.graphTooltipDivId);
         });
     };
 

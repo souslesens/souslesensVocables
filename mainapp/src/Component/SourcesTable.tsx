@@ -23,7 +23,7 @@ import {
 } from "@mui/material";
 import MenuItem from "@mui/material/MenuItem";
 import { green, pink, grey } from "@mui/material/colors";
-import { Circle, Download, Edit } from "@mui/icons-material";
+import { Circle, Delete, Download, Edit } from "@mui/icons-material";
 
 import CsvDownloader from "react-csv-downloader";
 import { Datas } from "react-csv-downloader/dist/esm/lib/csv";
@@ -33,7 +33,7 @@ import { useModel } from "../Admin";
 import { deleteSource, getGraphSize, saveSource, ServerSource, ServerSourceSchema } from "../Source";
 import { writeLog } from "../Log";
 import { joinWhenArray, humanizeSize, cleanUpText, jsonToDownloadUrl } from "../Utils";
-import { ButtonWithConfirmation } from "./ButtonWithConfirmation";
+import { DeleteDialog, useSourceDeleteOptions } from "./DeleteDialog";
 import { SourcesDialog } from "./SourcesDialog";
 
 type OrderBy = "name" | "graphUri" | "graphSize" | "group";
@@ -51,6 +51,10 @@ const SourcesTable = () => {
     const [openModal, setOpenModal] = useState(false);
     const [editModal, setEditModal] = useState(false);
     const [selectedSource, setSelectedSource] = useState<ServerSource | null>(null);
+
+    const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; source: ServerSource | null }>({ open: false, source: null });
+    const [deleting, setDeleting] = useState(false);
+    const { checkboxes: deleteCheckboxes, deleteGraph, deleteIndex, reset: resetDeleteOptions } = useSourceDeleteOptions();
 
     const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -81,15 +85,35 @@ const SourcesTable = () => {
         return { status: true, message: "ok" };
     };
 
-    const handleDeleteSource = async (source: ServerSource) => {
-        const response = await deleteSource(source);
-        if (response.status === 200) {
-            const receivedSources = response.message as ServerSource[];
-            window.Config.sources = reformatSource(receivedSources);
-            updateModel({ type: "sources", payload: success(receivedSources) });
-            void writeLog(me, "ConfigEditor", "delete", source.name);
-        } else {
-            updateModel({ type: "sources", payload: failure(response.message as string) });
+    const handleOpenDeleteDialog = (source: ServerSource) => {
+        resetDeleteOptions();
+        setDeleteDialog({ open: true, source: source });
+    };
+
+    const handleCloseDeleteDialog = () => {
+        resetDeleteOptions();
+        setDeleteDialog({ open: false, source: null });
+    };
+
+    const handleDeleteSource = async () => {
+        const source = deleteDialog.source;
+        if (source === null) {
+            return;
+        }
+        setDeleting(true);
+        try {
+            const response = await deleteSource(source, { deleteIndex: deleteIndex, deleteGraph: deleteGraph });
+            if (response.status === 200) {
+                const receivedSources = response.message as ServerSource[];
+                window.Config.sources = reformatSource(receivedSources);
+                updateModel({ type: "sources", payload: success(receivedSources) });
+                void writeLog(me, "ConfigEditor", "delete", source.name);
+            } else {
+                updateModel({ type: "sources", payload: failure(response.message as string) });
+            }
+            handleCloseDeleteDialog();
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -358,7 +382,9 @@ const SourcesTable = () => {
                                                             >
                                                                 <Edit />
                                                             </IconButton>
-                                                            <ButtonWithConfirmation size="small" buttonSx={{ padding: "5px" }} label="Delete" func={handleDeleteSource} args={[source]} />
+                                                            <IconButton aria-label="delete" color="error" onClick={() => handleOpenDeleteDialog(source)} size="small">
+                                                                <Delete />
+                                                            </IconButton>
                                                         </Stack>
                                                     </TableCell>
                                                 </TableRow>
@@ -396,6 +422,15 @@ const SourcesTable = () => {
                                 open={openModal}
                                 selectedSource={selectedSource}
                                 sources={sortedSources}
+                            />
+                            <DeleteDialog
+                                checkboxes={deleteCheckboxes}
+                                description={"The source will be erased from this instance. Are you sure?"}
+                                onClose={handleCloseDeleteDialog}
+                                onDelete={handleDeleteSource}
+                                isOpen={deleteDialog.open}
+                                loading={deleting}
+                                title={`Delete ${deleteDialog.source?.name ?? ""}`}
                             />
                             <Button component="label" variant="contained" tabIndex={-1}>
                                 Upload Source file

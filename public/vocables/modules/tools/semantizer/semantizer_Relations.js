@@ -214,11 +214,13 @@ var Semantizer_Relations = (function () {
         }
         var superClassText = relationEdge.superClassAssumption && !isOpenSuperClassEdge ? " (" + relationEdge.superClassAssumption.superClass + ")" : "";
         var relationCountText = edgeRelations.length > 1 ? ", " + edgeRelations.length + " relations" : "";
+        var isToReview = edgeRelations.some((relation) => relation.decision && relation.decision.isToReview);
+        var reviewText = isToReview ? ", to review" : "";
         // several keys joining the same two classes may carry different relations: their edges name their tables
         var isSharedClassPair = edgeRelations.length == 1 && relationCountByClassPair[self.getClassPairId(edgeRelations[0].fromClass, edgeRelations[0].toClass)] > 1;
         var isAgainstForeignKey = relationEdge.from != self.getClassNodeId(edgeRelations[0].fromClass);
         var tablesText = isSharedClassPair ? "\n" + self.getRelationTablesText(edgeRelations[0], isAgainstForeignKey) : "";
-        var relationEdgeLabel = propertyText + superClassText + relationCountText + tablesText;
+        var relationEdgeLabel = propertyText + superClassText + relationCountText + reviewText + tablesText;
         return relationEdgeLabel;
     };
 
@@ -452,9 +454,7 @@ var Semantizer_Relations = (function () {
         });
     };
 
-    // the center of each class, by class label: the most linked event class at the center, then rings outward, a new
-    // ring for each step of ringOrderByStepName; each class at the mean angle of its neighbours placed on the rings before, the
-    // ring spread evenly in that order
+    // event classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
     self.placeClassesOnRings = function (graphClasses, relations) {
         // in canvas pixels, the distance between two rings of classes around the center, and the classes a ring holds per
         // ring of distance

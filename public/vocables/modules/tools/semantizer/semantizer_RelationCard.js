@@ -188,6 +188,10 @@ var Semantizer_RelationCard = (function () {
                 : "No property of the upper ontologies was proposed: right click the relation to choose one, or ask the chat.";
             propertyOptionsDiv.append($("<div class='semantizer-note'>").text(noPropertyOptionText));
         }
+        if (relation.decision && relation.decision.isToReview) {
+            var toReviewText = "To review: the domain or range of the chosen property does not fit the superclasses decided since. Choose another property or undo the choice.";
+            propertyOptionsDiv.append($("<div class='semantizer-note'>").text(toReviewText));
+        }
         cardDiv.append(propertyOptionsDiv);
         var footer = $("<div class='semantizer-footer'>");
         // the choice may be an option of another edge of the relation, under another superclass

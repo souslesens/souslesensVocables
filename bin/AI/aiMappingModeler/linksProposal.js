@@ -459,13 +459,7 @@ async function readAllowedLinkProperties(links, upperClassesByClass, preparedSou
         return linkClassPairKeys;
     });
     const fittingPropertiesByClassPair = await readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext);
-    const allowedByLink = linkAlternatives.map(function (alternatives) {
-        const allowedByAssumption = {};
-        alternatives.forEach(function (alternative) {
-            allowedByAssumption[getAssumptionKey(alternative.assumptions)] = getAlternativeProperties(alternative, fittingPropertiesByClassPair);
-        });
-        return allowedByAssumption;
-    });
+    const allowedByLink = linkAlternatives.map((alternatives) => getAllowedByAssumption(alternatives, fittingPropertiesByClassPair));
     // the properties fitting each pair of superclasses, by "fromIri toIri", each way: a link proposed again once a
     // superclass is decided checks its options against the pair
     const fittingByLink = classPairKeysByLink.map(function (linkClassPairKeys) {
@@ -474,6 +468,15 @@ async function readAllowedLinkProperties(links, upperClassesByClass, preparedSou
         return linkFittingProperties;
     });
     return { linkAlternatives, allowedByLink, fittingByLink };
+}
+
+// the properties fitting each alternative of a link by its assumption key, each way
+function getAllowedByAssumption(alternatives, fittingPropertiesByClassPair) {
+    const allowedByAssumption = {};
+    alternatives.forEach(function (alternative) {
+        allowedByAssumption[getAssumptionKey(alternative.assumptions)] = getAlternativeProperties(alternative, fittingPropertiesByClassPair);
+    });
+    return allowedByAssumption;
 }
 
 // whether a property may carry a link, its way and under the combination of superclasses the option assumes, from
@@ -837,7 +840,7 @@ async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds
         if (unchangedLinks.length == 0) {
             return null;
         }
-        const keptChoiceTexts = writeLinkOptionsProposedAgain(semantizer, unchangedLinks, getClassIds(currentDecidedSemantizer).classIdByLabel);
+        const keptChoiceTexts = writeLinkOptionsProposedAgain(semantizer, unchangedLinks, getClassIds(currentDecidedSemantizer).classIdByLabel, currentUpperClassesByClass);
         const keptChoicesText = keptChoiceTexts.length > 0 ? "; " + keptChoiceTexts.join("; ") : "";
         const unchangedLinkIds = getIds(unchangedLinks);
         const summary = unchangedLinks.length + " relations of " + classLabel + " proposed again by the AI: " + unchangedLinkIds.join(", ") + keptChoicesText;
@@ -857,8 +860,8 @@ async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds
 }
 
 // the options proposed again in place of those of the stored relations; a relation chosen on a property no longer proposed
-// keeps that option, named in the texts returned
-function writeLinkOptionsProposedAgain(semantizer, links, classIdByLabel) {
+// keeps that option, named in the texts returned, its choice to review when the property does not fit its superclasses
+function writeLinkOptionsProposedAgain(semantizer, links, classIdByLabel, upperClassesByClass) {
     const keptChoiceTexts = [];
     links.forEach(function (link) {
         const storedLink = semantizer.aiProposals.links.items.find((candidateLink) => candidateLink.id == link.id);
@@ -871,10 +874,17 @@ function writeLinkOptionsProposedAgain(semantizer, links, classIdByLabel) {
         const chosenPropertyIri = storedLink.decision?.retained?.propertyIri;
         const remainingOptions = storedOptions.concat(storedLink.decision?.addedPropertyOptions || []);
         const isChoiceRemaining = !chosenPropertyIri || remainingOptions.some((option) => option.propertyIri == chosenPropertyIri);
+        if (chosenPropertyIri) {
+            delete storedLink.decision.retained.isToReview;
+        }
         // removing an option clears the choice made on it: the chosen option is among the stored ones
         if (!isChoiceRemaining) {
             const chosenOption = storedLink.propertyOptions.find((option) => option.propertyIri == chosenPropertyIri);
-            storedOptions.push(chosenOption);
+            const keptChoice = readKeptChosenOption(chosenOption, link, upperClassesByClass, classIdByLabel);
+            storedOptions.push(keptChoice.keptOption);
+            if (!keptChoice.isFitting) {
+                storedLink.decision.retained.isToReview = true;
+            }
             keptChoiceTexts.push(link.id + " keeps its chosen property " + chosenOption.propertyLabel + ", the AI no longer proposes it");
         }
         storedLink.propertyOptions = storedOptions;
@@ -884,6 +894,27 @@ function writeLinkOptionsProposedAgain(semantizer, links, classIdByLabel) {
         storedLink.inverseCardinality = link.inverseCardinality;
     });
     return keptChoiceTexts;
+}
+
+// the chosen option no longer proposed, its assumptions on the ends decided since dropped; isFitting when its property fits
+// the superclasses of its ends the model was just given
+function readKeptChosenOption(chosenOption, link, upperClassesByClass, classIdByLabel) {
+    const undecidedClasses = [link.fromClass, link.toClass].filter((linkClass) => (upperClassesByClass[linkClass] || []).some((upperClass) => upperClass.superClass));
+    const keptAssumptions = [];
+    getOptionAssumptions(chosenOption).forEach(function (assumption) {
+        const assumedClass = undecidedClasses.find((undecidedClass) => classIdByLabel[undecidedClass] == assumption.classId);
+        if (assumedClass) {
+            keptAssumptions.push({ class: assumedClass, superClass: assumption.superClass });
+        }
+    });
+    const allowedByAssumption = getAllowedByAssumption(getLinkAlternatives(link, upperClassesByClass), link.fittingPropertiesByClassPair);
+    const isFitting = isLinkOptionAllowed(allowedByAssumption, chosenOption.propertyIri, Boolean(chosenOption.inverse), keptAssumptions);
+    const { assumes: _chosenAssumptions, ...keptOption } = chosenOption;
+    if (keptAssumptions.length > 0) {
+        keptOption.assumes = keptAssumptions;
+    }
+    const storedKeptOption = toStoredLinkOption(keptOption, classIdByLabel);
+    return { keptOption: storedKeptOption, isFitting };
 }
 
 function getOptionAssumptions(option) {

@@ -7,7 +7,6 @@ var SemantizerChat = (function () {
     self.chatRoute = "/ai/semantizer/chat";
     // the conversation as the chat route takes it
     self.messages = [];
-    self.isWaitingForAnswer = false;
     // the question on its way, null when none waits for an answer; its events are read while it is the current one:
     // {
     //   abortController,        the Stop button and a reset cut the request with it
@@ -67,7 +66,6 @@ var SemantizerChat = (function () {
         }
         self.currentRequest.abortController.abort();
         self.currentRequest = null;
-        self.isWaitingForAnswer = false;
         ChatBotInterface.setSendButtonStop(false);
     };
 
@@ -149,7 +147,7 @@ var SemantizerChat = (function () {
     self.send = function () {
         var inputElement = $("#chatBotInterface-input");
         var messageText = inputElement.val().trim();
-        if (!messageText || self.isWaitingForAnswer) {
+        if (!messageText || self.currentRequest) {
             return;
         }
         inputElement.val("");
@@ -162,7 +160,6 @@ var SemantizerChat = (function () {
         self.messages.push({ role: "user", content: messageText });
         ChatBotInterface.openTranscriptUnderGraph();
         ChatBotInterface.appendEntry(ChatBotInterface.userTurnHtml(messageText, true));
-        self.isWaitingForAnswer = true;
         ChatBotInterface.setSendButtonStop(true);
         ChatBotInterface.setWorking(true, "Thinking");
         var requestState = { hasAnswered: false, streamError: null, liveTurn: null, liveText: "", isSourcePreparedAgain: false, abortController: new AbortController() };
@@ -193,7 +190,6 @@ var SemantizerChat = (function () {
             });
         }
         self.currentRequest = null;
-        self.isWaitingForAnswer = false;
         ChatBotInterface.setSendButtonStop(false);
         ChatBotInterface.setWorking(false);
         var stopError = errorText || requestState.streamError || (requestState.hasAnswered ? null : "the conversation ended without an answer");

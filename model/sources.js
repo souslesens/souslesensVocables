@@ -2,6 +2,9 @@ import fs from "fs";
 import { Lock } from "async-await-mutex-lock";
 import { config, configSourcesPath } from "./config.js";
 import { profileModel } from "./profiles.js";
+import { indexModel } from "./index.js";
+import { rdfDataModel } from "./rdfData.js";
+import { tripleQuotaModel } from "./tripleQuota.js";
 
 /**
  * @typedef {import("./UserTypes").UserAccount} UserAccount
@@ -355,21 +358,49 @@ class SourceModel {
     };
 
     /**
-     * deleteSource restricted to the owner of the source or an admin.
+     * Drop the named graph of a source and reset the quota shares recorded against it. Shared by
+     * `DELETE /rdf/graph` and the optional graph deletion of `deleteUserSource`.
+     * @param {string} graphUri - the graph to drop
+     */
+    deleteSourceGraph = async (graphUri) => {
+        await rdfDataModel.deleteGraph(graphUri);
+        /* The graph is gone, so every share recorded against it is too, whoever
+         * wrote them and whoever pressed the button. */
+        await tripleQuotaModel.resetGraph(graphUri).catch((quotaError) => console.error("Could not clear the quota shares of the deleted graph", quotaError));
+    };
+
+    /**
+     * deleteSource restricted to the owner of the source or an admin. With `options.deleteGraph` or
+     * `options.deleteIndex`, the named graph or the Elasticsearch index of the source is dropped
+     * first: the descriptor is removed last, so a failed external deletion leaves it intact.
      * @param {UserAccount} user - a user account
      * @param {string} sourceNameId - a source name or id
+     * @param {{deleteIndex?: boolean, deleteGraph?: boolean}} [options] - external resources to drop
      * @returns {Promise<boolean>} - true if the source exists
      */
-    deleteUserSource = async (user, sourceNameId) => {
+    deleteUserSource = async (user, sourceNameId, options = {}) => {
         const sources = await this._read();
-        const sourcesList = Object.values(sources);
+        const sourceEntries = Object.entries(sources);
         // same lookup order as deleteSource: name first, then id
-        const storedSource = sources[sourceNameId] ?? sourcesList.find((source) => source.id === sourceNameId);
+        const [sourceKey, storedSource] = sourceEntries.find(([name]) => name === sourceNameId) ?? sourceEntries.find(([_name, source]) => source.id === sourceNameId) ?? [];
         if (!storedSource) {
             return false;
         }
         this._checkSourceOwner(user, storedSource);
-        return this.deleteSource(sourceNameId);
+        if (options.deleteGraph) {
+            await this.deleteSourceGraph(storedSource.graphUri);
+        }
+        if (options.deleteIndex) {
+            try {
+                await indexModel.deleteIndices([sourceKey.toLowerCase()]);
+            } catch (error) {
+                // an index Elasticsearch does not know about is already gone
+                if (error?.meta?.statusCode !== 404) {
+                    throw error;
+                }
+            }
+        }
+        return this._deleteSourceByName(sourceKey);
     };
 
     /**

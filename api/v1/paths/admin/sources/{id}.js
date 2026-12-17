@@ -27,7 +27,10 @@ export default function () {
             const sourceIdToDelete = req.params.id;
             // restrictAdmin also lets in the users allowed to create sources, deleteUserSource applies their rules
             const userInfo = await userManager.getUser(req.user);
-            const sourceExists = await sourceModel.deleteUserSource(userInfo.user, sourceIdToDelete);
+            const sourceExists = await sourceModel.deleteUserSource(userInfo.user, sourceIdToDelete, {
+                deleteIndex: req.query.deleteIndex === "true",
+                deleteGraph: req.query.deleteGraph === "true",
+            });
             if (!sourceExists) {
                 res.status(500).json({ message: `I couldn't delete resource ${sourceIdToDelete}. Maybe it has been deleted already?` });
                 return;
@@ -81,10 +84,31 @@ export default function () {
         summary: "Delete a source (admin endpoint)",
         description:
             "Admin-only deletion of source `id`. Returns the refreshed full sources catalog. " +
-            "`restrictAdmin` also admits users allowed to create sources: they may only delete a source they own (403). Does not drop the named graph in the triplestore.",
+            "`restrictAdmin` also admits users allowed to create sources: they may only delete a source they own (403). " +
+            "With `deleteGraph=true`, the named graph of the source is dropped from the triplestore first. " +
+            "With `deleteIndex=true`, the Elasticsearch index of the source (its lowercased name) is deleted first; an index Elasticsearch does not know about is tolerated. " +
+            "When a requested external deletion fails, the descriptor is kept in `sources.json`.",
         security: [{ restrictAdmin: [] }],
         operationId: "adminDeleteSource",
-        parameters: [{ in: "path", name: "id", type: "string", required: true, description: "Source name to delete." }],
+        parameters: [
+            { in: "path", name: "id", type: "string", required: true, description: "Source name to delete." },
+            {
+                in: "query",
+                name: "deleteIndex",
+                type: "string",
+                required: false,
+                default: "false",
+                description: "When `true`, delete the Elasticsearch index of the source before removing its descriptor.",
+            },
+            {
+                in: "query",
+                name: "deleteGraph",
+                type: "string",
+                required: false,
+                default: "false",
+                description: "When `true`, drop the named graph of the source from the triplestore before removing its descriptor.",
+            },
+        ],
         responses: {
             200: {
                 description: "Source deleted.",

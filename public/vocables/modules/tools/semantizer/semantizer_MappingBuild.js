@@ -26,10 +26,11 @@ var Semantizer_MappingBuild = (function () {
     self.showBuildPanel = function () {
         Semantizer.clearStepGraph();
         var buildPanel = $("<div class='semantizer-panel'>");
-        var buildRulesText =
-            "<div>- Your choices first, else the most probable option of the AI</div>" +
-            "<div>- The classes and properties the AI invented are created in the source</div>" +
-            "<div>- The mapping of MappingModeler is replaced, exported before</div>";
+        var buildRulesText = `
+            <div>- Your choices first, else the most probable option of the AI</div>
+            <div>- The classes and properties the AI invented are created in the source</div>
+            <div>- The mapping of MappingModeler is replaced, exported before</div>
+        `;
         buildPanel.append($("<div class='semantizer-note'>").html(buildRulesText));
         if (Semantizer.databaseSources[Semantizer.currentDatabaseId].schemaFile) {
             buildPanel.append($("<div class='semantizer-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));

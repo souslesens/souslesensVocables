@@ -27,7 +27,11 @@ var Semantizer_Mapping = (function () {
 
     self.showMappingStep = function (helpPanel) {
         var mappingStepProposals = Semantizer.getCurrentStepProposals();
-        var helpText = "<div>- Click a class: check its mapping, then apply</div>" + "<div>- Hover a column: what the data shows</div>" + "<div>- Hover its ?: why the AI chose it</div>";
+        var helpText = `
+            <div>- Click a class: check its mapping, then apply</div>
+            <div>- Hover a column: what the data shows</div>
+            <div>- Hover its ?: why the AI chose it</div>
+        `;
         helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         if (mappingStepProposals.classesWithoutTables.length > 0) {

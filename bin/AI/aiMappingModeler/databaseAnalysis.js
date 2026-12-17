@@ -78,7 +78,10 @@ function changeMappingSemantizer(source, databaseId, changeSemantizer) {
     // a failed change was told to its caller, the next one still runs
     const previousChange = (semantizerChangesByDatabaseId[databaseId] || Promise.resolve()).catch(function () {});
     const change = previousChange.then(async function () {
-        const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
+        const savedSemantizer = await readSavedSemantizer(source, databaseId);
+        // keys found before the mapping listed the database are only in the analysis
+        const analysisSemantizer = analysesByDatabaseId[databaseId]?.semantizer || null;
+        const semantizer = hasProposedKeys(savedSemantizer) ? savedSemantizer : analysisSemantizer;
         const changeResult = await changeSemantizer(semantizer);
         if (changeResult && !changeResult.error) {
             await writeMappingSemantizer(source, databaseId, semantizer);
@@ -604,16 +607,25 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
             return { semantizer: savedSemantizer };
         }
         tellStep("AI keys 6/6: saving in the mapping");
-        await writeMappingSemantizer(source, databaseId, completedSemantizer);
-        tellStep("Saved AI keys completed: " + getAiStepsText(completedSemantizer));
-        return { semantizer: completedSemantizer };
+        // added to the semantizer read again: it holds the decisions taken while the steps ran, and a step proposed again meanwhile
+        const completedChange = await changeMappingSemantizer(source, databaseId, function (semantizer) {
+            semantizer.aiProposals.tableGroups = semantizer.aiProposals.tableGroups || completedSemantizer.aiProposals.tableGroups;
+            semantizer.aiProposals.masterData = semantizer.aiProposals.masterData || completedSemantizer.aiProposals.masterData;
+            return { semantizer: semantizer };
+        });
+        tellStep("Saved AI keys completed: " + getAiStepsText(completedChange.semantizer));
+        return completedChange;
     }
     const detected = await detectDatabaseKeys(source, databaseId, userInfo, tellStep);
     if (!detected.semantizer) {
         return detected;
     }
     tellStep("AI keys 6/6: saving in the mapping");
-    await writeMappingSemantizer(source, databaseId, detected.semantizer);
+    // null: written here, nothing to write after
+    await changeMappingSemantizer(source, databaseId, async function () {
+        await writeMappingSemantizer(source, databaseId, detected.semantizer);
+        return null;
+    });
     const { primaryKeys, tablesWithoutIdentifier, foreignKeys } = detected.semantizer.aiProposals;
     tellStep("AI keys found: " + primaryKeys.length + " PK, " + tablesWithoutIdentifier.length + " tables without identifier, " + foreignKeys.length + " FK, " + getAiStepsText(detected.semantizer));
     return detected;
@@ -688,16 +700,16 @@ async function getDatabaseAnalysis(source, databaseId) {
     if (analysis.isRunning) {
         return { status: "running", semantizer: savedSemantizer };
     }
+    // the mapping holds the changes made since the analysis ended, its copy does not
+    if (savedSemantizer) {
+        return savedAnalysis;
+    }
     if (analysis.error) {
-        const failedAnalysis = savedSemantizer ? savedAnalysis : { status: "failed", semantizer: null, error: analysis.error };
-        return failedAnalysis;
+        return { status: "failed", semantizer: null, error: analysis.error };
     }
-    // the same incomplete keys are not written again at each reading
-    const isSavedBehind = JSON.stringify(analysis.semantizer) != JSON.stringify(savedSemantizer);
-    if (isSavedBehind) {
-        await writeMappingSemantizer(source, databaseId, analysis.semantizer);
-    }
-    return { status: "done", semantizer: analysis.semantizer };
+    // the analysis ended before the mapping listed the database: its semantizer is written as it is
+    const writtenSemantizer = await changeMappingSemantizer(source, databaseId, (semantizer) => semantizer);
+    return { status: "done", semantizer: writtenSemantizer };
 }
 
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the

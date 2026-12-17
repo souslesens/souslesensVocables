@@ -5,7 +5,7 @@ import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getDatabaseAnalysis, describeKeyedDatabase, semantizerModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
-import { runEvidenceQuery, changeProposal, runSqlTool, findByLabel } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { runEvidenceQuery, changeProposal, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
 import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/AI/aiMappingModeler/linksProposal.js";
@@ -189,26 +189,6 @@ function getConversationWithRecentToolResults(messages) {
     return conversation;
 }
 
-// the IRI a superclass is matched with domains and ranges: a superclass named by its label, a class of the plan or a
-// local class, climbs to the nearest class of the upper ontologies, as the client getClassOrSuperClassIriInSource does
-function getUpperClassIri(superClassIri, upperClassesByClass, localClasses) {
-    const walkedClasses = [];
-    let currentClass = superClassIri;
-    while (!walkedClasses.includes(currentClass)) {
-        walkedClasses.push(currentClass);
-        const localClass = localClasses.find((candidateLocalClass) => candidateLocalClass.label == currentClass);
-        const planUpperClasses = upperClassesByClass[currentClass] || [];
-        if (localClass) {
-            currentClass = localClass.superClassId;
-        } else if (planUpperClasses.length == 1 && !planUpperClasses[0].superClass) {
-            currentClass = planUpperClasses[0].classIri;
-        } else {
-            break;
-        }
-    }
-    return currentClass;
-}
-
 // { superClassCombinations, properties } the properties fitting the two classes of toolInput each way, under each
 // combination of superclass options their undecided classes may take, or { error }
 async function readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, userContext) {
@@ -217,27 +197,24 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
     const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
     const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events].filter((classStepView) => classStepView);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
-    const planClassLabels = Object.keys(upperClassesByClass);
-    const localClasses = classStepViews.flatMap((classStepView) => classStepView.localClasses || []);
+    const classLabels = Object.keys(upperClassesByClass);
     const linkUpperClassesByClass = {};
     const linkClasses = [];
     for (const classReference of [String(toolInput.fromClass || ""), String(toolInput.toClass || "")]) {
         const lowerCaseClassReference = classReference.toLowerCase();
-        const planClassLabel = planClassLabels.find((classLabel) => classLabel.toLowerCase() == lowerCaseClassReference);
-        const linkClass = planClassLabel || findByLabel(localClasses, classReference)?.label || classReference;
-        const upperClasses = planClassLabel ? upperClassesByClass[planClassLabel] : [{ classIri: linkClass, superClass: null }];
-        linkUpperClassesByClass[linkClass] = [];
+        const classLabel = classLabels.find((candidateClassLabel) => candidateClassLabel.toLowerCase() == lowerCaseClassReference);
+        const linkClass = classLabel || classReference;
+        const upperClasses = classLabel ? upperClassesByClass[classLabel] : [{ classIri: classReference, superClass: null }];
         for (const upperClass of upperClasses) {
-            const upperClassIri = getUpperClassIri(upperClass.classIri, upperClassesByClass, localClasses);
-            const isUpperOntologyClass = preparedSource.checkedOntologies.some((ontology) => preparedSource.ontologyModels[ontology]?.classes?.[upperClassIri]);
+            const isUpperOntologyClass = preparedSource.checkedOntologies.some((ontology) => preparedSource.ontologyModels[ontology]?.classes?.[upperClass.classIri]);
             if (!isUpperOntologyClass) {
                 const superClassText = upperClass.superClass ? " under its superclass option " + upperClass.superClass : "";
                 const notUpperClassError =
                     JSON.stringify(classReference) + superClassText + " leads to no class of the upper ontologies: name a class of steps 1 to 3, a local class or the IRI of an upper class";
                 return { error: notUpperClassError };
             }
-            linkUpperClassesByClass[linkClass].push({ classIri: upperClassIri, superClass: upperClass.superClass });
         }
+        linkUpperClassesByClass[linkClass] = upperClasses;
         linkClasses.push(linkClass);
     }
     const link = { fromClass: linkClasses[0], toClass: linkClasses[1] };

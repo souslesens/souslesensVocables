@@ -368,11 +368,12 @@ function getObjectPropertiesText(modelText) {
 }
 
 // what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take;
-// upperClassesByClass the IRI of each, with the superclass label an option assuming it names, null once decided.
+// upperClassesByClass, local classes included, the IRI of the nearest upper ontology class of each, with the superclass
+// label an option assuming it names, null once decided.
 // isIgnoringLinkChoices: a superclass the user chose in step 4 is a trial, the class counts as not decided
 function describeClassAnchors(stepViews, isIgnoringLinkChoices) {
     const anchorTexts = {};
-    const upperClassesByClass = {};
+    const superClassesByClass = {};
     stepViews.forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, stepView);
@@ -389,22 +390,52 @@ function describeClassAnchors(stepViews, isIgnoringLinkChoices) {
             }
             if (classification.classKind == "existingClass") {
                 anchorTexts[classLabel] = classLabel + " is the upper class " + classification.classLabel;
-                upperClassesByClass[classLabel] = [{ classIri: classification.classId, superClass: null }];
+                superClassesByClass[classLabel] = [{ classIri: classification.classId, superClass: null }];
                 return;
             }
             const isTrialChoiceIgnored = isIgnoringLinkChoices && entry.decision && entry.decision.isChosenInLinks;
             const chosenParent = entry.decision && !isTrialChoiceIgnored ? findParentOption(classification.parentOptions, entry.decision.superClassId) : null;
             if (chosenParent) {
                 anchorTexts[classLabel] = classLabel + " subClassOf " + chosenParent.parentLabel;
-                upperClassesByClass[classLabel] = [{ classIri: chosenParent.parentId, superClass: null }];
+                superClassesByClass[classLabel] = [{ classIri: chosenParent.parentId, superClass: null }];
             } else if (classification.parentOptions.length > 0) {
                 const optionTexts = classification.parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
                 anchorTexts[classLabel] = classLabel + " not decided, subClassOf one of: " + optionTexts.join(", ");
-                upperClassesByClass[classLabel] = classification.parentOptions.map((parentOption) => ({ classIri: parentOption.parentId, superClass: parentOption.parentLabel }));
+                superClassesByClass[classLabel] = classification.parentOptions.map((parentOption) => ({ classIri: parentOption.parentId, superClass: parentOption.parentLabel }));
             }
         });
     });
+    // a class of the plan wins over a local class of the same label, whatever their steps
+    stepViews.forEach(function (stepView) {
+        (stepView.localClasses || []).forEach(function (localClass) {
+            if (!(localClass.label in superClassesByClass)) {
+                superClassesByClass[localClass.label] = [{ classIri: localClass.superClassId, superClass: null }];
+            }
+        });
+    });
+    const upperClassesByClass = {};
+    Object.entries(superClassesByClass).forEach(function ([classLabel, superClasses]) {
+        const upperClasses = superClasses.map((superClass) => ({ classIri: getUpperClassIri(superClass.classIri, superClassesByClass), superClass: superClass.superClass }));
+        upperClassesByClass[classLabel] = upperClasses;
+    });
     return { anchorTexts, upperClassesByClass };
+}
+
+// a superclass named by its label, a class of the plan or a local class, climbs to the nearest class of the upper
+// ontologies, as the client getClassOrSuperClassIriInSource does; a cycle stops on the label it comes back to
+function getUpperClassIri(superClassIri, superClassesByClass) {
+    const walkedClasses = [];
+    let currentClass = superClassIri;
+    while (!walkedClasses.includes(currentClass)) {
+        const superClasses = superClassesByClass[currentClass] || [];
+        const isDecided = superClasses.length == 1 && !superClasses[0].superClass;
+        if (!isDecided) {
+            break;
+        }
+        walkedClasses.push(currentClass);
+        currentClass = superClasses[0].classIri;
+    }
+    return currentClass;
 }
 
 // the combinations a link is proposed under, as link_properties.md asks: one per pair of superclasses its two ends may

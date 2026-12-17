@@ -340,8 +340,8 @@ var Semantizer_GraphPopupMenu = (function () {
     };
 
     // a tree in a dialog: the AI proposal with its probabilities first, then the terms of each upper ontology, filtered
-    // by the search field
-    self.showTermChoiceDialog = function (title, aiProposalTreeNodes, termKind, termsRootLabel, treeOptions) {
+    // by the search field; given a relation, only the properties whose domain and range fit it
+    self.showTermChoiceDialog = function (title, aiProposalTreeNodes, termKind, termsRootLabel, treeOptions, relation) {
         var jstreeNodes = [{ id: "aiProposal", parent: "#", text: self.getTermChoiceRootHtml("AI proposal"), data: {} }];
         jstreeNodes = jstreeNodes.concat(aiProposalTreeNodes);
         jstreeNodes.push({ id: "terms", parent: "#", text: self.getTermChoiceRootHtml(termsRootLabel), data: {} });
@@ -351,7 +351,15 @@ var Semantizer_GraphPopupMenu = (function () {
             if (error) {
                 return MainController.errorAlert(error);
             }
-            self.openTermChoiceTree(title, jstreeNodes, upperOntologies, termKind, treeOptions);
+            if (!relation) {
+                return self.openTermChoiceTree(title, jstreeNodes, upperOntologies, termKind, treeOptions, null);
+            }
+            self.getFittingPropertyDirections(relation, function (error, fittingDirectionsByIri) {
+                if (error) {
+                    return MainController.errorAlert(error);
+                }
+                self.openTermChoiceTree(title, jstreeNodes, upperOntologies, termKind, treeOptions, fittingDirectionsByIri);
+            });
         });
     };
 
@@ -360,20 +368,30 @@ var Semantizer_GraphPopupMenu = (function () {
         return rootSpan[0].outerHTML;
     };
 
-    self.openTermChoiceTree = function (title, jstreeNodes, upperOntologies, termKind, treeOptions) {
+    self.openTermChoiceTree = function (title, jstreeNodes, upperOntologies, termKind, treeOptions, fittingDirectionsByIri) {
         upperOntologies.forEach(function (upperOntology) {
             jstreeNodes.push({ id: upperOntology, parent: "terms", text: AIColumnClassSuggestion.getTreeNodeText(upperOntology, self.termChoiceTreeColor), data: {} });
             var ontologyModel = Config.ontologiesVocabularyModels[upperOntology];
             var termsByIri = ontologyModel && ontologyModel[termKind] ? ontologyModel[termKind] : {};
+            var constraintsByPropertyIri = ontologyModel && ontologyModel.constraints ? ontologyModel.constraints : {};
             var terms = Object.values(termsByIri);
             terms.sort((term, otherTerm) => String(term.label).localeCompare(String(otherTerm.label)));
             terms.forEach(function (term) {
+                // a property with neither domain nor range in the model fits any relation, either way
+                var hasConstraints = Boolean(constraintsByPropertyIri[term.id]);
+                var fittingDirections = fittingDirectionsByIri ? fittingDirectionsByIri[term.id] : null;
+                if (fittingDirectionsByIri && hasConstraints && !fittingDirections) {
+                    return;
+                }
+                var isInverseOnly = Boolean(fittingDirections) && !fittingDirections.isForward;
+                var fitsBothWays = !fittingDirections || (fittingDirections.isForward && fittingDirections.isInverse);
+                var termText = (term.label || term.id) + (isInverseOnly ? " (inverse)" : "");
                 jstreeNodes.push({
                     // one IRI may be listed by several upper ontologies
                     id: upperOntology + "|" + term.id,
                     parent: upperOntology,
-                    text: AIColumnClassSuggestion.getTreeNodeText(term.label || term.id, self.termChoiceTreeColor),
-                    data: { termIri: term.id },
+                    text: AIColumnClassSuggestion.getTreeNodeText(termText, self.termChoiceTreeColor),
+                    data: { termIri: term.id, isInverseOnly: isInverseOnly, fitsBothWays: fitsBothWays },
                 });
             });
         });
@@ -549,7 +567,52 @@ var Semantizer_GraphPopupMenu = (function () {
                 return self.getPropertyTreeContextMenu(relation, treeNode);
             },
         };
-        self.showTermChoiceDialog("Property of " + Semantizer_Relations.getRelationLabel(relation), aiProposalTreeNodes, "properties", "Properties", treeOptions);
+        self.showTermChoiceDialog("Property of " + Semantizer_Relations.getRelationLabel(relation), aiProposalTreeNodes, "properties", "Properties", treeOptions, relation);
+    };
+
+    // { propertyIri: { isForward, isInverse } } of the object properties whose domain and range hold the decided classes
+    // of the relation ends or their ancestors, from its first class to its second, or the other way; an undecided end
+    // fits any domain or range
+    self.getFittingPropertyDirections = function (relation, callback) {
+        var fromClassIri = Semantizer_Relations.getDecidedClassIri(relation.fromClass);
+        var toClassIri = Semantizer_Relations.getDecidedClassIri(relation.toClass);
+        if (!fromClassIri && !toClassIri) {
+            return callback(null, null);
+        }
+        var relationDirections = [
+            { directionKey: "isForward", domainClassIri: fromClassIri, rangeClassIri: toClassIri },
+            { directionKey: "isInverse", domainClassIri: toClassIri, rangeClassIri: fromClassIri },
+        ];
+        var fittingDirectionsByIri = {};
+        async.eachSeries(
+            relationDirections,
+            function (relationDirection, callbackEach) {
+                OntologyModels.getAllowedPropertiesBetweenNodes(
+                    Semantizer.currentSource,
+                    relationDirection.domainClassIri,
+                    relationDirection.rangeClassIri,
+                    { keepSuperClasses: true },
+                    function (error, allowedProperties) {
+                        if (error) {
+                            return callbackEach(error);
+                        }
+                        // its buckets: both ends match, one matches and the other is not declared, none declared
+                        Object.values(allowedProperties.constraints).forEach(function (constraintsByPropertyIri) {
+                            Object.keys(constraintsByPropertyIri).forEach(function (propertyIri) {
+                                if (!fittingDirectionsByIri[propertyIri]) {
+                                    fittingDirectionsByIri[propertyIri] = {};
+                                }
+                                fittingDirectionsByIri[propertyIri][relationDirection.directionKey] = true;
+                            });
+                        });
+                        callbackEach();
+                    },
+                );
+            },
+            function (error) {
+                callback(error, fittingDirectionsByIri);
+            },
+        );
     };
 
     self.chooseRelationProperty = function (relation, propertyIri, isInverse) {
@@ -578,13 +641,13 @@ var Semantizer_GraphPopupMenu = (function () {
         if (treeNodeData.propertyIri) {
             Semantizer_Relations.applyRelationDecision(relation, treeNodeData.propertyIri, self.closeSmallDialog);
         } else if (treeNodeData.termIri) {
-            self.chooseRelationProperty(relation, treeNodeData.termIri, false);
+            self.chooseRelationProperty(relation, treeNodeData.termIri, Boolean(treeNodeData.isInverseOnly));
         }
     };
 
     self.getPropertyTreeContextMenu = function (relation, treeNode) {
         var contextMenuItems = {};
-        if (treeNode.data && treeNode.data.termIri) {
+        if (treeNode.data && treeNode.data.termIri && treeNode.data.fitsBothWays) {
             contextMenuItems.inverse = {
                 label: "Choose, the other way",
                 action: function () {

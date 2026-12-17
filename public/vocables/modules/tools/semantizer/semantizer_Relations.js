@@ -2,6 +2,7 @@ import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import SemantizerChat from "./semantizerChat.js";
 import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
+import Semantizer_OntologyBuild from "./semantizer_OntologyBuild.js";
 
 /**
  * Step 4 of Semantizer: the graph of the relations between the classes of steps 1 to 3, under the superclasses still open.
@@ -299,6 +300,22 @@ var Semantizer_Relations = (function () {
     self.getDecidedClassPlan = function () {
         var classPlan = Semantizer_MappingBuild.getClassPlan(Semantizer.decidedSemantizer, { mostProbableOptionLines: [], notBuiltLines: [] });
         return classPlan;
+    };
+
+    // the IRI a relation end is matched with the domain or range of a property: the class itself when a source holds it,
+    // else its decided superclass, the nearest one in a source under a local class; null while its superclass is undecided
+    self.getDecidedClassIri = function (classLabel) {
+        var classPlan = self.getDecidedClassPlan();
+        var plannedClass = classPlan[classLabel];
+        if (!plannedClass) {
+            return null;
+        }
+        // on step 4 a new class may have no decided superclass, where the plan takes the most probable
+        if (!plannedClass.classIri && !self.getClassSuperClasses(classLabel).decidedSuperClass) {
+            return null;
+        }
+        var decidedClassIri = Semantizer_OntologyBuild.getClassOrSuperClassIriInSource(classPlan, classLabel);
+        return decidedClassIri;
     };
 
     // the same id for two classes, or two class nodes, either way

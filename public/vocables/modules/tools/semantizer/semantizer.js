@@ -551,6 +551,10 @@ var Semantizer = (function () {
     self.addGraphTooltips = function (stepGraph) {
         var graphCanvas = $(stepGraph.network.canvas.frame.canvas);
         graphCanvas.on("mousemove", function (event) {
+            // the menu of a right click opens under the mouse, where the tooltip would cover its items
+            if ($("#popupMenuWidgetDiv").is(":visible")) {
+                return;
+            }
             var pointer = { x: event.offsetX, y: event.offsetY };
             // a node drawn over an edge takes the hover
             var hoveredElementId = stepGraph.network.getNodeAt(pointer);
@@ -570,6 +574,9 @@ var Semantizer = (function () {
         });
         graphCanvas.on("mouseleave", function () {
             self.closeGraphHoverPopup(self.graphTooltipDivId);
+        });
+        graphCanvas.on("contextmenu", function () {
+            PopupMenuWidget.hidePopup(self.graphTooltipDivId);
         });
     };
 

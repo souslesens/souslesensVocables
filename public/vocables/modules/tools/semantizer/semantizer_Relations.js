@@ -12,9 +12,7 @@ var Semantizer_Relations = (function () {
 
     // the class whose relations are shown
     self.focusedClassNodeId = null;
-    // the edge whose relations the hover popup shows, and the hide of the popup pending, if any
-    self.relationEdgePopupEdgeId = null;
-    self.relationEdgePopupHideTimer = null;
+    self.relationEdgePopupDivId = "semantizer_relationEdgePopup";
     self.decidedSuperClassByClassLabel = {};
     self.parentOptionsByClassLabel = {};
     // in canvas pixels, scaled with the zoom as the subclass button of KGquery_graph; the gap between the label and its
@@ -121,8 +119,8 @@ var Semantizer_Relations = (function () {
                     type: "Class",
                     legendKeys: graphClass.isDecided ? [classKindKey] : [classKindKey, "undecidedClass"],
                     ringPosition: classPosition,
+                    tooltip: graphClass.definition,
                 },
-                title: graphClass.definition,
             });
         });
 
@@ -206,26 +204,27 @@ var Semantizer_Relations = (function () {
         };
         var stepGraph = new VisjsGraphClass(Semantizer.graphDivId, { nodes: nodes, edges: edges }, graphOptions);
         Semantizer.stepGraph = stepGraph;
-        self.hideRelationEdgePopup();
         stepGraph.draw(function () {
             if (Semantizer.stepGraph != stepGraph) {
                 return;
             }
             self.addSuperClassButtons();
+            Semantizer.addNodeTooltips(stepGraph);
             // vis hovers an edge only on its line, never on its label
             $(stepGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
                 var hoveredEdgeId = self.getShownRelationEdgeAt({ x: event.offsetX, y: event.offsetY });
                 var hoveredEdge = Semantizer.stepGraph.data.edges.get(hoveredEdgeId).data;
                 // a green edge, both classes decided, is chosen by a click
                 if (!hoveredEdge || !hoveredEdge.superClassAssumption) {
-                    return self.scheduleRelationEdgePopupHide();
+                    return Semantizer.closeGraphHoverPopup(self.relationEdgePopupDivId);
                 }
-                self.cancelRelationEdgePopupHide();
-                if (hoveredEdgeId != self.relationEdgePopupEdgeId) {
-                    self.showRelationEdgePopup(hoveredEdgeId, event);
-                }
+                Semantizer.showGraphHoverPopup(self.relationEdgePopupDivId, hoveredEdgeId, event, function () {
+                    return self.getRelationEdgePopupContent(hoveredEdgeId);
+                });
             });
-            $(stepGraph.network.canvas.frame.canvas).on("mouseleave", self.scheduleRelationEdgePopupHide);
+            $(stepGraph.network.canvas.frame.canvas).on("mouseleave", function () {
+                Semantizer.closeGraphHoverPopup(self.relationEdgePopupDivId);
+            });
         });
         // a redraw after a choice keeps the relations of the class shown: focused now, before draw calls back once drawn, so
         // that the whole graph never shows in between
@@ -616,31 +615,23 @@ var Semantizer_Relations = (function () {
 
     // shown on hover: every relation of an edge with the options its edge draws, under the superclass of the edge, each a
     // choice; texts of the model, never read as html
-    self.showRelationEdgePopup = function (edgeId, mouseEvent) {
-        // in screen pixels off the mouse
-        var popupMouseOffset = 8;
+    self.getRelationEdgePopupContent = function (edgeId) {
         var visEdge = Semantizer.stepGraph.data.edges.get(edgeId);
         var edgeRelations = visEdge.data.relations;
         var assumption = visEdge.data.superClassAssumption;
-        var popup = $("#semantizer_relationEdgePopup");
-        if (popup.length == 0) {
-            popup = $("<div id='semantizer_relationEdgePopup' class='semantizer-relationEdgePopup'>").appendTo("body");
-            popup.on("mouseenter", self.cancelRelationEdgePopupHide);
-            popup.on("mouseleave", self.scheduleRelationEdgePopupHide);
-        }
-        popup.empty();
+        var popupContent = $("<div>");
         if (assumption) {
             // the color focusClassRelations gave the edge, its swatch in the legend
             var assumptionColor = visEdge.color || Semantizer.relationEdgeStyle.focusedColor;
-            var swatch = $("<span style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
+            var swatch = $("<div style='display:inline-block;width:10px;height:10px;margin-right:4px'>").css("background", assumptionColor);
             var superClassText = $("<b>").css("color", assumptionColor).text(self.getSuperClassProbabilityText(assumption));
-            var classText = $("<span style='color:#777'>").text(" (" + assumption.class + ")");
-            popup.append($("<div>").append(swatch, superClassText, classText));
+            var classText = $("<div style='display:inline;color:#777'>").text(" (" + assumption.class + ")");
+            popupContent.append($("<div>").append(swatch, superClassText, classText));
         }
         edgeRelations.forEach(function (relation) {
-            popup.append($("<div style='margin-top:6px;font-weight:bold'>").text(relation.fromClass + " → " + relation.toClass), $("<div>").text(self.getRelationTablesText(relation)));
+            popupContent.append($("<div style='margin-top:6px;font-weight:bold'>").text(relation.fromClass + " → " + relation.toClass), $("<div>").text(self.getRelationTablesText(relation)));
             if (self.hasTwoOpenSuperClasses(relation)) {
-                popup.append($("<div>").text("Both superclasses undecided: decide one with the button of its class"));
+                popupContent.append($("<div>").text("Both superclasses undecided: decide one with the button of its class"));
                 return;
             }
             var edgePropertyOptions = self.getEdgePropertyOptions(relation, assumption);
@@ -650,40 +641,17 @@ var Semantizer_Relations = (function () {
                 var optionText = (isDecided ? "✓ " : "") + propertyOption.propertyLabel + " " + propertyOption.probability + "%" + inverseReadingText;
                 var optionButton = $("<button type='button' class='semantizer-relationEdgePopupOption'>").text(optionText);
                 optionButton.on("click", function () {
-                    self.hideRelationEdgePopup();
+                    PopupMenuWidget.hidePopup(self.relationEdgePopupDivId);
                     Semantizer.closeCard();
                     self.chooseRelationPropertyOption(relation, propertyOption);
                 });
-                popup.append(optionButton);
+                popupContent.append(optionButton);
             });
             if (edgePropertyOptions.length == 0) {
-                popup.append($("<div>").text("no proposal"));
+                popupContent.append($("<div>").text("no proposal"));
             }
         });
-        self.relationEdgePopupEdgeId = edgeId;
-        // a little off the mouse, so that it reaches the popup by leaving the edge
-        popup.css({ left: mouseEvent.clientX + popupMouseOffset, top: mouseEvent.clientY + popupMouseOffset, display: "block" });
-    };
-
-    // a hide already pending is not delayed again, so that the mouse moving off the edges still hides it
-    self.scheduleRelationEdgePopupHide = function () {
-        // the milliseconds left to the mouse to reach the popup
-        var popupHideDelay = 400;
-        if (!self.relationEdgePopupEdgeId || self.relationEdgePopupHideTimer) {
-            return;
-        }
-        self.relationEdgePopupHideTimer = setTimeout(self.hideRelationEdgePopup, popupHideDelay);
-    };
-
-    self.cancelRelationEdgePopupHide = function () {
-        clearTimeout(self.relationEdgePopupHideTimer);
-        self.relationEdgePopupHideTimer = null;
-    };
-
-    self.hideRelationEdgePopup = function () {
-        self.cancelRelationEdgePopupHide();
-        self.relationEdgePopupEdgeId = null;
-        $("#semantizer_relationEdgePopup").css("display", "none");
+        return popupContent;
     };
 
     self.getRelationLabel = function (relation) {

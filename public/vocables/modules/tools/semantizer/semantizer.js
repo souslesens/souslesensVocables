@@ -40,6 +40,9 @@ var Semantizer = (function () {
         oppositeRoundness: 0.2,
         labelBackground: "rgba(255,255,255,0.9)",
     };
+    // in ms, the time left to the mouse to travel between a graph element and its hover popup
+    self.hoverPopupDelayOnMouseLeave = 400;
+    self.nodeTooltipDivId = "semantizer_nodeTooltip";
 
     self.currentSource = null;
     // { databaseId: { name, ... } }, the databases of the mapping of the source
@@ -491,6 +494,55 @@ var Semantizer = (function () {
             self.stepGraph.network.destroy();
         }
         self.stepGraph = null;
+        PopupMenuWidget.hidePopup(self.nodeTooltipDivId);
+        PopupMenuWidget.hidePopup(Semantizer_Relations.relationEdgePopupDivId);
+    };
+
+    // a little off the mouse, so that the mouse reaches the popup by leaving the element; the popup already shown for the
+    // element stays as it is
+    self.showGraphHoverPopup = function (popupDivId, hoveredElementId, mouseEvent, getPopupContent) {
+        // in screen pixels off the mouse
+        var popupMouseOffset = 8;
+        var popup = $("#" + popupDivId);
+        if (popup.length == 0) {
+            popup = $("<div class='semantizer-graphHoverPopup'>").attr("id", popupDivId).appendTo("body");
+        }
+        PopupMenuWidget.cancelPopupCloseOnMouseLeave(popupDivId);
+        if (popup.is(":visible") && popup.data("hoveredElementId") == hoveredElementId) {
+            return;
+        }
+        popup.empty().append(getPopupContent());
+        popup.data("hoveredElementId", hoveredElementId);
+        var popupPoint = { x: mouseEvent.clientX + popupMouseOffset, y: mouseEvent.clientY + popupMouseOffset };
+        PopupMenuWidget.showPopup(popupPoint, popupDivId, { delayPopupOnMouseLeave: self.hoverPopupDelayOnMouseLeave });
+    };
+
+    // a popup never shown has no delay: PopupMenuWidget would hide it at once, dropping on the way the outside click close of
+    // any other popup, on every mouse move over the canvas
+    self.closeGraphHoverPopup = function (popupDivId) {
+        if (!$("#" + popupDivId).is(":visible")) {
+            return;
+        }
+        PopupMenuWidget.closePopupOnMouseLeave(popupDivId);
+    };
+
+    // vis.js hides the title of a node as soon as the mouse leaves the node: data.tooltip shows in a popup the mouse can reach
+    self.addNodeTooltips = function (stepGraph) {
+        var graphCanvas = $(stepGraph.network.canvas.frame.canvas);
+        graphCanvas.on("mousemove", function (event) {
+            var hoveredNodeId = stepGraph.network.getNodeAt({ x: event.offsetX, y: event.offsetY });
+            var hoveredNode = hoveredNodeId === undefined ? null : stepGraph.data.nodes.get(hoveredNodeId);
+            if (!hoveredNode || !hoveredNode.data || !hoveredNode.data.tooltip) {
+                return self.closeGraphHoverPopup(self.nodeTooltipDivId);
+            }
+            self.showGraphHoverPopup(self.nodeTooltipDivId, hoveredNodeId, event, function () {
+                // as text, its line breaks kept
+                return $("<div class='semantizer-nodeTooltip'>").text(hoveredNode.data.tooltip);
+            });
+        });
+        graphCanvas.on("mouseleave", function () {
+            self.closeGraphHoverPopup(self.nodeTooltipDivId);
+        });
     };
 
     self.clearStepGraph = function () {

@@ -178,8 +178,11 @@ var Semantizer_Classes = (function () {
                 y: 200,
                 // a proposal the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
-                data: { label: proposalItem.label, proposalId: proposalItem.id },
-                title: self.getTooltip([proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalTablesOrColumns.join(", ")]),
+                data: {
+                    label: proposalItem.label,
+                    proposalId: proposalItem.id,
+                    tooltip: [proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalTablesOrColumns.join(", ")].join("\n"),
+                },
             });
             if (isUnclassified) {
                 legendKeys.add("unclassifiedProposal");
@@ -254,6 +257,7 @@ var Semantizer_Classes = (function () {
         stepGraph.draw(function () {
             if (Semantizer.stepGraph == stepGraph) {
                 self.renderStepLegend(legendKeys);
+                Semantizer.addNodeTooltips(stepGraph);
             }
             self.setStepGraphStartView(stepGraph, Date.now());
         });

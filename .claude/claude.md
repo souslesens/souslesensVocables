@@ -78,6 +78,23 @@ fix(users): an account edit no longer wipes the token or the password
 
 Several unrelated changes make several commits, each with its own sentence, rather than one message listing them.
 
+## GitHub issues
+
+Created only on Karim's request (see `# Claude Permissions`), in `souslesens/souslesensVocables`.
+
+- Title: `<Tool or area>: <what>`, a few words, global scope rather than one case (`UI: all popups use delayPopupOnMouseLeave`).
+- Body: one sentence stating the problem, an example in parentheses if needed.
+- Assigned to `ounnoughikarim`.
+- Added to the `kanban` project (number 2, owner `souslesens`) with Status `Backlog`:
+
+```bash
+gh issue create -R souslesens/souslesensVocables --assignee ounnoughikarim --title "..." --body "..."
+ITEM=$(gh project item-add 2 --owner souslesens --url <issue url> --format json --jq .id)
+gh project item-edit --id "$ITEM" --project-id PVT_kwDOAhkRys4AmfC5 --field-id PVTSSF_lADOAhkRys4AmfC5zgeYDgk --single-select-option-id f23957a4
+```
+
+The project commands need the `project` scope on the gh token (`gh auth refresh -s project`).
+
 ## Project Description
 
 **SousLeSens Vocables** = semantic web platform for knowledge graph viz, ontology mgmt, SPARQL query building. Web UI for exploring + manipulating RDF/OWL ontologies in triple stores.

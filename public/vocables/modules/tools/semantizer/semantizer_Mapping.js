@@ -27,13 +27,8 @@ var Semantizer_Mapping = (function () {
 
     self.showMappingStep = function (helpPanel) {
         var mappingStepProposals = Semantizer.getCurrentStepProposals();
-        helpPanel.prepend(
-            $("<div class='semantizer-note'>").append(
-                $("<div>").text("- Click a class: check its mapping, then apply"),
-                $("<div>").text("- Hover a column: what the data shows"),
-                $("<div>").text("- Hover its ?: why the AI chose it"),
-            ),
-        );
+        var helpText = "<div>- Click a class: check its mapping, then apply</div>" + "<div>- Hover a column: what the data shows</div>" + "<div>- Hover its ?: why the AI chose it</div>";
+        helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         if (mappingStepProposals.classesWithoutTables.length > 0) {
             helpPanel.append($("<div class='semantizer-note'>").text("No table of the database was found for " + mappingStepProposals.classesWithoutTables.join(", ") + ": they have no mapping."));

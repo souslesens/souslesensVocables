@@ -5,9 +5,11 @@ import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { getDatabaseAnalysis, describeKeyedDatabase, semantizerModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
 import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
-import { runEvidenceQuery, changeProposal, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { runEvidenceQuery, changeProposal, runSqlTool, findByLabel } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
+import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/AI/aiMappingModeler/linksProposal.js";
+import { getModelLabel } from "../../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -42,7 +44,8 @@ const changeProposalTool = {
         "On step 4 every change names its link by its id:\n" +
         "- apply_link_decision: decide the link (link), choosing one of its propertyOptions (property = its propertyIri); the decision shows on the link in the graph.\n" +
         "- undo_link_decision: an undecided link (link).\n" +
-        "- add_link_property_option: add a property of the upper ontologies to the options of the link (link, propertyIri, definition, probability, inverse), after searching them.\n" +
+        "- add_link_property_option: add a property of the upper ontologies to the options of the link (link, propertyIri, definition, probability, inverse), " +
+        "chosen among those allowed_properties_between, called first, lists for its two classes.\n" +
         "- remove_link_property_option: remove one of its options (link, property); the decision on it, if any, is undone.\n" +
         "- remove_link: remove the link from the proposals (link).\n" +
         "- add_link: add a link between two classes of steps 1 to 3 (fromClass, toClass), on a foreign key (table, columns, referencedTable, referencedColumns) whose values are checked in the data, " +
@@ -94,7 +97,7 @@ const changeProposalTool = {
             },
             link: { type: "string", description: "The id of the link the change acts on, on step 4. Copy it from the links proposals the user sees." },
             property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the link the change acts on." },
-            propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the link, found with search_upper_ontologies." },
+            propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the link, one allowed_properties_between lists." },
             inverse: { type: "boolean", description: "On step 4, when the property holds from the other class to the link's one." },
             tables: { type: "array", items: { type: "string" }, description: "On steps 1 to 3, the tables holding the rows of the entry, as the database names them, the main one first." },
             fromClass: { type: "string", description: "On step 4, add_link: the class the link goes from, as the links name it." },
@@ -134,6 +137,21 @@ const changeProposalTool = {
         required: ["change", "rationale"],
     },
 };
+const allowedPropertiesBetweenTool = {
+    name: "allowed_properties_between",
+    description:
+        "The object properties of the upper ontologies whose domain and range fit two classes or their ancestors, both ways: inverse when the property goes from toClass to fromClass. " +
+        "A class whose superclass is not decided is tested under each of its superclass options: onlyUnder lists the combinations a property fits under, absent when it fits under all. " +
+        "A property with neither domain nor range fits any classes and is not listed.",
+    input_schema: {
+        type: "object",
+        properties: {
+            fromClass: { type: "string", description: "A class of steps 1 to 3 as the proposals name it, or the IRI of a class of the upper ontologies." },
+            toClass: { type: "string", description: "The other class, named the same way." },
+        },
+        required: ["fromClass", "toClass"],
+    },
+};
 // rows of a query kept in the change log, enough to show what the data said
 const loggedRowCount = 5;
 // the last tool results go back to the model whole, an older one is replaced: a follow-up question reads the recent ones
@@ -171,12 +189,104 @@ function getConversationWithRecentToolResults(messages) {
     return conversation;
 }
 
+// the IRI a superclass is matched with domains and ranges: a superclass named by its label, a class of the plan or a
+// local class, climbs to the nearest class of the upper ontologies, as the client getClassOrSuperClassIriInSource does
+function getUpperClassIri(superClassIri, upperClassesByClass, localClasses) {
+    const walkedClasses = [];
+    let currentClass = superClassIri;
+    while (!walkedClasses.includes(currentClass)) {
+        walkedClasses.push(currentClass);
+        const localClass = localClasses.find((candidateLocalClass) => candidateLocalClass.label == currentClass);
+        const planUpperClasses = upperClassesByClass[currentClass] || [];
+        if (localClass) {
+            currentClass = localClass.superClassId;
+        } else if (planUpperClasses.length == 1 && !planUpperClasses[0].superClass) {
+            currentClass = planUpperClasses[0].classIri;
+        } else {
+            break;
+        }
+    }
+    return currentClass;
+}
+
+// { superClassCombinations, properties } the properties fitting the two classes of toolInput each way, under each
+// combination of superclass options their undecided classes may take, or { error }
+async function readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, userContext) {
+    // read again: a change made earlier in the answer may have decided a superclass
+    const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
+    const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events].filter((classStepView) => classStepView);
+    const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
+    const planClassLabels = Object.keys(upperClassesByClass);
+    const localClasses = classStepViews.flatMap((classStepView) => classStepView.localClasses || []);
+    const linkUpperClassesByClass = {};
+    const linkClasses = [];
+    for (const classReference of [String(toolInput.fromClass || ""), String(toolInput.toClass || "")]) {
+        const lowerCaseClassReference = classReference.toLowerCase();
+        const planClassLabel = planClassLabels.find((classLabel) => classLabel.toLowerCase() == lowerCaseClassReference);
+        const linkClass = planClassLabel || findByLabel(localClasses, classReference)?.label || classReference;
+        const upperClasses = planClassLabel ? upperClassesByClass[planClassLabel] : [{ classIri: linkClass, superClass: null }];
+        linkUpperClassesByClass[linkClass] = [];
+        for (const upperClass of upperClasses) {
+            const upperClassIri = getUpperClassIri(upperClass.classIri, upperClassesByClass, localClasses);
+            const isUpperOntologyClass = preparedSource.checkedOntologies.some((ontology) => preparedSource.ontologyModels[ontology]?.classes?.[upperClassIri]);
+            if (!isUpperOntologyClass) {
+                const superClassText = upperClass.superClass ? " under its superclass option " + upperClass.superClass : "";
+                const notUpperClassError =
+                    JSON.stringify(classReference) + superClassText + " leads to no class of the upper ontologies: name a class of steps 1 to 3, a local class or the IRI of an upper class";
+                return { error: notUpperClassError };
+            }
+            linkUpperClassesByClass[linkClass].push({ classIri: upperClassIri, superClass: upperClass.superClass });
+        }
+        linkClasses.push(linkClass);
+    }
+    const link = { fromClass: linkClasses[0], toClass: linkClasses[1] };
+    const { linkAlternatives, fittingByLink } = await readAllowedLinkProperties([link], linkUpperClassesByClass, preparedSource, source, userContext);
+    const superClassCombinations = linkAlternatives[0].map(function (alternative) {
+        const assumptionTexts = alternative.assumptions.map((assumption) => assumption.class + " subClassOf " + assumption.superClass);
+        const superClassCombination = assumptionTexts.join(", ");
+        return superClassCombination;
+    });
+    const fittingByPropertyKey = {};
+    linkAlternatives[0].forEach(function (alternative, alternativeIndex) {
+        const fromIri = alternative.fromIris[0];
+        const toIri = alternative.toIris[0];
+        const ways = [{ classPairKey: fromIri + " " + toIri, inverse: false }];
+        // a class linked to itself: the other way lists the same properties
+        if (link.fromClass != link.toClass) {
+            ways.push({ classPairKey: toIri + " " + fromIri, inverse: true });
+        }
+        ways.forEach(function (way) {
+            fittingByLink[0][way.classPairKey].forEach(function (propertyIri) {
+                const propertyKey = propertyIri + " " + way.inverse;
+                if (!fittingByPropertyKey[propertyKey]) {
+                    const propertyLabel = getModelLabel(propertyIri, preparedSource.checkedOntologies, preparedSource.ontologyModels);
+                    fittingByPropertyKey[propertyKey] = { property: { propertyIri: propertyIri, propertyLabel: propertyLabel, inverse: way.inverse }, superClassCombinations: [] };
+                }
+                fittingByPropertyKey[propertyKey].superClassCombinations.push(superClassCombinations[alternativeIndex]);
+            });
+        });
+    });
+    const properties = Object.values(fittingByPropertyKey).map(function (fitting) {
+        // fitting under every combination, or between two decided classes, it holds whatever is decided
+        if (fitting.superClassCombinations.length < superClassCombinations.length) {
+            fitting.property.onlyUnder = fitting.superClassCombinations;
+        }
+        return fitting.property;
+    });
+    const testedCombinations = superClassCombinations.filter((superClassCombination) => superClassCombination);
+    return { superClassCombinations: testedCombinations, properties: properties };
+}
+
 function getToolOutcome(toolName, toolResult) {
     if (toolResult.error) {
         return "failed: " + toolResult.error;
     }
     if (toolName == "run_sql") {
         return toolResult.rows.length + " rows";
+    }
+    if (toolName == "allowed_properties_between") {
+        return toolResult.properties.length + " properties";
     }
     const toolOutcome = getReadingToolOutcome(toolName, toolResult) ?? toolResult.summary;
     return toolOutcome;
@@ -274,12 +384,14 @@ export default function () {
             const upperOntologyReaders = getUpperOntologyReaders(preparedSource.checkedOntologies, { user: found.userInfo, userSources: found.userSources }, {});
             toolFunctionsByName.search_upper_ontologies = upperOntologyReaders.search_upper_ontologies;
             toolFunctionsByName.get_upper_ontology_terms = upperOntologyReaders.get_upper_ontology_terms;
+            toolFunctionsByName.allowed_properties_between = (toolInput) =>
+                readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, { user: found.userInfo, userSources: found.userSources });
             const toolTurns = [];
             const answerText = await runAgentLoop({
                 system: system,
                 conversation: getConversationWithRecentToolResults(messages),
                 toolTurns: toolTurns,
-                tools: [runSqlTool, searchUpperOntologiesTool, getUpperOntologyTermsTool, changeProposalTool],
+                tools: [runSqlTool, searchUpperOntologiesTool, getUpperOntologyTermsTool, allowedPropertiesBetweenTool, changeProposalTool],
                 toolFunctionsByName: toolFunctionsByName,
                 getToolOutcome: getToolOutcome,
                 usage: { input_tokens: 0, output_tokens: 0 },

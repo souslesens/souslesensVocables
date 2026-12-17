@@ -183,10 +183,7 @@ export default function () {
             }
 
             const graphUri = userSources[sourceName].graphUri;
-            await rdfDataModel.deleteGraph(graphUri);
-            /* The graph is gone, so every share recorded against it is too, whoever
-             * wrote them and whoever pressed the button. */
-            await tripleQuotaModel.resetGraph(graphUri).catch((quotaError) => console.error("Could not clear the quota shares of the deleted graph", quotaError));
+            await sourceModel.deleteSourceGraph(graphUri);
             res.status(200).send({ message: `${sourceName} deleted` });
         } catch (error) {
             console.error(error);

@@ -23,6 +23,16 @@ jest.unstable_mockModule("../../model/utils.js", () => ({
     RDF_FORMATS_MIMETYPES: {},
 }));
 
+/* The external resources a source deletion may drop are stubbed: what matters here is which
+ * calls deleteUserSource makes, in which order, and what happens to sources.json when one
+ * of them fails. */
+const deleteIndicesMock = jest.fn();
+const deleteGraphMock = jest.fn();
+const resetGraphMock = jest.fn();
+jest.unstable_mockModule("../../model/index.js", () => ({ indexModel: { deleteIndices: deleteIndicesMock } }));
+jest.unstable_mockModule("../../model/rdfData.js", () => ({ rdfDataModel: { deleteGraph: deleteGraphMock } }));
+jest.unstable_mockModule("../../model/tripleQuota.js", () => ({ tripleQuotaModel: { resetGraph: resetGraphMock } }));
+
 const { cleanupConnection, getKnexConnection } = await import("../../model/utils.js");
 const { ProfileModel } = await import("../../model/profiles.js");
 const { SourceModel } = await import("../../model/sources.js");
@@ -219,6 +229,94 @@ describe("SourceModel", () => {
             expect(await ownerSourceModel.deleteUserSource({ login: "admin" }, "SOURCE_3")).toBe(true);
             const writtenSources = JSON.parse(await fs.promises.readFile(ownerSourcesPath, "utf8"));
             expect(Object.keys(writtenSources)).toStrictEqual(["SOURCE_1", "SOURCE_2"]);
+        });
+    });
+
+    describe("deleteUserSource with external resources", () => {
+        const sourceOwner = { login: "jdoe", groups: ["owners"] };
+        const mixedCaseSource = { name: "MixedCase_Source", id: "01MIXED", graphUri: "http://data.exemple.org/mixed_case", owner: "jdoe" };
+        const otherSource = { name: "Other_Key", id: "01OTHER", graphUri: "http://data.exemple.org/other_key", owner: "jdoe" };
+        let externalSourcesPath;
+        let externalSourceModel;
+
+        beforeEach(async () => {
+            deleteIndicesMock.mockReset();
+            deleteIndicesMock.mockResolvedValue(undefined);
+            deleteGraphMock.mockReset();
+            deleteGraphMock.mockResolvedValue(undefined);
+            resetGraphMock.mockReset();
+            resetGraphMock.mockResolvedValue(undefined);
+            const temporaryDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "sources-"));
+            externalSourcesPath = path.join(temporaryDirectory, "sources.json");
+            await fs.promises.writeFile(externalSourcesPath, JSON.stringify({ MixedCase_Source: mixedCaseSource, Other_Key: otherSource }));
+            externalSourceModel = new SourceModel(PROFILE_MODEL, externalSourcesPath);
+        });
+
+        const readStoredSources = async () => JSON.parse(await fs.promises.readFile(externalSourcesPath, "utf8"));
+
+        test("without options, no external resource is touched", async () => {
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source")).toBe(true);
+            expect(deleteIndicesMock).not.toHaveBeenCalled();
+            expect(deleteGraphMock).not.toHaveBeenCalled();
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["Other_Key"]);
+        });
+
+        test("deleteIndex drops the index named after the lowercased source key", async () => {
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteIndex: true })).toBe(true);
+            expect(deleteIndicesMock).toHaveBeenCalledWith(["mixedcase_source"]);
+            expect(deleteGraphMock).not.toHaveBeenCalled();
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["Other_Key"]);
+        });
+
+        test("deleteIndex resolves the source through its id field", async () => {
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "01OTHER", { deleteIndex: true })).toBe(true);
+            expect(deleteIndicesMock).toHaveBeenCalledWith(["other_key"]);
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["MixedCase_Source"]);
+        });
+
+        test("deleteGraph drops the graph and resets the quota shares recorded against it", async () => {
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteGraph: true })).toBe(true);
+            expect(deleteGraphMock).toHaveBeenCalledWith("http://data.exemple.org/mixed_case");
+            expect(resetGraphMock).toHaveBeenCalledWith("http://data.exemple.org/mixed_case");
+            expect(deleteIndicesMock).not.toHaveBeenCalled();
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["Other_Key"]);
+        });
+
+        test("both options drop the graph then the index, then the descriptor", async () => {
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteIndex: true, deleteGraph: true })).toBe(true);
+            expect(deleteIndicesMock).toHaveBeenCalledWith(["mixedcase_source"]);
+            expect(deleteGraphMock).toHaveBeenCalledWith("http://data.exemple.org/mixed_case");
+            expect(resetGraphMock).toHaveBeenCalledWith("http://data.exemple.org/mixed_case");
+            expect(deleteGraphMock.mock.invocationCallOrder[0]).toBeLessThan(deleteIndicesMock.mock.invocationCallOrder[0]);
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["Other_Key"]);
+        });
+
+        test("an Elasticsearch 404 is tolerated and the descriptor is removed", async () => {
+            deleteIndicesMock.mockRejectedValue(Object.assign(new Error("index_not_found_exception"), { meta: { statusCode: 404 } }));
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteIndex: true })).toBe(true);
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["Other_Key"]);
+        });
+
+        test("an Elasticsearch failure other than 404 leaves the descriptor in place", async () => {
+            deleteIndicesMock.mockRejectedValue(Object.assign(new Error("elasticsearch unavailable"), { meta: { statusCode: 503 } }));
+            await expect(externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteIndex: true })).rejects.toThrow("elasticsearch unavailable");
+            expect((await readStoredSources())["MixedCase_Source"]).toStrictEqual(mixedCaseSource);
+        });
+
+        test("a graph deletion failure leaves the descriptor in place", async () => {
+            deleteGraphMock.mockRejectedValue(new Error("triplestore down"));
+            await expect(externalSourceModel.deleteUserSource(sourceOwner, "MixedCase_Source", { deleteGraph: true })).rejects.toThrow("triplestore down");
+            expect(resetGraphMock).not.toHaveBeenCalled();
+            expect((await readStoredSources())["MixedCase_Source"]).toStrictEqual(mixedCaseSource);
+        });
+
+        test("a caller without rights or an unknown source drops nothing", async () => {
+            const stranger = { login: "someone", groups: [] };
+            await expect(externalSourceModel.deleteUserSource(stranger, "MixedCase_Source", { deleteIndex: true, deleteGraph: true })).rejects.toMatchObject({ status: 403 });
+            expect(await externalSourceModel.deleteUserSource(sourceOwner, "Does_Not_Exist", { deleteIndex: true, deleteGraph: true })).toBe(false);
+            expect(deleteIndicesMock).not.toHaveBeenCalled();
+            expect(deleteGraphMock).not.toHaveBeenCalled();
+            expect(Object.keys(await readStoredSources())).toStrictEqual(["MixedCase_Source", "Other_Key"]);
         });
     });
 

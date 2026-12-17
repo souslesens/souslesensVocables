@@ -633,13 +633,8 @@ var Semantizer = (function () {
         if (workflowStep.aiProposalsKey == "mapping") {
             return Semantizer_Mapping.showMappingStep(helpPanel);
         }
-        helpPanel.prepend(
-            $("<div class='semantizer-note'>").append(
-                $("<div>").text("- Click: decide the class"),
-                $("<div>").text("- Right click: change, rename, remove"),
-                $("<div>").text("- Undecided: kept for later"),
-            ),
-        );
+        var helpText = "<div>- Click: decide the class</div>" + "<div>- Right click: change, rename, remove</div>" + "<div>- Undecided: kept for later</div>";
+        helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterData.domain)));
         $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();

@@ -110,15 +110,42 @@ export async function saveSource(source: ServerSource, edition: boolean) {
     }
 }
 
-export async function deleteSource(source: ServerSource) {
-    try {
-        const response = await fetch(`${endpoint}/${encodeURIComponent(source.name)}`, { method: "delete" });
-        const { message, resources } = (await response.json()) as Response;
+export type DeleteSourceOptions = { deleteGraph?: boolean; deleteIndex?: boolean };
 
-        if (response.status === 200) {
-            return { status: 200, message: mapSources(resources) };
-        }
-        return { status: response.status, message: message };
+/* Only the flags explicitly enabled are sent: the backend treats omitted flags as false. */
+export function buildDeleteSourceQuery(options: DeleteSourceOptions): string {
+    const query = new URLSearchParams();
+    if (options.deleteIndex) {
+        query.set("deleteIndex", "true");
+    }
+    if (options.deleteGraph) {
+        query.set("deleteGraph", "true");
+    }
+    const queryString = query.toString();
+    return queryString === "" ? "" : `?${queryString}`;
+}
+
+async function deleteSourceAt(url: string) {
+    const response = await fetch(url, { method: "delete" });
+    const { message, resources } = (await response.json()) as Response;
+
+    if (response.status === 200) {
+        return { status: 200, message: mapSources(resources) };
+    }
+    return { status: response.status, message: message };
+}
+
+export async function deleteSource(source: ServerSource, options: DeleteSourceOptions = {}) {
+    try {
+        return await deleteSourceAt(`${endpoint}/${encodeURIComponent(source.name)}${buildDeleteSourceQuery(options)}`);
+    } catch (e) {
+        return { status: 500, message: e };
+    }
+}
+
+export async function deleteUserSource(sourceName: string, options: DeleteSourceOptions = {}) {
+    try {
+        return await deleteSourceAt(`${userEndpoint}/${encodeURIComponent(sourceName)}${buildDeleteSourceQuery(options)}`);
     } catch (e) {
         return { status: 500, message: e };
     }

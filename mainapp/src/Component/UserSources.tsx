@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Chip, IconButton, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, TextField } from "@mui/material";
 import { Delete, Edit } from "@mui/icons-material";
 
-import { DeleteDialog } from "./DeleteDialog";
-import { getSourcesForUser, ServerSource } from "../Source";
+import { DeleteDialog, useSourceDeleteOptions } from "./DeleteDialog";
+import { deleteUserSource, getSourcesForUser, ServerSource } from "../Source";
 import { cleanUpText, fetchMe } from "../Utils";
 import { Severity } from "../user-settings";
 import { EditSourceDialog } from "./EditSourceDialog";
@@ -26,6 +26,8 @@ interface UserSourcesProps {
 type OrderByType = "name" | "graphUri" | "group";
 
 const UserSources = ({ handleSnackbar }: UserSourcesProps) => {
+    const { checkboxes: deleteCheckboxes, deleteGraph, deleteIndex, reset: resetDeleteOptions } = useSourceDeleteOptions();
+    const [deleting, setDeleting] = useState(false);
     const [filtering, setFiltering] = useState("");
     const [isOpen, setIsOpen] = useState<{ edit: boolean; delete: boolean }>(initialDialog);
     const [order, setOrder] = useState<Order>("asc");
@@ -49,28 +51,29 @@ const UserSources = ({ handleSnackbar }: UserSourcesProps) => {
     }, []);
 
     const handleCloseDialog = (dialogType: DialogType) => {
+        if (dialogType === "delete") {
+            resetDeleteOptions();
+        }
         setIsOpen({ ...isOpen, [dialogType]: false });
     };
 
     const handleDeleteSource = async () => {
+        setDeleting(true);
         try {
-            const response = await fetch(`/api/v1/sources/${selectedSource}`, { method: "delete" });
-
-            const data = (await response.json()) as { resources: Record<string, ServerSource>; message: string };
-            if (response.status == 200) {
-                setSources(Object.values(data.resources));
+            const response = await deleteUserSource(selectedSource, { deleteIndex: deleteIndex, deleteGraph: deleteGraph });
+            if (response.status === 200) {
+                setSources(response.message as ServerSource[]);
                 // OntoCreator checks a new source name against Config.sources
                 delete window.Config.sources[selectedSource];
                 handleSnackbar(`The source '${selectedSource}' have been deleted`);
             } else {
-                console.error(data.message);
-                handleSnackbar(`An error occurs during deletion: ${data.message}`, "error");
+                console.error(response.message);
+                handleSnackbar(`An error occurs during deletion: ${response.message as string}`, "error");
             }
-        } catch (error) {
-            console.error(error);
-            handleSnackbar(`An error occurs during deletion: ${error as string}`, "error");
+            handleCloseDialog("delete");
+        } finally {
+            setDeleting(false);
         }
-        setIsOpen({ ...isOpen, delete: false });
     };
 
     const onEditSuccess = (sources: ServerSource[]) => {
@@ -80,6 +83,9 @@ const UserSources = ({ handleSnackbar }: UserSourcesProps) => {
 
     const onOpenDialog = (dialogType: DialogType, sourceName?: string) => {
         setSelectedSource(sourceName ?? "");
+        if (dialogType === "delete") {
+            resetDeleteOptions();
+        }
         setIsOpen({ ...isOpen, [dialogType]: true });
     };
 
@@ -149,10 +155,12 @@ const UserSources = ({ handleSnackbar }: UserSourcesProps) => {
                 </Table>
             </TableContainer>
             <DeleteDialog
+                checkboxes={deleteCheckboxes}
                 description={"The source will be erased from this instance. Are you sure?"}
                 onClose={() => handleCloseDialog("delete")}
                 onDelete={handleDeleteSource}
                 isOpen={isOpen["delete"]}
+                loading={deleting}
                 title={`Delete ${selectedSource}`}
             />
             <EditSourceDialog onClose={() => handleCloseDialog("edit")} onEditSuccess={onEditSuccess} open={isOpen["edit"]} sources={sources} sourceName={selectedSource} />

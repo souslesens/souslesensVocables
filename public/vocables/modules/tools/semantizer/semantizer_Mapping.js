@@ -26,7 +26,7 @@ var Semantizer_Mapping = (function () {
     self.mappingValueNodeColor = "#dddddd";
 
     self.showMappingStep = function (helpPanel) {
-        var mappingStepProposals = Semantizer.currentStepProposals;
+        var mappingStepProposals = Semantizer.getCurrentStepProposals();
         helpPanel.prepend(
             $("<div class='semantizer-note'>").append(
                 $("<div>").text("- Click a class: check its mapping, then apply"),
@@ -52,7 +52,7 @@ var Semantizer_Mapping = (function () {
         }
         Semantizer.destroyStepGraph();
         // the class with the most columns to choose first
-        var sortedClassMappings = Semantizer.currentStepProposals.classMappings.slice();
+        var sortedClassMappings = Semantizer.getCurrentStepProposals().classMappings.slice();
         sortedClassMappings.sort(
             (firstMapping, secondMapping) => secondMapping.columnMappings.length - firstMapping.columnMappings.length || firstMapping.classLabel.localeCompare(secondMapping.classLabel),
         );
@@ -162,7 +162,7 @@ var Semantizer_Mapping = (function () {
     // the columns other classes map onto this one, under their table, as their card picks them; a column of kind other
     // pointing to this class is how the rows of its table reach it, every such column kept, sorted
     self.addOtherClassesColumnsAndJoinColumns = function (classLabel, mappingTables) {
-        Semantizer.currentStepProposals.classMappings.forEach(function (otherClassMapping) {
+        Semantizer.getCurrentStepProposals().classMappings.forEach(function (otherClassMapping) {
             if (otherClassMapping.classLabel == classLabel) {
                 return;
             }

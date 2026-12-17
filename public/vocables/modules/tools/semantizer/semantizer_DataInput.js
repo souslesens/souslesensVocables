@@ -318,7 +318,6 @@ var Semantizer_DataInput = (function () {
         // forces an async read, a cached one would rebuild the tree inside the jstree click
         self.currentDatabaseColumnsByTable = null;
         Semantizer.decidedSemantizer = null;
-        Semantizer.currentStepProposals = null;
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.getDatabaseName(databaseId));

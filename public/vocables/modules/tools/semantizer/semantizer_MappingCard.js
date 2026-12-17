@@ -21,7 +21,7 @@ var Semantizer_MappingCard = (function () {
 
     // a class mapping of the step shown by its class id, null once its class is gone
     self.getClassMapping = function (classId) {
-        var classMapping = Semantizer.currentStepProposals.classMappings.find((candidateMapping) => candidateMapping.classId == classId) || null;
+        var classMapping = Semantizer.getCurrentStepProposals().classMappings.find((candidateMapping) => candidateMapping.classId == classId) || null;
         return classMapping;
     };
 

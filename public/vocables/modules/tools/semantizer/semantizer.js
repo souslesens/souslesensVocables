@@ -50,8 +50,6 @@ var Semantizer = (function () {
     self.currentDatabaseId = null;
     // the semantizer of the database opened as the server decides it, holding the proposals of each step with their decisions
     self.decidedSemantizer = null;
-    // the proposals of the step shown
-    self.currentStepProposals = null;
     self.stepGraph = null;
     // the steps of the workflow, in their order, each one reached once the one before has its proposals, decided or not;
     // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer
@@ -111,7 +109,6 @@ var Semantizer = (function () {
         self.currentSource = MainController.currentSource;
         self.currentDatabaseId = null;
         Semantizer_DataInput.currentDatabaseColumnsByTable = null;
-        self.currentStepProposals = null;
         Lineage_sources.loadedSources = {};
         UI.initMenuBar(function () {
             // the source beside Change source, as in MappingModeler
@@ -193,6 +190,12 @@ var Semantizer = (function () {
     self.getStepAiProposalsKey = function (stepIndex) {
         var proposingStep = self.workflowSteps[stepIndex].aiProposalsKey ? self.workflowSteps[stepIndex] : self.getLastProposedStepBefore(stepIndex);
         return proposingStep.aiProposalsKey;
+    };
+
+    // a class step: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    self.getCurrentStepProposals = function () {
+        var currentStepProposals = self.decidedSemantizer[self.getStepAiProposalsKey(self.currentStepIndex)];
+        return currentStepProposals;
     };
 
     // a step reached is chosen by its tab, the next one is not reachable yet
@@ -480,7 +483,7 @@ var Semantizer = (function () {
         }
         var stepProposals = self.decidedSemantizer[workflowStep.aiProposalsKey];
         if (stepProposals) {
-            return self.showStepProposals(stepProposals);
+            return self.showStepProposals();
         }
         self.clearStepGraph();
         var runPanel = $("<div class='semantizer-panel'>");
@@ -600,10 +603,8 @@ var Semantizer = (function () {
         });
     };
 
-    // stepProposals: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
-    self.showStepProposals = function (stepProposals) {
+    self.showStepProposals = function () {
         var workflowStep = self.workflowSteps[self.currentStepIndex];
-        self.currentStepProposals = stepProposals;
         // proposals drawn at the end of an operation, not on a change of step
         if (self.aiWaitMessage.startTime) {
             var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
@@ -648,8 +649,8 @@ var Semantizer = (function () {
     // the semantizer as decided once the chat or a card changed the proposals of the step of aiProposalsKey: the graph of the step
     // shown is drawn again, and the card open shows the change
     self.replaceStepProposals = function (aiProposalsKey, decidedSemantizer) {
+        var formerDecidedSemantizer = self.decidedSemantizer;
         self.decidedSemantizer = decidedSemantizer;
-        var stepProposals = decidedSemantizer[aiProposalsKey];
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the all proposals table
         var isAllProposalsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
@@ -665,8 +666,6 @@ var Semantizer = (function () {
         if (changedStepIndex > self.currentStepIndex) {
             return;
         }
-        var formerStepProposals = self.currentStepProposals;
-        self.currentStepProposals = stepProposals;
         Semantizer_Classes.drawStepGraph();
         if ($("#semantizer_card").children().length == 0) {
             return;
@@ -678,7 +677,7 @@ var Semantizer = (function () {
             return Semantizer_RelationCard.refreshRelationCard();
         }
         if (Semantizer_Classes.currentClassCard) {
-            Semantizer_Classes.refreshClassCard(formerStepProposals);
+            Semantizer_Classes.refreshClassCard(formerDecidedSemantizer[aiProposalsKey]);
         }
     };
 

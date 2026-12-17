@@ -108,7 +108,7 @@ var Semantizer_Classes = (function () {
 
     // the local class a superclass option names, added by the user; null for a class of the upper ontologies
     self.getLocalClass = function (parentOption) {
-        var localClasses = Semantizer.currentStepProposals.localClasses || [];
+        var localClasses = Semantizer.getCurrentStepProposals().localClasses || [];
         var localClass = localClasses.find((localClassItem) => localClassItem.label == parentOption.parentId) || null;
         return localClass;
     };
@@ -153,7 +153,7 @@ var Semantizer_Classes = (function () {
         var edges = [];
         var legendKeys = new Set(["proposalTablesOrColumns"]);
         var nextTreeLeftX = 0;
-        Semantizer.getStepItems(Semantizer.currentStepProposals).forEach(function (proposalItem) {
+        Semantizer.getStepItems(Semantizer.getCurrentStepProposals()).forEach(function (proposalItem) {
             var decision = proposalItem.decision || { superClassId: null };
             var classification = self.getReadingClassification(proposalItem);
             var isExistingClass = classification.classKind == "existingClass";
@@ -298,7 +298,7 @@ var Semantizer_Classes = (function () {
 
     // a proposal item of the step shown, null once it is no longer in the proposals
     self.getProposalItem = function (proposalId) {
-        var stepItems = Semantizer.getStepItems(Semantizer.currentStepProposals);
+        var stepItems = Semantizer.getStepItems(Semantizer.getCurrentStepProposals());
         var proposalItem = stepItems.find((stepProposalItem) => stepProposalItem.id == proposalId) || null;
         return proposalItem;
     };

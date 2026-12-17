@@ -32,7 +32,7 @@ import { ButtonWithConfirmation } from "./ButtonWithConfirmation";
 import { PasswordField } from "./PasswordField";
 import { TestingButton } from "./TestingButton";
 import { UploadCSVModal } from "./UploadCSVModal";
-import { addDatabase, Database, DatabaseSchema, defaultDatabase, deleteDatabase, editDatabase } from "../Database";
+import { addDatabase, Database, DatabaseSchema, defaultDatabase, deleteDatabase, describeUploadResult, editDatabase, planDatabaseUpload } from "../Database";
 import { writeLog } from "../Log";
 import { cleanUpText, getApiUrl, jsonToDownloadUrl } from "../Utils";
 
@@ -55,6 +55,8 @@ type DatabaseFormProps = {
     me: string;
     database?: Database;
     create?: boolean;
+    prefill?: Database | null;
+    onClose?: () => void;
 };
 
 type Msg_ =
@@ -91,7 +93,7 @@ const validateForm = (form: Database) => {
     return errors;
 };
 
-const DatabaseFormDialog = ({ database = defaultDatabase(ulid()), create = false, me = "" }: DatabaseFormProps) => {
+const DatabaseFormDialog = ({ database = defaultDatabase(ulid()), create = false, me = "", prefill = null, onClose }: DatabaseFormProps) => {
     const { model, updateModel } = useModel();
     const [databaseModel, update] = useReducer(updateDatabase, { form: database });
     const [currentErrors, setErrors] = useState<Record<string, string>>({});
@@ -108,7 +110,19 @@ const DatabaseFormDialog = ({ database = defaultDatabase(ulid()), create = false
         setErrors({});
         setOpen(true);
     };
-    const handleClose = () => setOpen(false);
+    const handleClose = () => {
+        setOpen(false);
+        onClose?.();
+    };
+
+    // Open the dialog prefilled when a JSON upload provides a single valid entry
+    useEffect(() => {
+        if (prefill !== null) {
+            update({ type: Type.ResetDatabase, payload: prefill });
+            setErrors({});
+            setOpen(true);
+        }
+    }, [prefill]);
 
     const handleValidation: MouseEventHandler = (event) => {
         const errors = validateForm(databaseModel.form);
@@ -254,6 +268,8 @@ const DatabasesTable = () => {
 
     const [snackOpen, setSnackOpen] = useState(false);
     const [snackMessage, setSnackMessage] = useState("");
+    const [prefillDatabase, setPrefillDatabase] = useState<Database | null>(null);
+    const [uploadSummary, setUploadSummary] = useState<{ severity: "error" | "success"; message: string } | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [apiUrl, setApiUrl] = useState("/");
 
@@ -312,23 +328,18 @@ const DatabasesTable = () => {
                       : (() => {
                             throw new Error("Uploaded file must contain a JSON object or an array of objects");
                         })();
-                let successCount = 0;
-                for (const entry of entries) {
-                    // Generate a fresh ULID and replace any existing id
-                    const entryWithNewId = { ...(entry as Record<string, unknown>), id: ulid() };
-                    const validation = DatabaseSchema.safeParse(entryWithNewId);
-                    if (!validation.success) {
-                        console.warn("Invalid database entry skipped:", validation.error);
-                        continue;
+                const existingDatabases = SRD.withDefault([] as Database[], model.databases);
+                const plan = planDatabaseUpload(entries, existingDatabases);
+                if (plan.mode === "prefill") {
+                    setPrefillDatabase(plan.database);
+                } else {
+                    for (const database of plan.preparation.databases) {
+                        await addDatabase(database, updateModel);
                     }
-                    await addDatabase(validation.data, updateModel);
-                    successCount++;
+                    setUploadSummary({ severity: "success", message: describeUploadResult(plan.preparation) });
                 }
-                setSnackMessage(`${successCount} database(s) uploaded successfully`);
-                setSnackOpen(true);
             } catch (err: unknown) {
-                setSnackMessage(`Upload failed: ${err instanceof Error ? err.message : String(err)}`);
-                setSnackOpen(true);
+                setUploadSummary({ severity: "error", message: `Upload failed: ${err instanceof Error ? err.message : String(err)}` });
             }
             // reset input
             event.target.value = "";
@@ -363,6 +374,11 @@ const DatabasesTable = () => {
                                 {snackMessage}
                             </Alert>
                         </Snackbar>
+                        {uploadSummary !== null && (
+                            <Alert severity={uploadSummary.severity} onClose={() => setUploadSummary(null)}>
+                                {uploadSummary.message}
+                            </Alert>
+                        )}
                         <TextField
                             inputProps={{ autoComplete: "off" }}
                             label="Search Databases by name"
@@ -463,7 +479,7 @@ const DatabasesTable = () => {
                             <Button variant="contained" color="primary" onClick={handleUploadClick} sx={{ marginLeft: "8px" }}>
                                 Upload JSON
                             </Button>
-                            <DatabaseFormDialog create={true} me={me} />
+                            <DatabaseFormDialog create={true} me={me} prefill={prefillDatabase} onClose={() => setPrefillDatabase(null)} />
                         </Stack>
                     </Stack>
                 );

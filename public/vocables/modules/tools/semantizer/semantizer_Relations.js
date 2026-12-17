@@ -54,8 +54,6 @@ var Semantizer_Relations = (function () {
 
     // the classes of steps 1 to 3
     self.readStepClasses = function () {
-        // the event classes join the other classes: center, master data around, core reference data outside
-        var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
         var stepClasses = [];
         Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
             var stepProposals = Semantizer.decidedSemantizer[stepName];
@@ -78,7 +76,6 @@ var Semantizer_Relations = (function () {
                     classLabel: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     stepName: stepName,
-                    ringRank: ringOrderByStepName.indexOf(stepName),
                     isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToLinks,
                     definition: proposalItem.definition,
                     decidedSuperClass: decidedParent ? decidedParent.parentLabel : null,
@@ -460,6 +457,7 @@ var Semantizer_Relations = (function () {
         // ring of distance
         var ringSpacing = 500;
         var ringCapacityStep = 6;
+        var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
         var neighbourClassLabelsByClassLabel = {};
         stepClasses.forEach((stepClass) => (neighbourClassLabelsByClassLabel[stepClass.classLabel] = []));
         relations.forEach(function (relation) {
@@ -474,7 +472,7 @@ var Semantizer_Relations = (function () {
             neighbourClassLabelsByClassLabel[relation.toClass].push(relation.fromClass);
         });
         var ringRankByClass = {};
-        stepClasses.forEach((stepClass) => (ringRankByClass[stepClass.classLabel] = stepClass.ringRank));
+        stepClasses.forEach((stepClass) => (ringRankByClass[stepClass.classLabel] = ringOrderByStepName.indexOf(stepClass.stepName)));
         var classesInRingOrder = Object.keys(neighbourClassLabelsByClassLabel);
         classesInRingOrder.sort(
             (classA, classB) =>

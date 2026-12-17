@@ -126,7 +126,7 @@ function LogsTableComponent({ logFiles }: { logFiles: LogFiles }) {
     }
 
     return (
-        <Box sx={{ display: "flex", flexDirection: "column", height: "100%", p: 2 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", p: 2 }}>
             <Stack direction="row" spacing={{ xs: 2 }} useFlexGap sx={{ mb: 2 }}>
                 <TextField
                     select
@@ -179,7 +179,7 @@ function LogsTableComponent({ logFiles }: { logFiles: LogFiles }) {
                     }}
                 />
             </Stack>
-            <TableContainer sx={{ flex: 1, minHeight: 0 }} component={Paper}>
+            <TableContainer sx={{ height: "400px", overflow: "auto" }} component={Paper}>
                 <Table stickyHeader>
                     <TableHead>
                         <TableRow>

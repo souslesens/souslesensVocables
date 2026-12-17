@@ -19,12 +19,13 @@ var Semantizer_Relations = (function () {
     self.nodeLabelFont = "bold 14px arial,verdana,sans-serif";
 
     self.showRelationsStep = function (helpPanel) {
-        var helpText =
-            "<div>- Click a class: it alone with its relations</div>" +
-            "<div>- Click outside: all classes again</div>" +
-            "<div>- Click a relation: its card</div>" +
-            "<div>- Right click a relation: change its property, remove it</div>" +
-            "<div>- Thick arrow: property chosen</div>";
+        var helpText = `
+            <div>- Click a class: it alone with its relations</div>
+            <div>- Click outside: all classes again</div>
+            <div>- Click a relation: its card</div>
+            <div>- Right click a relation: change its property, remove it</div>
+            <div>- Thick arrow: property chosen</div>
+        `;
         helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
         var classesWithoutTables = (Semantizer.decidedSemantizer.events || {}).classesWithoutTables || [];

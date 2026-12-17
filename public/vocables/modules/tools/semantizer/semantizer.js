@@ -531,7 +531,7 @@ var Semantizer = (function () {
 
     // vis.js hides the title of a node or an edge as soon as the mouse leaves it: data.tooltip shows in a popup the mouse can
     // reach
-    self.addNodeTooltips = function (stepGraph) {
+    self.addGraphTooltips = function (stepGraph) {
         var graphCanvas = $(stepGraph.network.canvas.frame.canvas);
         graphCanvas.on("mousemove", function (event) {
             var pointer = { x: event.offsetX, y: event.offsetY };

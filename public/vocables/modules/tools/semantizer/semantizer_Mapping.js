@@ -372,7 +372,7 @@ var Semantizer_Mapping = (function () {
             $("#semantizer_mappingBackButton").remove();
             $("#" + Semantizer.graphDivId).append(backButton);
             Semantizer_Classes.renderStepLegend(legendKeys);
-            Semantizer.addNodeTooltips(stepGraph);
+            Semantizer.addGraphTooltips(stepGraph);
         });
     };
 

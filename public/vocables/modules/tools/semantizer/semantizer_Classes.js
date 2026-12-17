@@ -257,7 +257,7 @@ var Semantizer_Classes = (function () {
         stepGraph.draw(function () {
             if (Semantizer.stepGraph == stepGraph) {
                 self.renderStepLegend(legendKeys);
-                Semantizer.addNodeTooltips(stepGraph);
+                Semantizer.addGraphTooltips(stepGraph);
             }
             self.setStepGraphStartView(stepGraph, Date.now());
         });

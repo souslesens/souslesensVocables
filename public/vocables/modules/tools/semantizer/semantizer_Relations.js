@@ -200,7 +200,7 @@ var Semantizer_Relations = (function () {
                 return;
             }
             self.addSuperClassButtons();
-            Semantizer.addNodeTooltips(stepGraph);
+            Semantizer.addGraphTooltips(stepGraph);
             // vis hovers an edge only on its line, never on its label
             $(stepGraph.network.canvas.frame.canvas).on("mousemove", function (event) {
                 var hoveredEdgeId = self.getShownRelationEdgeAt({ x: event.offsetX, y: event.offsetY });

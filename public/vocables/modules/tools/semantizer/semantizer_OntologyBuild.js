@@ -26,14 +26,12 @@ var Semantizer_OntologyBuild = (function () {
         var classPlan = Semantizer_MappingBuild.getClassPlan(decidedSemantizer, ontologyPlanReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyPlanReport);
         var ontologyPanel = $("<div class='semantizer-panel'>");
-        ontologyPanel.append(
-            $("<div class='semantizer-note'>").append(
-                $("<div>").text("- Your choices first, else the most probable option of the AI"),
-                $("<div>").text("- The new classes are written in the source with their superclass and definition"),
-                $("<div>").text("- Each relation is written as an owl:someValuesFrom restriction between its classes"),
-                $("<div>").text("- A class already in the source with the same label is reused, a restriction on the same classes and property too"),
-            ),
-        );
+        var writeRulesText =
+            "<div>- Your choices first, else the most probable option of the AI</div>" +
+            "<div>- The new classes are written in the source with their superclass and definition</div>" +
+            "<div>- Each relation is written as an owl:someValuesFrom restriction between its classes</div>" +
+            "<div>- A class already in the source with the same label is reused, a restriction on the same classes and property too</div>";
+        ontologyPanel.append($("<div class='semantizer-note'>").html(writeRulesText));
         var reportLists = [
             { title: "Most probable option taken", lines: ontologyPlanReport.mostProbableOptionLines },
             { title: "Left out", lines: ontologyPlanReport.notBuiltLines },

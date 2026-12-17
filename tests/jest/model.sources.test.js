@@ -210,12 +210,12 @@ describe("SourceModel", () => {
             expect(writtenSources["SOURCE_6"].graphUri).toStrictEqual(sourcesFromFiles["SOURCE_1"].graphUri);
         });
 
-        test("a non admin creates a private unpublished source it owns, an admin keeps its descriptor", async () => {
+        test("a non admin creates a personal unpublished source in its userSources group, an admin keeps its descriptor", async () => {
             const newSource = { ...sourcesFromFiles["SOURCE_1"], name: "SOURCE_5", id: "SOURCE_5", graphUri: "http://free.org/", owner: "someone", published: true };
             await ownerSourceModel.addUserSource(sourceOwner, newSource);
             await ownerSourceModel.addUserSource({ login: "admin" }, { ...newSource, name: "SOURCE_6", id: "SOURCE_6", graphUri: "http://free-too.org/" });
             const writtenSources = JSON.parse(await fs.promises.readFile(ownerSourcesPath, "utf8"));
-            expect(writtenSources["SOURCE_5"]).toMatchObject({ owner: "jdoe", published: false, group: "PRIVATE/jdoe" });
+            expect(writtenSources["SOURCE_5"]).toMatchObject({ owner: "jdoe", published: false, group: "userSources/jdoe" });
             expect(writtenSources["SOURCE_6"]).toMatchObject({ owner: "someone", published: true, group: sourcesFromFiles["SOURCE_1"].group });
         });
 

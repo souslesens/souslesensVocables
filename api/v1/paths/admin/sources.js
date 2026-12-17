@@ -69,7 +69,7 @@ export default function () {
         summary: "Create one or more sources (admin endpoint)",
         description:
             "Admin variant of `POST /sources` without quota enforcement. Body is a map `sourceName → Source descriptor`. " +
-            "`restrictAdmin` also admits users allowed to create sources: for them the rules of `POST /sources` apply (private group, owner, unpublished, free `graphUri`). " +
+            "`restrictAdmin` also admits users allowed to create sources: for them the rules of `POST /sources` apply (personal group, owner, unpublished, free `graphUri`). " +
             "Returns the full sources catalog after insertion.",
         security: [{ restrictAdmin: [] }],
         operationId: "adminCreateSources",

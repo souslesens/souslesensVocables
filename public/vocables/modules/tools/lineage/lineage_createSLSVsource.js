@@ -91,7 +91,7 @@ var Lineage_createSLSVsource = (function () {
     /**
      * Applies to a source name the rules the ConfigEditor form applies: the name becomes the
      * ElasticSearch index name once lowercased, so it must be a legal index name and stay unique
-     * after that lowercasing. It cannot be a subgroup either, the private group of the user included.
+     * after that lowercasing. It cannot be a subgroup either, the userSources group of the user included.
      * @function
      * @name validateSourceName
      * @memberof Lineage_createSLSVsource
@@ -120,7 +120,7 @@ var Lineage_createSLSVsource = (function () {
         var groups = sourcesList.map(function (source) {
             return source.group || "";
         });
-        groups.push(self.getUserPrivateGroup());
+        groups.push(self.getUserGroup());
         var subGroups = groups.flatMap(function (group) {
             return group.split("/");
         });
@@ -130,8 +130,8 @@ var Lineage_createSLSVsource = (function () {
         return null;
     };
 
-    self.getUserPrivateGroup = function () {
-        return "PRIVATE/" + Authentification.currentUser.login;
+    self.getUserGroup = function () {
+        return "userSources/" + Authentification.currentUser.login;
     };
 
     /**
@@ -177,14 +177,14 @@ var Lineage_createSLSVsource = (function () {
         if (graphUriError) {
             return callback(graphUriError);
         }
-        var userPrivateProfile = self.getUserPrivateGroup();
+        var userGroup = self.getUserGroup();
         var sourceConfig = {};
 
         async.series(
             [
                 //write source
                 function (callbackSeries) {
-                    self.writeSource(sourceName, graphUri, imports, userPrivateProfile, function (err, result) {
+                    self.writeSource(sourceName, graphUri, imports, userGroup, function (err, result) {
                         if (err) {
                             return callbackSeries(err);
                         }
@@ -193,7 +193,7 @@ var Lineage_createSLSVsource = (function () {
                     });
                 },
                 // load probably need to be after in a separate step or it will erase callback
-                //load private source in lineage
+                //load the new source in lineage
                 /*
                 function (callbackSeries) {
                     var url = window.location.href;
@@ -225,11 +225,11 @@ var Lineage_createSLSVsource = (function () {
      * @param {string} sourceName - The name of the source.
      * @param {string} graphUri - The URI of the source graph.
      * @param {Array<string>} imports - An array of URIs to be imported.
-     * @param {string} userPrivateProfile - The private profile identifier of the user.
+     * @param {string} userGroup - The userSources group of the user.
      * @param {Function} callback - A callback function executed after writing the source.
      * @returns {void}
      */
-    self.writeSource = function (sourceName, graphUri, imports, userPrivateProfile, callback) {
+    self.writeSource = function (sourceName, graphUri, imports, userGroup, callback) {
         var prefix = common.getRandomString(5);
         var baseUri = graphUri.endsWith("/") ? graphUri : graphUri + "/";
         var sourceObject = {
@@ -263,7 +263,7 @@ var Lineage_createSLSVsource = (function () {
                 broaderPredicate: "",
                 lang: "",
             },
-            group: userPrivateProfile,
+            group: userGroup,
             imports: imports,
             taxonomyPredicates: ["rdfs:subClassOf"],
             graphUri: graphUri,

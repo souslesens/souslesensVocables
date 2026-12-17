@@ -8,7 +8,7 @@ import {
     askKeyModel,
     semantizerModelId,
     getDatabaseAnalysis,
-    writeMappingSemantizer,
+    changeMappingSemantizer,
     readDatabaseSchema,
     addProposedKeysToSchema,
     aiForeignKeyPrefix,
@@ -824,35 +824,36 @@ async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds
         return propertiesError;
     }
     // read again: the user went on deciding during the call to the model
-    const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
-    const currentDecidedSemantizer = getDecidedSemantizer(semantizer);
-    if (currentDecidedSemantizer.links?.proposedAt != decidedSemantizer.links.proposedAt) {
-        return null;
-    }
-    const currentUpperClassesByClass = describeClassAnchors([currentDecidedSemantizer.masterData, currentDecidedSemantizer.coreReferenceData, currentDecidedSemantizer.events]).upperClassesByClass;
-    // a relation whose end took another superclass meanwhile was proposed on superclasses gone
-    const unchangedLinks = links.filter((link) =>
-        [link.fromClass, link.toClass].every((linkClass) => JSON.stringify(currentUpperClassesByClass[linkClass]) == JSON.stringify(classAnchors.upperClassesByClass[linkClass])),
-    );
-    if (unchangedLinks.length == 0) {
-        return null;
-    }
-    const keptChoiceTexts = writeLinkOptionsProposedAgain(semantizer, unchangedLinks, getClassIds(currentDecidedSemantizer).classIdByLabel);
-    const keptChoicesText = keptChoiceTexts.length > 0 ? "; " + keptChoiceTexts.join("; ") : "";
-    const unchangedLinkIds = getIds(unchangedLinks);
-    const summary = unchangedLinks.length + " relations of " + classLabel + " proposed again by the AI: " + unchangedLinkIds.join(", ") + keptChoicesText;
-    semantizer.changeLog.push({
-        step: "links",
-        change: "propose_links_again",
-        entry: classLabel,
-        summary: summary,
-        userRequest: null,
-        rationale: "a superclass the AI did not propose was chosen for " + classLabel,
-        queries: [],
-        at: new Date().toISOString(),
+    const proposedAgain = await changeMappingSemantizer(source, databaseId, function (semantizer) {
+        const currentDecidedSemantizer = getDecidedSemantizer(semantizer);
+        if (currentDecidedSemantizer.links?.proposedAt != decidedSemantizer.links.proposedAt) {
+            return null;
+        }
+        const currentUpperClassesByClass = describeClassAnchors([currentDecidedSemantizer.masterData, currentDecidedSemantizer.coreReferenceData, currentDecidedSemantizer.events]).upperClassesByClass;
+        // a relation whose end took another superclass meanwhile was proposed on superclasses gone
+        const unchangedLinks = links.filter((link) =>
+            [link.fromClass, link.toClass].every((linkClass) => JSON.stringify(currentUpperClassesByClass[linkClass]) == JSON.stringify(classAnchors.upperClassesByClass[linkClass])),
+        );
+        if (unchangedLinks.length == 0) {
+            return null;
+        }
+        const keptChoiceTexts = writeLinkOptionsProposedAgain(semantizer, unchangedLinks, getClassIds(currentDecidedSemantizer).classIdByLabel);
+        const keptChoicesText = keptChoiceTexts.length > 0 ? "; " + keptChoiceTexts.join("; ") : "";
+        const unchangedLinkIds = getIds(unchangedLinks);
+        const summary = unchangedLinks.length + " relations of " + classLabel + " proposed again by the AI: " + unchangedLinkIds.join(", ") + keptChoicesText;
+        semantizer.changeLog.push({
+            step: "links",
+            change: "propose_links_again",
+            entry: classLabel,
+            summary: summary,
+            userRequest: null,
+            rationale: "a superclass the AI did not propose was chosen for " + classLabel,
+            queries: [],
+            at: new Date().toISOString(),
+        });
+        return { summary };
     });
-    await writeMappingSemantizer(source, databaseId, semantizer);
-    return { summary };
+    return proposedAgain;
 }
 
 // the options proposed again in place of those of the stored relations; a relation chosen on a property no longer proposed

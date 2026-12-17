@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { databaseModel } from "../../../model/databases.js";
-import { askKeyModel, readJsonAnswer, describeKeyedDatabase, semantizerModelId, getDatabaseAnalysis, writeMappingSemantizer, readDatabaseSchema } from "./databaseAnalysis.js";
+import { askKeyModel, readJsonAnswer, describeKeyedDatabase, semantizerModelId, getDatabaseAnalysis, changeMappingSemantizer, readDatabaseSchema } from "./databaseAnalysis.js";
 import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
 import { readClassAnswer } from "./columnClassSuggestion.js";
 import { runAgentLoop } from "../ontologyFromDb/revision/revisionAgent.js";
@@ -629,22 +629,23 @@ async function generateCoreReferenceDataProposals(source, databaseId, userInfo, 
 // before so that the decisions taken while the model worked are kept; the decisions of the proposal replaced go with it,
 // the user additions stay. computedFacts, by their key in computed, are what the code read for the proposal
 async function saveStepProposedAgain(source, databaseId, step, stepProposal, schema, computedFacts) {
-    const savedSemantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
-    if (!savedSemantizer) {
-        return { error: "the keys of this database were deleted while the model worked" };
-    }
-    Object.entries(computedFacts || {}).forEach(([factKey, fact]) => (savedSemantizer.computed[factKey] = fact));
-    const decidedBefore = getDecidedSemantizer(savedSemantizer);
-    if (step in classIdPrefixByStep) {
-        assignClassProposalIds(step, stepProposal, savedSemantizer.aiProposals[step]);
-    }
-    if (step == "links") {
-        assignIds(stepProposal.items, "l", getIds(savedSemantizer.aiProposals.links?.items));
-    }
-    savedSemantizer.aiProposals[step] = stepProposal;
-    const droppedLinksText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
-    await writeMappingSemantizer(source, databaseId, savedSemantizer);
-    return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedLinksText };
+    const savedStep = await changeMappingSemantizer(source, databaseId, function (savedSemantizer) {
+        if (!savedSemantizer) {
+            return { error: "the keys of this database were deleted while the model worked" };
+        }
+        Object.entries(computedFacts || {}).forEach(([factKey, fact]) => (savedSemantizer.computed[factKey] = fact));
+        const decidedBefore = getDecidedSemantizer(savedSemantizer);
+        if (step in classIdPrefixByStep) {
+            assignClassProposalIds(step, stepProposal, savedSemantizer.aiProposals[step]);
+        }
+        if (step == "links") {
+            assignIds(stepProposal.items, "l", getIds(savedSemantizer.aiProposals.links?.items));
+        }
+        savedSemantizer.aiProposals[step] = stepProposal;
+        const droppedLinksText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
+        return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedLinksText };
+    });
+    return savedStep;
 }
 
 // { proposalItem, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
@@ -1507,84 +1508,88 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         const wrongStepError = changeName + " changes " + changedTexts[changedProposalKind] + ", not the " + step;
         return { error: wrongStepError };
     }
-    const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
-    const decidedSemantizer = getDecidedSemantizer(semantizer);
-    const stepView = decidedSemantizer?.[step];
-    if (!stepView) {
-        return { error: "no " + step + " proposal for this database yet" };
-    }
     const preparedSource = await getPreparedSource(source);
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
     const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
-    const newLabel = readText(changeInput.newLabel);
-    if (changeName == "update_class" && newLabel) {
-        const renamedEntry = findByLabel(getStepItems(stepView), changeInput.entry);
-        const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, stepView).toLowerCase() : null;
-        const heldClassLabel = getLinkClassLabels(decidedSemantizer)[newLabel.toLowerCase()];
-        if (heldClassLabel && heldClassLabel.toLowerCase() != ownClassLabel) {
-            return { error: heldClassLabel + " is already the class of another entry, give another label" };
+    const appliedChange = await changeMappingSemantizer(source, databaseId, async function (semantizer) {
+        const decidedSemantizer = getDecidedSemantizer(semantizer);
+        const stepView = decidedSemantizer?.[step];
+        if (!stepView) {
+            return { error: "no " + step + " proposal for this database yet" };
         }
-    }
-    let changed = null;
-    if (changeName == "add_link") {
-        changed = await addLink(semantizer, decidedSemantizer, changeInput, databaseSchema);
-    } else if (changeName == "add_link_property_option") {
-        const link = findProposedLink(stepView, readText(changeInput.link));
-        const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-        const allowed =
-            link && propertyIri ? await readAllowedAssumption(decidedSemantizer, link, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
-        changed = allowed.error ? allowed : changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowed.assumptions);
-    } else if (changedProposalKind == "links") {
-        changed = changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, []);
-    } else if (changedProposalKind == "mapping") {
-        changed = await changeProposalMapping(semantizer, stepView, changeName, changeInput, preparedSource, userContext);
-    } else if (changeName == "add_local_class") {
-        // a local class belongs to the ontology, to no entry of the step
-        changed = addLocalClass(preparedSource, semantizer, step, stepView, source, changeInput);
-    } else if (changeName == "add_entry") {
-        changed = addEntry(preparedSource, semantizer, step, stepView, source, changeInput, databaseSchema.columnsByTable);
-    } else if (changeName == "set_entry_tables") {
-        changed = changeEntryTables(semantizer, step, stepView, changeInput, databaseSchema.columnsByTable);
-    } else {
-        changed = changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput);
-    }
-    if (changed.error) {
-        return { error: changed.error };
-    }
-    let decidedClassLabel = null;
-    let linkIdsToProposeAgain = [];
-    if (changeName == "apply_decision" && !changeInput.isLeftToLinks) {
-        const changedDecidedSemantizer = getDecidedSemantizer(semantizer);
-        const changedStepView = changedDecidedSemantizer[step];
-        const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
-        decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
-        linkIdsToProposeAgain = decidedClassLabel ? getIds(getLinksToProposeAgain(changedDecidedSemantizer, decidedClassLabel)) : [];
-        if (linkIdsToProposeAgain.length > 0) {
-            changed.summary += "; the AI proposes again the " + linkIdsToProposeAgain.length + " relations of " + decidedClassLabel + " proposed under other superclasses";
+        const newLabel = readText(changeInput.newLabel);
+        if (changeName == "update_class" && newLabel) {
+            const renamedEntry = findByLabel(getStepItems(stepView), changeInput.entry);
+            const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, stepView).toLowerCase() : null;
+            const heldClassLabel = getLinkClassLabels(decidedSemantizer)[newLabel.toLowerCase()];
+            if (heldClassLabel && heldClassLabel.toLowerCase() != ownClassLabel) {
+                return { error: heldClassLabel + " is already the class of another entry, give another label" };
+            }
         }
-    }
-    const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
-    if (isTablesChange && semantizer.aiProposals.links && semantizer.aiProposals.events) {
-        changed.summary += "; " + recomputeLinks(semantizer, databaseSchema.schema).linksText;
-    }
-    semantizer.changeLog.push({
-        step: step,
-        change: changeName,
-        entry: changed.entryLabel,
-        summary: changed.summary,
-        userRequest: chatEvidence.userRequest,
-        rationale: rationale,
-        queries: chatEvidence.queries,
-        at: new Date().toISOString(),
+        let changed = null;
+        if (changeName == "add_link") {
+            changed = await addLink(semantizer, decidedSemantizer, changeInput, databaseSchema);
+        } else if (changeName == "add_link_property_option") {
+            const link = findProposedLink(stepView, readText(changeInput.link));
+            const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
+            const allowed =
+                link && propertyIri ? await readAllowedAssumption(decidedSemantizer, link, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
+            changed = allowed.error ? allowed : changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowed.assumptions);
+        } else if (changedProposalKind == "links") {
+            changed = changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, []);
+        } else if (changedProposalKind == "mapping") {
+            changed = await changeProposalMapping(semantizer, stepView, changeName, changeInput, preparedSource, userContext);
+        } else if (changeName == "add_local_class") {
+            // a local class belongs to the ontology, to no entry of the step
+            changed = addLocalClass(preparedSource, semantizer, step, stepView, source, changeInput);
+        } else if (changeName == "add_entry") {
+            changed = addEntry(preparedSource, semantizer, step, stepView, source, changeInput, databaseSchema.columnsByTable);
+        } else if (changeName == "set_entry_tables") {
+            changed = changeEntryTables(semantizer, step, stepView, changeInput, databaseSchema.columnsByTable);
+        } else {
+            changed = changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput);
+        }
+        if (changed.error) {
+            return { error: changed.error };
+        }
+        let decidedClassLabel = null;
+        let linkIdsToProposeAgain = [];
+        if (changeName == "apply_decision" && !changeInput.isLeftToLinks) {
+            const changedDecidedSemantizer = getDecidedSemantizer(semantizer);
+            const changedStepView = changedDecidedSemantizer[step];
+            const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
+            decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
+            linkIdsToProposeAgain = decidedClassLabel ? getIds(getLinksToProposeAgain(changedDecidedSemantizer, decidedClassLabel)) : [];
+            if (linkIdsToProposeAgain.length > 0) {
+                changed.summary += "; the AI proposes again the " + linkIdsToProposeAgain.length + " relations of " + decidedClassLabel + " proposed under other superclasses";
+            }
+        }
+        const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
+        if (isTablesChange && semantizer.aiProposals.links && semantizer.aiProposals.events) {
+            changed.summary += "; " + recomputeLinks(semantizer, databaseSchema.schema).linksText;
+        }
+        semantizer.changeLog.push({
+            step: step,
+            change: changeName,
+            entry: changed.entryLabel,
+            summary: changed.summary,
+            userRequest: chatEvidence.userRequest,
+            rationale: rationale,
+            queries: chatEvidence.queries,
+            at: new Date().toISOString(),
+        });
+        return { summary: changed.summary, decidedSemantizer: getDecidedSemantizer(semantizer), decidedClassLabel, linkIdsToProposeAgain };
     });
-    await writeMappingSemantizer(source, databaseId, semantizer);
-    // not awaited: the decision answers at once, the page is told on its socket
-    if (linkIdsToProposeAgain.length > 0) {
-        proposeLinksAgain(source, databaseId, decidedClassLabel, linkIdsToProposeAgain, userContext);
+    if (appliedChange.error) {
+        return { error: appliedChange.error };
     }
-    return { summary: changed.summary, step, decidedSemantizer: getDecidedSemantizer(semantizer) };
+    // not awaited: the decision answers at once, the page is told on its socket
+    if (appliedChange.linkIdsToProposeAgain.length > 0) {
+        proposeLinksAgain(source, databaseId, appliedChange.decidedClassLabel, appliedChange.linkIdsToProposeAgain, userContext);
+    }
+    return { summary: appliedChange.summary, step, decidedSemantizer: appliedChange.decidedSemantizer };
 }
 
 export {

@@ -68,6 +68,27 @@ function writeMappingSemantizer(source, databaseId, semantizer) {
     return mappingUpdate;
 }
 
+// per database, the last change of its semantizer: the next one reads the semantizer once this one is written
+const semantizerChangesByDatabaseId = {};
+
+// every change of the semantizer of a database goes through here, one at a time, so that a change never saves over one
+// written after its reading. changeSemantizer(semantizer) changes the semantizer in place and returns its result; null or
+// { error } leaves the file as it is
+function changeMappingSemantizer(source, databaseId, changeSemantizer) {
+    // a failed change was told to its caller, the next one still runs
+    const previousChange = (semantizerChangesByDatabaseId[databaseId] || Promise.resolve()).catch(function () {});
+    const change = previousChange.then(async function () {
+        const semantizer = (await getDatabaseAnalysis(source, databaseId)).semantizer;
+        const changeResult = await changeSemantizer(semantizer);
+        if (changeResult && !changeResult.error) {
+            await writeMappingSemantizer(source, databaseId, semantizer);
+        }
+        return changeResult;
+    });
+    semantizerChangesByDatabaseId[databaseId] = change;
+    return change;
+}
+
 // the decisions of the answers, the first answer before the one completing it, entries that are not objects left out
 function readKeyAnswers(answers) {
     const keyDecisions = { primaryKeys: [], tablesWithoutIdentifier: [], pairDecisions: [] };
@@ -687,7 +708,11 @@ async function clearDatabaseAnalysis(source, databaseId) {
         return { error: "the AI is reading this database, delete when it is done" };
     }
     delete analysesByDatabaseId[databaseId];
-    await writeMappingSemantizer(source, databaseId, undefined);
+    // null: written here, nothing to write after
+    await changeMappingSemantizer(source, databaseId, async function () {
+        await writeMappingSemantizer(source, databaseId, undefined);
+        return null;
+    });
     return {};
 }
 
@@ -734,6 +759,7 @@ export {
     semantizerModelId,
     readSavedSemantizer,
     writeMappingSemantizer,
+    changeMappingSemantizer,
     readDatabaseSchema,
     schemaFileDirectory,
     databaseAnalysisChannel,

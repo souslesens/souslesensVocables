@@ -308,7 +308,7 @@ class SourceModel {
     };
 
     /**
-     * addSource for a user. A non admin creates a private unpublished source it owns, on a graph
+     * addSource for a user. A non admin creates a personal unpublished source in its `userSources` group, on a graph
      * no other source declares.
      * @param {UserAccount} user - a user account
      * @param {Source} newSource - a source
@@ -319,7 +319,7 @@ class SourceModel {
         }
         const sources = await this._read();
         this._checkGraphUriNotDeclared(sources, newSource.graphUri);
-        await this.addSource({ ...newSource, owner: user.login, published: false, group: `PRIVATE/${user.login}` });
+        await this.addSource({ ...newSource, owner: user.login, published: false, group: `userSources/${user.login}` });
     };
 
     /**

@@ -129,7 +129,7 @@ export default function () {
             "Creates one or more source entries in `sources.json`. Body is an object whose values are full `Source` descriptors. " +
             "Non-admin callers must have `allowSourceCreation = true` (set on their profile) and stay below `maxNumberCreatedSource`, " +
             "one OntoCreator upload source (graphUri starting with `http://temporary.graphUri.`) being left out of that count. " +
-            "For non-admins, server overrides `owner = caller.login`, `published = false` and `group = PRIVATE/<caller.login>`, " +
+            "For non-admins, server overrides `owner = caller.login`, `published = false` and `group = userSources/<caller.login>`, " +
             "and refuses a `graphUri` another source already declares (409). " +
             "Returns the refreshed full sources catalog.",
         security: [{ restrictLoggedUser: [] }],

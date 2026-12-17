@@ -359,6 +359,8 @@ self.isBlankNodeColumn = function (columnNodeData) { ... };
 
 Variables local to a function body stay local, this rule is not about them.
 
+The `current*` state of a module (the open card, the current source, the current node) stays a `self` member, as everywhere in SLS: `self.currentClassCard`, not data stored on a DOM element.
+
 ### No named function inside a function (MANDATORY)
 
 Never declare a function in a variable inside another function. A handler that needs the state of one call is a `self` method taking that state as a parameter, passed down by the caller. Anonymous callbacks handed straight to an API (`.then`, `$.ajax` success/error, `forEach`, async.js steps) stay inline.

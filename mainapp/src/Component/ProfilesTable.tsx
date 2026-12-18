@@ -56,6 +56,7 @@ import { ButtonWithConfirmation } from "./ButtonWithConfirmation";
 import { errorMessage } from "./errorMessage";
 import { HelpTooltip } from "./HelpModal";
 import { formatQuotaLimitDisplay, parseQuotaLimitInput } from "../formatQuotaLimit";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 
 type RouteInfo = {
     route: string;
@@ -228,7 +229,7 @@ const ProfilesTable = () => {
                             }}
                             value={filteringChars}
                         />
-                        <TableContainer sx={{ height: "400px" }} component={Paper}>
+                        <TableContainer sx={configEditorTableContainerSx} component={Paper}>
                             <Table stickyHeader>
                                 <TableHead>
                                     <TableRow>

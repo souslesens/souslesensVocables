@@ -35,6 +35,7 @@ import { writeLog } from "../Log";
 import { joinWhenArray, humanizeSize, cleanUpText, jsonToDownloadUrl } from "../Utils";
 import { DeleteDialog, useSourceDeleteOptions } from "./DeleteDialog";
 import { SourcesDialog } from "./SourcesDialog";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 
 type OrderBy = "name" | "graphUri" | "graphSize" | "group";
 
@@ -285,7 +286,7 @@ const SourcesTable = () => {
                                 }}
                             />
                         </Stack>
-                        <TableContainer sx={{ maxHeight: "calc(100vh - 350px)", overflow: "auto" }} component={Paper}>
+                        <TableContainer sx={configEditorTableContainerSx} component={Paper}>
                             <Table stickyHeader size="small" sx={{ tableLayout: "fixed", width: "100%" }}>
                                 <TableHead>
                                     <TableRow>

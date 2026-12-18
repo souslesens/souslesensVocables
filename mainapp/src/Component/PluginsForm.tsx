@@ -65,6 +65,7 @@ import {
 import { DeleteDialog } from "./DeleteDialog";
 import { PasswordField } from "./PasswordField";
 import { cleanUpText } from "../Utils";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 
 type PluginsRepositoriesProps = {
     me: string;
@@ -532,7 +533,7 @@ const PluginsRepositories = (props: PluginsRepositoriesProps) => {
                     });
                 return (
                     <Stack spacing={{ xs: 2 }} useFlexGap>
-                        <Stack spacing={{ xs: 2 }} sx={{ height: 400 }} useFlexGap>
+                        <Stack spacing={{ xs: 2 }} useFlexGap>
                             <TextField
                                 inputProps={{ autoComplete: "off" }}
                                 label="Filter repositories by URL"
@@ -541,7 +542,7 @@ const PluginsRepositories = (props: PluginsRepositoriesProps) => {
                                     setFilter(event.target.value);
                                 }}
                             />
-                            <TableContainer component={Paper} sx={{ flex: 1 }}>
+                            <TableContainer component={Paper} sx={configEditorTableContainerSx}>
                                 <Table stickyHeader>
                                     <TableHead>
                                         <TableRow>

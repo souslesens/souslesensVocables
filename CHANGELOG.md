@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [3.21.0](https://github.com/souslesens/souslesensVocables/compare/3.20.0...3.21.0) (2026-12-18)
+
+
+### Features
+
+* **sources:** add resource options and loading to source delete modal ([9997cfc](https://github.com/souslesens/souslesensVocables/commit/9997cfc969b670127b4e0bff6c4e7626d25e5766))
+* **sources:** delete optional Elasticsearch index and RDF graph ([c07e73f](https://github.com/souslesens/souslesensVocables/commit/c07e73f30199f3f17cfa73c64ebcc1cc9451bc73))
+* **sources:** migrate PRIVATE source groups to userSources ([b46b7d5](https://github.com/souslesens/souslesensVocables/commit/b46b7d5a30713d008a9becc6faa89199424f5bcf))
+* **sources:** move OntoCreator sources to userSources group ([105d095](https://github.com/souslesens/souslesensVocables/commit/105d095587c20aaf7736a13161e2a6c104f8d5a7))
+
+
+### Bug Fixes
+
+* **axioms:** Node Axioms from the axioms graph opens in the window already showing the axioms ([d033548](https://github.com/souslesens/souslesensVocables/commit/d033548b48416295b76f231bed41cca69d6e7647))
+* **mainapp:** harmonize ConfigEditor table scroll areas ([41cc854](https://github.com/souslesens/souslesensVocables/commit/41cc8544117a15e8f3ad1bf1cfa37742c4f51053))
+* **mainapp:** keep logs download button visible ([52ea662](https://github.com/souslesens/souslesensVocables/commit/52ea662d77124d8020c582f4b88276641b2516cc))
+* **sources:** check external resources by default ([5325297](https://github.com/souslesens/souslesensVocables/commit/53252975339c0785774c2ab08898015b65c832fc))
+
 ## [3.20.0](https://github.com/souslesens/souslesensVocables/compare/3.19.0...3.20.0) (2026-12-07)
 
 

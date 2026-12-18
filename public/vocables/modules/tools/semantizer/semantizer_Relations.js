@@ -451,6 +451,7 @@ var Semantizer_Relations = (function () {
         });
     };
 
+    // calculate rings to have a good spatial distribution of the classes
     // event classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
     self.placeClassesOnRings = function (stepClasses, relations) {
         // in canvas pixels, the distance between two rings of classes around the center, and the classes a ring holds per

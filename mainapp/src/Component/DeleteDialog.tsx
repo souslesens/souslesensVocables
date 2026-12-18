@@ -8,16 +8,21 @@ export type DeleteDialogCheckbox = {
     onChange: (checked: boolean) => void;
 };
 
+export const sourceDeleteResourceDefaults = {
+    deleteGraph: true,
+    deleteIndex: true,
+};
+
 /* Shared by the user and admin source delete dialogs: the same two optional external
- * resources, unchecked by default. Callers reset the options when the dialog opens or
+ * resources, checked by default. Callers reset the options when the dialog opens or
  * closes so a previous selection never leaks into the next deletion. */
 export function useSourceDeleteOptions() {
-    const [deleteIndex, setDeleteIndex] = useState(false);
-    const [deleteGraph, setDeleteGraph] = useState(false);
+    const [deleteIndex, setDeleteIndex] = useState(sourceDeleteResourceDefaults.deleteIndex);
+    const [deleteGraph, setDeleteGraph] = useState(sourceDeleteResourceDefaults.deleteGraph);
 
     const reset = () => {
-        setDeleteIndex(false);
-        setDeleteGraph(false);
+        setDeleteIndex(sourceDeleteResourceDefaults.deleteIndex);
+        setDeleteGraph(sourceDeleteResourceDefaults.deleteGraph);
     };
 
     const checkboxes: DeleteDialogCheckbox[] = [

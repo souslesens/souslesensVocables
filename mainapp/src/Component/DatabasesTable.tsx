@@ -35,6 +35,7 @@ import { UploadCSVModal } from "./UploadCSVModal";
 import { addDatabase, Database, DatabaseSchema, defaultDatabase, deleteDatabase, editDatabase } from "../Database";
 import { writeLog } from "../Log";
 import { cleanUpText, getApiUrl, jsonToDownloadUrl } from "../Utils";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 
 const enum Type {
     ResetDatabase,
@@ -371,7 +372,7 @@ const DatabasesTable = () => {
                                 setFilteringChars(event.target.value);
                             }}
                         />
-                        <TableContainer sx={{ height: "400px" }} component={Paper}>
+                        <TableContainer sx={configEditorTableContainerSx} component={Paper}>
                             <Table stickyHeader>
                                 <TableHead>
                                     <TableRow>

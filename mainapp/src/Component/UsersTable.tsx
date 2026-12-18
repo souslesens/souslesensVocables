@@ -39,6 +39,7 @@ import { newUser, deleteUser, putUsersBis, User } from "../User";
 import { ButtonWithConfirmation } from "./ButtonWithConfirmation";
 import { PasswordField } from "./PasswordField";
 import { writeLog } from "../Log";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 import { z } from "zod";
 
 export const UsersTable = () => {
@@ -175,7 +176,7 @@ export const UsersTable = () => {
                                 }}
                             />
                         </Stack>
-                        <TableContainer sx={{ height: "400px" }} component={Paper}>
+                        <TableContainer sx={configEditorTableContainerSx} component={Paper}>
                             <Table stickyHeader>
                                 <TableHead>
                                     <TableRow style={{ fontWeight: "bold" }}>

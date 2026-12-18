@@ -26,6 +26,7 @@ import { SRD } from "srd";
 import { useModel } from "../Admin";
 import { Log, LogFiles, getLogsByDateRange } from "../Log";
 import { cleanUpText } from "../Utils";
+import { configEditorTableContainerSx } from "./configEditorStyles";
 
 type Order = "asc" | "desc";
 
@@ -179,7 +180,7 @@ function LogsTableComponent({ logFiles }: { logFiles: LogFiles }) {
                     }}
                 />
             </Stack>
-            <TableContainer sx={{ height: "400px", overflow: "auto" }} component={Paper}>
+            <TableContainer sx={configEditorTableContainerSx} component={Paper}>
                 <Table stickyHeader>
                     <TableHead>
                         <TableRow>

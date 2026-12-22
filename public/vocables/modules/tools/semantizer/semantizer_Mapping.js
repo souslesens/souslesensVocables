@@ -10,16 +10,13 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Mapping = (function () {
     var self = {};
 
-    // how the card names each kind of mapping of prompts/mapping_proposal.md, and the kinds older proposals still hold
+    // how the card names each kind of mapping of prompts/mapping_proposal.md
     self.labelByMappingKind = {
         existingProperty: "existing property",
         newProperty: "new property",
-        subclassPerValue: "subclass per value",
-        individualPerValue: "individual per value",
+        subclassPerValue: "one subclass per value",
+        individualPerValue: "one individual per value",
         implicitClass: "implicit class",
-        eventInstant: "event instant",
-        identifierClass: "identifier class",
-        splitValue: "split value",
         unmapped: "left unmapped",
         other: "other",
     };

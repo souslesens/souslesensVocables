@@ -18,15 +18,16 @@ Give each column of the table once: in columns, with one to three options, or in
 Each option is one kind of this list:
 • existingProperty: a property of the list given, written on the class or on a resource of the row. Reuse one whenever its meaning fits: a description, a label, a creation date of the vocabularies of base.
 • newProperty: a new datatype property, when no property of the list fits. Name it after the concept of its value in lower camel case, with no prefix such as has: "serialNumber", not "SERIALNO" nor "hasSerialNumber".
-• subclassPerValue: the column holds codes, each naming a kind of the class, and many rows share each code: one subclass of the class per value.
-• implicitClass: the column names another object, a person, a team, a supplier, or a code of a list, a status, a priority, coming back over many rows: a class of its own, one instance per value.
+• subclassPerValue: the values are kinds carrying business knowledge, an equipment type, a category of order, and many rows share each value: one subclass of the class per value.
+• individualPerValue: the values are real things of the data, a person, a team, a supplier, an installed equipment, or a code of a list, a status, a priority, coming back over many rows: one individual per value.
+• implicitClass: the column names a business concept that deserves a class of its own and is missing from the classes given: the class to add, nothing more.
 • unmapped: the column says nothing of the business, or repeats another one; give the reason.
 • other: none of the kinds above fits; say what in the detail.
 Rules
 • A value describes the closest object: a part number, a model or catalog number, a rated or designed value describe the type of the item, not the item; a tag names a position, not the item placed there. Write it on that resource of the row when the row reaches it, on the class otherwise.
 • Read the values before trusting the SQL type: codes and digit strings with leading zeros are xsd:string; text holding dates gets xsd:date or xsd:dateTime with its dateFormat, "FR" for dd/mm/yyyy, "ISO-time" for ISO 8601; a column with no value is unmapped.
 • A value keeps its unit: when the column name or the values give it, say it in the detail.
-• An identifier is a property of the class, or the identifier of an implicitClass: never an object of its own.
+• An identifier is a property of the class, or names the individuals of an individualPerValue: never an object of its own.
 • One value holding several codes, separated by spaces or commas, is unmapped, with the reason "several codes in one value, to split before".
 • A column holding the foreign key of a resource of the row is the link to it, made by the step of the links: give it in unmapped, with the reason "link to" and the class.
 • A copy of the identifier, a technical counter, a date or a value the same on every row, the date of the extraction, a setting of the source software are unmapped.

@@ -483,8 +483,8 @@ var Semantizer_MappingCard = (function () {
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
     self.getOtherColumnOptionDiv = function (mappingCard, columnsText, classMapping) {
-        // what Other offers beside the properties, the kinds of mapping_proposal.md that need no property
-        var otherKindLabels = { implicitClass: "implicit class", subclassPerValue: "one subclass per value" };
+        // what Other offers beside the properties, the kinds of mapping_proposal.md making each value a node
+        var valueNodeKinds = ["subclassPerValue", "individualPerValue"];
         var shownPropertyMaxCount = 8;
         var classPrefixedLabel = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);
         var otherDiv = $("<div class='semantizer-panel'>").append($("<div class='semantizer-optionTitle'>").text("Something else: what should " + columnsText + " become?"));
@@ -533,9 +533,8 @@ var Semantizer_MappingCard = (function () {
             }
             self.setUserColumnOption(mappingCard, columnsText, { kind: "newProperty", newPropertyName: newPropertyName, range: "xsd:string" });
         });
-        var otherKinds = Object.keys(otherKindLabels);
-        var kindButtons = otherKinds.map(function (kind) {
-            var kindButton = $("<button type='button' class='semantizer-otherKind'>").append($("<span>").text(otherKindLabels[kind]), self.getMappingKindExample(kind));
+        var kindButtons = valueNodeKinds.map(function (kind) {
+            var kindButton = $("<button type='button' class='semantizer-otherKind'>").append($("<span>").text(Semantizer_Mapping.labelByMappingKind[kind]), self.getMappingKindExample(kind));
             kindButton.on("click", function () {
                 self.setUserColumnOption(mappingCard, columnsText, { kind: kind });
             });
@@ -572,8 +571,8 @@ var Semantizer_MappingCard = (function () {
     self.getMappingKindExample = function (kind) {
         var mappingKindExamples = {
             existingProperty: 'order 4000123 has description "Replace pump seal"',
-            implicitClass: 'planner "SMITH" on 40 orders: one node SMITH, the 40 orders point to it',
             subclassPerValue: 'type "PM02" on 500 orders: a class PM02 under the class, the 500 orders are PM02',
+            individualPerValue: 'planner "SMITH" on 40 orders: one individual SMITH, the 40 orders point to it',
             unmapped: "nothing written",
         };
         var kindExample = $("<div class='semantizer-example'>").text(mappingKindExamples[kind]);

@@ -1,8 +1,7 @@
 import { findUserSource } from "../../../../../bin/user.js";
 import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../../bin/AI/conversations.js";
 
-// masterData: the conversations of Semantizer about the master data guess of a database, its id as version name
-const conversationKinds = ["ontology", "mapping", "masterData"];
+const conversationKinds = ["ontology", "mapping"];
 
 export default function () {
     let operations = {

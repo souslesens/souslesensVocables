@@ -26,12 +26,6 @@ var SemantizerChat = (function () {
     };
     // set at the first question, the conversation is saved under it after each answer
     self.conversationId = null;
-    // the conversations store of the revision agents keeps these ones under their database id, one kind per chat
-    // (conversationKinds in bin/AI/ontologyFromDb/revision/revisionConversations.js):
-    //   "ontology"    sls-virtual-db-creator, revision of a generated ontology
-    //   "mapping"     sls-virtual-db-creator, revision of its mappings
-    //   "masterData"  this chat, every step of Semantizer despite its name
-    self.conversationKind = "masterData";
 
     self.mount = function () {
         self.hide();
@@ -209,11 +203,11 @@ var SemantizerChat = (function () {
 
     // the tables of the answers are not kept, their text is
     self.saveConversation = function (chatContext) {
-        var conversation = { conversationId: self.conversationId, kind: self.conversationKind, versionNames: [chatContext.databaseId], messages: self.messages };
+        var conversation = { conversationId: self.conversationId, messages: self.messages };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/ontologyFromDb/conversations",
-            data: JSON.stringify({ source: chatContext.source, conversation: conversation }),
+            url: Config.apiUrl + "/ai/semantizer/conversations",
+            data: JSON.stringify({ source: chatContext.source, databaseId: chatContext.databaseId, conversation: conversation }),
             contentType: "application/json",
             dataType: "json",
             error: function (error) {
@@ -225,10 +219,10 @@ var SemantizerChat = (function () {
     // the conversations about the database open, last updated first
     self.openHistoryMenu = function () {
         var chatContext = Semantizer.getChatContext();
-        var query = { source: chatContext.source, kind: self.conversationKind, versionName: chatContext.databaseId };
+        var query = { source: chatContext.source, databaseId: chatContext.databaseId };
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/ai/ontologyFromDb/conversations?" + $.param(query),
+            url: Config.apiUrl + "/ai/semantizer/conversations?" + $.param(query),
             dataType: "json",
             success: function (result) {
                 var historyItems = result.conversations.map(function (conversation) {

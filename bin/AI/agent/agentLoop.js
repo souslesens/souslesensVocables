@@ -8,6 +8,9 @@ const agentTurnMaxOutputTokens = 32000;
 
 // the page is sent what the model writes at most every 200 ms, not one event per token
 const writingFlushIntervalMs = 200;
+// the last tool results go back to the model whole, an older one is replaced: a follow-up question reads the recent ones
+const keptToolResultCount = 5;
+const droppedToolResultText = "result dropped from the conversation, run the tool again if it is needed";
 
 // the model calls tools until it answers in text; null when the page closed meanwhile, no turn is paid for nobody.
 // The text of every turn is streamed as textDelta events, a turn calling tools included: the page decides what it shows.
@@ -81,4 +84,35 @@ async function runAgentLoop({ system, conversation, tools, toolFunctionsByName, 
     throw new Error("the agent stopped after " + maxAgentTurns + " turns without answering");
 }
 
-export { runAgentLoop };
+// the conversation as the model reads it, the tool results older than the last keptToolResultCount replaced
+function getConversationWithRecentToolResults(messages) {
+    let toolResultCount = 0;
+    messages.forEach(function (message) {
+        if (Array.isArray(message.content)) {
+            toolResultCount += message.content.filter((block) => block.type == "tool_result").length;
+        }
+    });
+    const droppedToolResultCount = toolResultCount - keptToolResultCount;
+    let toolResultsSeen = 0;
+    const conversation = messages.map(function (message) {
+        if (!Array.isArray(message.content)) {
+            return message;
+        }
+        const content = message.content.map(function (block) {
+            if (block.type != "tool_result") {
+                return block;
+            }
+            toolResultsSeen++;
+            if (toolResultsSeen > droppedToolResultCount) {
+                return block;
+            }
+            const droppedBlock = { type: "tool_result", tool_use_id: block.tool_use_id, content: droppedToolResultText };
+            return droppedBlock;
+        });
+        const compactedMessage = { role: message.role, content: content };
+        return compactedMessage;
+    });
+    return conversation;
+}
+
+export { keptToolResultCount, runAgentLoop, getConversationWithRecentToolResults };

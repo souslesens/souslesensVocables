@@ -1,5 +1,5 @@
 import { join } from "path";
-import { promptsDirectory, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
 import { readFileSync } from "fs";
 import { getEvidenceText, runEvidenceQuery, runSqlTool } from "../evidence.js";
@@ -115,10 +115,10 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
             tools: [runSqlTool],
             toolFunctionsByName: { run_sql: runSql },
             getToolOutcome: () => null,
-            usage: { input_tokens: 0, output_tokens: 0 },
             sendProgress: () => null,
             isRequestClosed: () => false,
             model: semantizerModelId,
+            reasoningEffort: semantizerReasoningEffort,
         });
     } catch (loopError) {
         console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);

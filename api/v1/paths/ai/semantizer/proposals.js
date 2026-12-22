@@ -3,6 +3,7 @@ import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } fr
 import { readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/semantizer/database/databaseSchema.js";
 import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
 import { deleteVersionConversations } from "../../../../../bin/AI/conversations.js";
+import { semantizerConversationKind } from "../../../../../bin/semantizer/chat/semantizerChat.js";
 import { findUserSource } from "../../../../../bin/user.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
@@ -88,7 +89,7 @@ export default function () {
             if (cleared.error) {
                 return res.status(409).json({ error: cleared.error });
             }
-            await deleteVersionConversations(req.query.source, "masterData", req.query.databaseId);
+            await deleteVersionConversations(req.query.source, semantizerConversationKind, req.query.databaseId);
             res.status(200).json({ done: true });
         } catch (error) {
             console.error(error);

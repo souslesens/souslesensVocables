@@ -8,7 +8,7 @@ import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { readFileSync } from "fs";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../database/databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
 import { describeClassAnchors } from "../links/linkProperties.js";

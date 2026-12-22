@@ -3,7 +3,8 @@ import { promptsDirectory } from "../semantizerModel.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema, describeDatabaseForProposals } from "../database/databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
+import { describeDatabaseForProposals } from "../database/databaseSchema.js";
 import { readFileSync } from "fs";
 
 const coreReferenceDataPromptPath = join(promptsDirectory, "core_reference_data_proposal.md");

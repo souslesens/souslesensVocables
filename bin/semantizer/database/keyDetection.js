@@ -3,7 +3,8 @@ import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../sema
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readFileSync } from "fs";
-import { describeKeyedDatabase, readDatabaseSchema } from "./databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
+import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
 import { readDatabaseChecks } from "../../AI/databaseReading/databaseChecks.js";

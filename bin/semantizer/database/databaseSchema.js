@@ -1,40 +1,6 @@
-import { join, dirname, basename } from "path";
-import { fileURLToPath } from "url";
-import { readMappingModelerFile } from "../../mappingModelerFile.js";
-import { readFile } from "fs/promises";
-import { readSchemaFile } from "../../databases/schemaFile.js";
-import { databaseModel } from "../../../model/databases.js";
-import { getSchemaDescription } from "../../databases/dbConnector.js";
-import { indexSchemaColumns } from "../../AI/databaseReading/databaseReading.js";
 import { describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 
-// per source, the SQL schema files its mapping reads in place of a database, as data/CSV holds its CSV files
-const schemaFileDirectory = join(dirname(fileURLToPath(import.meta.url)), "../../../data/schemaFile");
 const aiForeignKeyPrefix = "found_in_the_data_";
-// readSchemaFile reads the plain dumps of Postgres only
-const schemaFileDriver = "postgres";
-
-// the database, its connection and its schema, indexed by table; a SQL schema file the mapping names has no connection,
-// every reading of the rows is then skipped
-async function readDatabaseSchema(source, databaseId, userInfo) {
-    // a page may ask the keys of a database without naming a source
-    const mapping = source ? await readMappingModelerFile(source) : null;
-    const schemaFileName = mapping?.options?.config?.databaseSources?.[databaseId]?.schemaFile;
-    let database = { database: databaseId, driver: schemaFileDriver };
-    let connection = null;
-    let schema = null;
-    if (schemaFileName) {
-        const schemaFileText = await readFile(join(schemaFileDirectory, basename(source), basename(schemaFileName)), "utf8");
-        schema = readSchemaFile(schemaFileText).schema;
-    } else {
-        database = await databaseModel.getDatabase(databaseId);
-        connection = await databaseModel.getUserConnection(userInfo.user, databaseId);
-        schema = await getSchemaDescription(connection, database.driver);
-    }
-    const { columnsByTable, columnsByQualifiedName } = indexSchemaColumns(schema);
-    const databaseSchema = { database, connection, schema, columnsByTable, columnsByQualifiedName };
-    return databaseSchema;
-}
 
 // the schema with the keys the AI found beside the declared ones, and the keys of the AI kept: { schema, proposedKeys };
 // keys found before the schema declared them are left out. proposedKeys: { primaryKeys, foreignKeys, tablesWithoutIdentifier }
@@ -134,4 +100,4 @@ function getDeclaredKeyMultiplicities(schema) {
     return multiplicitiesByForeignKey;
 }
 
-export { schemaFileDirectory, aiForeignKeyPrefix, readDatabaseSchema, addProposedKeysToSchema, describeKeyedDatabase, describeDatabaseForProposals, getDeclaredKeyMultiplicities };
+export { aiForeignKeyPrefix, addProposedKeysToSchema, describeKeyedDatabase, describeDatabaseForProposals, getDeclaredKeyMultiplicities };

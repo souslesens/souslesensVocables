@@ -1,7 +1,7 @@
 import { getUpperOntologyClassesText, getUpperOntologyModelText } from "../AI/ontologyModelText.js";
 import { getImportedOntologies } from "../AI/ontologyText/ontologyModelReading.js";
 import { callVocablesFunction } from "../remoteCodeRunner.js";
-import { readDatabaseSchema } from "./database/databaseSchema.js";
+import { readDatabaseSchema } from "../AI/databaseReading/databaseSchema.js";
 
 // per source, as a promise: a step asked during the preparation waits for its end
 const preparedSources = {};

@@ -1,7 +1,7 @@
 import { getClassStepViews, getClassIds, assignIds, getClassStepViewList } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../database/databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { computeLinks, toStoredLink } from "../links/linkComputation.js";
 import { proposeLinkProperties, describeClassAnchors } from "../links/linkProperties.js";
 import { semantizerModelId } from "../semantizerModel.js";

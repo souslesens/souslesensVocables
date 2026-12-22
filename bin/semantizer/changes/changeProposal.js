@@ -2,7 +2,7 @@ import { readText } from "../../AI/llm/modelAnswer.js";
 import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerView.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../database/databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getLinkClassLabels, addLink, findProposedLink, readAllowedAssumption, changeProposalLink } from "./linkChanges.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";

@@ -1,4 +1,4 @@
-import { readDatabaseSchema } from "./databaseSchema.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./keyDetection.js";
 import { getDecidedSemantizer, hasProposedKeys } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";

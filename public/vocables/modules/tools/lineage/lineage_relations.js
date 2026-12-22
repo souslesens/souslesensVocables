@@ -404,11 +404,15 @@ var Lineage_relations = (function () {
      * @param {string} [options.filter] - SPARQL filter to apply.
      * @param {string} [options.includeSources] - Sources to include.
      * @param {string} [graphDiv] - The div element where to draw the graph.
+     * @param {Function} [callback] - Error-first callback called once the relations are drawn.
      * @returns {void}
      */
-    self.drawRelations = function (direction, type, caller, options, graphDiv) {
+    self.drawRelations = function (direction, type, caller, options, graphDiv, callback) {
         if (!options) {
             options = {};
+        }
+        if (!callback) {
+            callback = function () {};
         }
         options.skipLiterals = true;
         var source = null;
@@ -655,7 +659,8 @@ var Lineage_relations = (function () {
                     Lineage_whiteboard.lineageVisjsGraph.setSelectedNodes([]);
                 }
                 if (allVisjsData.nodes.length == 0 && allVisjsData.edges.length == 0) {
-                    return UI.message("no data found", true);
+                    UI.message("no data found", true);
+                    return callback(err);
                 }
                 if (!options.output || options.output == "graph") {
                     UI.message("drawing " + allVisjsData.nodes.length + "nodes and " + allVisjsData.edges.length + " edges...", true);
@@ -664,12 +669,10 @@ var Lineage_relations = (function () {
                     } else {
                         Lineage_whiteboard.drawNewGraph(allVisjsData, graphDiv);
                     }
-                    if (err) {
-                        return err;
-                    }
                 } else if (options.output == "table") {
                     Export.exportGraphToDataTable(self.lineageVisjsGraph, null, allVisjsData.nodes, allVisjsData.edges);
                 }
+                return callback(err);
             },
         );
     };

@@ -794,6 +794,16 @@ $("#" + jstreeDiv).jstree(true).delete_node(item)
         //input.val("")
     };
 
+    // a label never read as html, in its color, with its definition on hover
+    self.getTreeNodeText = function (label, color, definition) {
+        var nodeSpan = $("<span>")
+            .css("color", color)
+            .attr("title", definition || "")
+            .text(label);
+        var nodeText = nodeSpan[0].outerHTML;
+        return nodeText;
+    };
+
     return self;
 })();
 

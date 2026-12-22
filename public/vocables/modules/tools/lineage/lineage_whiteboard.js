@@ -295,10 +295,8 @@ var Lineage_whiteboard = (function () {
                 return MainController.errorAlert(err);
             }
             $("#lateralPanelDiv").load("./modules/tools/lineage/html/lateralPanel.html", function () {
-                Lineage_whiteboard.initWhiteboardTab();
-
-                // !!!!! disable temporary chatbot
-                //  Lineage_whiteboard.mountChatbotPlugin();
+                // the chat bot fills the Skills section of the whiteboard tab, so it waits for that tab
+                Lineage_whiteboard.initWhiteboardTab(Lineage_whiteboard.mountChatbotPlugin);
                 //  Lineage_whiteboard.initClassesTab();
 
                 if (self._pendingDataLoaded) {
@@ -633,6 +631,10 @@ var Lineage_whiteboard = (function () {
                     //  options.skipTopClassFilter = 1;
                     self.drawTopConcepts(source, options, graphDiv, function (err, result) {
                         if (err) {
+                            if (callback) {
+                                // " ": no class to draw, or too many
+                                return callbackSeries(err == " " ? null : err);
+                            }
                             if (err.response) {
                                 return MainController.errorAlert(err.response);
                             } else {
@@ -663,7 +665,6 @@ var Lineage_whiteboard = (function () {
                     Lineage_relations.whiteboardSourcesFromStatus = Lineage_sources.fromAllWhiteboardSources;
                     if (Lineage_whiteboard.lineageVisjsGraph.isGraphNotEmpty()) {
                         var whiteboardNodes = self.getSelectedOrAllWhiteboardNodes();
-                        // drawRelations takes no callback, it ends the action itself
                         options.clearSelectionAtEnd = true;
                         // every source, drawRestrictions narrows to the active one, or to all with All
                         var classNodes = whiteboardNodes.filter(function (node) {
@@ -685,8 +686,7 @@ var Lineage_whiteboard = (function () {
                     if (options.all) {
                         direction = null;
                     }
-                    Lineage_relations.drawRelations(direction, "restrictions", null, options, graphDiv);
-                    callbackSeries();
+                    Lineage_relations.drawRelations(direction, "restrictions", null, options, graphDiv, callbackSeries);
                 },
 
                 function (callbackSeries) {
@@ -2595,52 +2595,58 @@ var Lineage_whiteboard = (function () {
      * @param {Object} sparqlResults.propLabel - The label for the property.
      * @param {Object} sparqlResults.rangeLabel - The label for the range.
      * @param {Object} sparqlResults.domainLabel - The label for the domain.
-     * @returns {void}
+     * @returns {{nodes: Array<Object>, edges: Array<Object>}} the nodes and edges added, the ones already drawn left out
      */
     self.drawProperties = function (sparqlResults, source) {
         var visjsData = { nodes: [], edges: [] };
         var existingNodes = self.lineageVisjsGraph.getExistingIdsMap();
         self.currentExpandLevel += 1;
         var physics = true;
+        var drawableUriRegex = /.+:.+|http.+|_:+/;
         sparqlResults.forEach(function (item) {
             // rows from lineage_draw_triples carry their own source, those from drawObjectProperties do not
             var itemSource = item.source || source || Lineage_sources.activeSource;
             if (!item.range) {
                 item.range = { value: "?_" + item.prop.value };
             }
-            if (!item.range.value.match(/.+:.+|http.+|_:+/)) {
+            if (!item.range.value.match(drawableUriRegex)) {
                 return;
             }
             if (!item.rangeLabel) {
                 item.rangeLabel = { value: "?" };
             }
-            if (!existingNodes[item.range.value]) {
-                existingNodes[item.range.value] = 1;
-                visjsData.nodes.push({
-                    id: item.range.value,
-                    label: item.rangeLabel.value,
-                    shadow: self.nodeShadow,
-                    shape: Lineage_whiteboard.defaultShape,
-                    size: Lineage_whiteboard.defaultShapeSize,
-                    color: self.getSourceColor(itemSource, item.range.value),
-                    level: self.currentExpandLevel,
-                    data: {
-                        source: itemSource,
-                        id: item.range.value,
-                        label: item.rangeLabel.value,
-                        varName: "range",
-                    },
-                });
-            }
             if (!item.domain) {
                 item.domain = { value: "?" };
             }
-            if (!item.range) {
-                item.range = { range: "?" };
+            var propertyEnds = [{ uri: item.range.value, label: item.rangeLabel.value, varName: "range" }];
+            // only rows from lineage_draw_triples, the ones carrying a source, may name a subject not drawn yet
+            if (item.source) {
+                propertyEnds.push({ uri: item.domain.value, label: item.domainLabel ? item.domainLabel.value : "?", varName: "domain" });
             }
+            propertyEnds.forEach(function (propertyEnd) {
+                if (existingNodes[propertyEnd.uri] || !propertyEnd.uri.match(drawableUriRegex)) {
+                    return;
+                }
+                existingNodes[propertyEnd.uri] = 1;
+                visjsData.nodes.push({
+                    id: propertyEnd.uri,
+                    label: propertyEnd.label,
+                    shadow: self.nodeShadow,
+                    shape: Lineage_whiteboard.defaultShape,
+                    size: Lineage_whiteboard.defaultShapeSize,
+                    color: self.getSourceColor(itemSource, propertyEnd.uri),
+                    level: self.currentExpandLevel,
+                    data: {
+                        source: itemSource,
+                        id: propertyEnd.uri,
+                        label: propertyEnd.label,
+                        varName: propertyEnd.varName,
+                    },
+                });
+            });
 
             var edgeId = item.domain.value + "_" + item.range.value + "_" + item.prop.value;
-            var edgeIdInv = item.range.value + "_" + item.range.value + "_" + item.prop.value;
+            var edgeIdInv = item.range.value + "_" + item.domain.value + "_" + item.prop.value;
             if (!existingNodes[edgeId]) {
                 existingNodes[edgeId] = 1;
                 if (!existingNodes[edgeIdInv]) {
@@ -2670,11 +2676,12 @@ var Lineage_whiteboard = (function () {
         });
         if (!self.lineageVisjsGraph.isGraphNotEmpty()) {
             self.drawNewGraph(visjsData);
+        } else {
+            Lineage_whiteboard.addVisDataToGraph(visjsData);
         }
-        Lineage_whiteboard.addVisDataToGraph(visjsData);
-        self.lineageVisjsGraph.data.edges.add(visjsData.edges);
         self.lineageVisjsGraph.network.fit();
         $("#waitImg").css("display", "none");
+        return visjsData;
     };
 
     /**
@@ -3163,7 +3170,7 @@ var Lineage_whiteboard = (function () {
                     //  var _options = { withoutImports: Lineage_sources.activeSource || false };
                     Sparql_OWL.getObjectRestrictions(source, classIds, options, function (err, _result) {
                         if (err) {
-                            callbackSeries(err);
+                            return callbackSeries(err);
                         }
                         result = result.concat(_result);
                         callbackSeries();
@@ -3179,7 +3186,7 @@ var Lineage_whiteboard = (function () {
                     //  var _options = { withoutImports: Lineage_sources.activeSource || false, inverseRestriction: 1 };
                     Sparql_OWL.getObjectRestrictions(source, classIds, options, function (err, _result) {
                         if (err) {
-                            callbackSeries(err);
+                            return callbackSeries(err);
                         }
                         result = result.concat(_result);
                         callbackSeries();
@@ -5293,9 +5300,10 @@ attrs.color=self.getSourceColor(superClassValue)
      * @memberof module:graphActions
      * Initializes the whiteboard tab in the UI by loading the necessary HTML content and configuring actions.
      * This includes binding event listeners and setting up the tab's content.
+     * @param {Function} [callback] - Called once the tab content is in place.
      * @returns {void}
      */
-    self.initWhiteboardTab = function () {
+    self.initWhiteboardTab = function (callback) {
         if ($("#whiteboardTab").children().length == 0) {
             $("#whiteboardTab").load("./modules/tools/lineage/html/whiteboardTab.html", function (s) {
                 $("#WhiteboardTabButton").addClass("slsv-tabButtonSelected");
@@ -5315,7 +5323,12 @@ attrs.color=self.getSourceColor(superClassValue)
                         UI.resetWindowSize();
                     },
                 });
+                if (callback) {
+                    callback();
+                }
             });
+        } else if (callback) {
+            callback();
         }
     };
 
@@ -5465,9 +5478,8 @@ attrs.color=self.getSourceColor(superClassValue)
      * A capability check rather than an import: plugins are discovered at boot from the plugins
      * directory, so the dock stays empty wherever the plugin is absent. It sits below the tabs
      * rather than in one of them, so the same conversation is at hand from Classes or Containers
-     * as from the Whiteboard. Mounted reduced, so it drops its frame and sends what the agent does
-     * to UI.message, and on the host whiteboard, so that nodes it is asked to show land on this
-     * graph.
+     * as from the Whiteboard. Mounted reduced, so it drops its frame and sends its status to
+     * UI.message, and on the host whiteboard, so that nodes it is asked to show land on this graph.
      * @returns {void}
      */
     self.mountChatbotPlugin = function () {
@@ -5486,6 +5498,11 @@ attrs.color=self.getSourceColor(superClassValue)
             },
             self.makeChatbotDockResizable,
         );
+        // the plugin is versioned apart from SLS, an older one has no skill buttons
+        if (typeof chatbotController.mountSkillButtons === "function") {
+            $("#lineage_skillsSection").css("display", "");
+            chatbotController.mountSkillButtons("#lineage_skillButtons");
+        }
     };
 
     /**
@@ -5605,6 +5622,9 @@ attrs.color=self.getSourceColor(superClassValue)
         });
     };
 
+    // vis.js leaves the first of two animated focuses started in one tick bound to every redraw, which freezes the view
+    self.focusOnAddedNodesTimer = null;
+
     self.addVisDataToGraph = function (visjsData) {
         if (Lineage_whiteboard.lineageVisjsGraph.options.layoutHierarchical) {
             // add level to Nodes if missing when layoutHierarchical
@@ -5619,10 +5639,15 @@ attrs.color=self.getSourceColor(superClassValue)
             // grown by successive additions ended up half decorated. Decorating what was just added
             // keeps the colors meaning the same thing everywhere on the board.
             Lineage_decoration.decorateNodeAndDrawLegend(visjsData.nodes);
-            Lineage_whiteboard.lineageVisjsGraph.network.focus(visjsData.nodes[0].id, {
-                scale: 1,
-                animation: true,
-            });
+            // only the last addition of a tick focuses, the chat bot draws several in a row
+            var firstAddedNodeId = visjsData.nodes[0].id;
+            clearTimeout(self.focusOnAddedNodesTimer);
+            self.focusOnAddedNodesTimer = setTimeout(function () {
+                Lineage_whiteboard.lineageVisjsGraph.network.focus(firstAddedNodeId, {
+                    scale: 1,
+                    animation: true,
+                });
+            }, 0);
             // self.zoomGraphOnNode(visjsData.nodes[0].id)
         }
     };

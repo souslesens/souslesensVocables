@@ -6,6 +6,15 @@ with their taxonomies, properties, OWL restrictions, mappings and a full-text la
 Everything below is true of every tool here. What is true of one tool is in that tool's own
 description, which is worth reading before you give up on a call.
 
+## Read the guide of the topic before you advise
+
+SousLeSens has modelling rules of its own, one guide per topic, served as resources of this server.
+When a question touches a topic below, named or not, read its guide before you answer: its rules win
+over what you know in general. Read it once per conversation, and never claim to follow a guide you
+have not read.
+
+{skills}
+
 ## Ground every claim
 
 Never invent a URI, a label, a definition or a hierarchical link. Anything you assert about an
@@ -20,10 +29,10 @@ write by hand. Try them before assembling that chain yourself.
 - `sls_ontology_summary`: which ontologies you have and what each one is about. First call when the
   source to use is not decided yet. It lists only the sources that carry a description; the others
   are in `sls_list_sources`.
-- `sls_knowledge_model_graph`: what a source is about. First call on a source you do not know.
+- `sls_knowledge_model_graph`: a high-level model of an ontology or TBox, the theory: the knowledge people put in it, its main classes and how they interact. For most ontologies it describes their essence.
 - `sls_term_infos`: what a term means, with its predicates and relations.
-- `sls_uri_infos`: the same description for one class already resolved to a URI. Reading a node is
-  this call, not a per-predicate chain.
+- `sls_uri_infos`: the same description for classes already resolved to URIs, given together.
+  Reading nodes is this call, not a per-predicate chain nor a call per node.
 - `sls_two_terms_paths`: how two terms are connected.
 - `sls_terms_linked_classes`: what a term can be attached to, and through which property.
 
@@ -31,8 +40,7 @@ Drop down to the per-node tools or `sls_sparql_select` for what they do not carr
 
 ## Start from a URI
 
-Almost every tool takes a node URI, not a word. `sls_search_labels` turns a phrase into ranked
-candidates and is the normal first call on any domain term.
+Most tools take a node URI, not a word. `sls_search_labels` turns a phrase into ranked candidates.
 
 Two different questions, two different tools. "Does this exist, and where is the best match" is a
 ranked search: `sls_search_labels` over every index at once, since one call over ten indices costs
@@ -59,7 +67,7 @@ walking `sls_node_children` from it, then listing what the hierarchy returned an
 that hierarchy comes back short, say so; do not top it up with search hits that share the word, and
 never hand a search result set to the user as a list of subtypes.
 
-## Read the model before writing SPARQL
+## The models of a source
 
 Never assemble a URI out of a source name and a local name. A source's own graph URI and the
 namespace of the classes it instantiates are routinely different: `PAZFLOR_ABOX` holds 470468
@@ -67,12 +75,13 @@ instances of `http://totalenergies/resources/tsf/ontology/lifex_fpso/Notificatio
 `pazflor-abox/Notification` and `pazflor-tbox/Notification`, the two a reader would guess from the
 source name, exist nowhere.
 
-`sls_kgquery_model` is the shortest way to the real ones. It names each class with its actual URI,
-its datatype properties and the object properties that join it to the others, which is exactly what a
-query needs. Call it on the source you are about to query, before the first SELECT.
-`sls_knowledge_model_graph` gives the classes and the properties linking them when the source has no
-KGquery model. When neither answers, `sls_source_taxonomy` and `sls_search_labels` still hand you a URI you did not
-invent.
+Three models describe a source, each for its own use; none stands in for another.
+
+- `sls_knowledge_model_graph`: a high-level model of an ontology or TBox, the theory: the knowledge people put in it, its main classes and how they interact. For most ontologies it describes their essence.
+- `sls_ontology_model`: the ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples.
+- `sls_kgquery_model`: a model inferred from the individuals of an ABox: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. An ABox is built by applying a TBox model, but it can depart from it to fit the constraints of the data: where they differ, this model shows what the individuals really do.
+
+`sls_source_taxonomy` and `sls_search_labels` also hand you URIs you did not invent.
 
 A query against a guessed URI returns zero rows and says nothing about why, so it reads exactly like
 a genuinely empty class. That is how a wrong namespace survives several turns unnoticed.

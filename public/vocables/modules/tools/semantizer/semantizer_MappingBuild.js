@@ -1,0 +1,488 @@
+import common from "../../shared/common.js";
+import Export from "../../shared/export.js";
+import OntologyModels from "../../shared/ontologyModels.js";
+import Sparql_common from "../../sparqlProxies/sparql_common.js";
+import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
+import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
+import Semantizer from "./semantizer.js";
+import Semantizer_DataInput from "./semantizer_DataInput.js";
+import Semantizer_Classes from "./semantizer_Classes.js";
+import Semantizer_Relations from "./semantizer_Relations.js";
+import Semantizer_Mapping from "./semantizer_Mapping.js";
+import Semantizer_OntologyBuild from "./semantizer_OntologyBuild.js";
+
+/**
+ * Step 7 of Semantizer: builds the whole mapping of the database from the steps 1 to 6, by code only.
+ * A choice the user took is used, else the option of the AI of highest probability. The classes and datatype properties
+ * the AI invented are written in the source, then the mapping of MappingModeler is replaced, exported first.
+ * @module Semantizer_MappingBuild
+ */
+var Semantizer_MappingBuild = (function () {
+    var self = {};
+
+    self.showBuildPanel = function () {
+        Semantizer.clearStepGraph();
+        var buildPanel = $("<div class='semantizer-panel'>");
+        var buildRulesText = `
+            <div>- Your choices first, else the most probable option of the AI</div>
+            <div>- The classes and properties the AI invented are created in the source</div>
+            <div>- The mapping of MappingModeler is replaced, exported before</div>
+        `;
+        buildPanel.append($("<div class='semantizer-note'>").html(buildRulesText));
+        if (Semantizer.databaseSources[Semantizer.currentDatabaseId].schemaFile) {
+            buildPanel.append($("<div class='semantizer-note'>").text("The source is a SQL schema file: the mapping is built, but no triple can be generated until it reads a database."));
+        }
+        var buildButton = $("<button type='button' class='slsv-button-1'>").text("Build the mapping");
+        buildButton.on("click", function () {
+            buildButton.prop("disabled", true);
+            self.buildMapping(function (error, buildReport) {
+                buildButton.prop("disabled", false);
+                if (error) {
+                    return MainController.errorAlert(error);
+                }
+                if (buildReport) {
+                    self.showBuildReport(buildReport);
+                }
+            });
+        });
+        buildPanel.append(buildButton, $("<div id='semantizer_buildReport'>"));
+        $("#semantizer_helpPanel").empty().append(buildPanel);
+    };
+
+    // callback(error, buildReport); no report when the user keeps the mapping in place
+    self.buildMapping = function (callback) {
+        var decidedSemantizer = Semantizer.decidedSemantizer;
+        var source = Semantizer.currentSource;
+        if (!decidedSemantizer.mapping) {
+            return callback("Propose the mapping of step 6 first");
+        }
+        var buildReport = { createdResourceLabels: [], mostProbableOptionLines: [], notBuiltLines: [] };
+        var classPlan = Semantizer_OntologyBuild.getClassPlan(decidedSemantizer, buildReport);
+        var mappingModelerFile = null;
+        var isMappingKept = false;
+        var resourceIriByLabel = {};
+        async.series(
+            [
+                function (callbackSeries) {
+                    Semantizer_DataInput.readMappingFile(function (error, mappingFile) {
+                        if (error) {
+                            return callbackSeries(error);
+                        }
+                        mappingModelerFile = mappingFile;
+                        callbackSeries();
+                    });
+                },
+                function (callbackSeries) {
+                    var savedNodeCount = mappingModelerFile.nodes ? mappingModelerFile.nodes.length : 0;
+                    if (savedNodeCount == 0) {
+                        return callbackSeries();
+                    }
+                    var fileName = Semantizer_DataInput.getMappingFileName();
+                    var replaceConfirmText =
+                        "The mapping of " + source + " already holds " + savedNodeCount + " nodes: building replaces them.\nIt is exported first to your downloads as " + fileName + ".\nGo on?";
+                    isMappingKept = !confirm(replaceConfirmText);
+                    if (isMappingKept) {
+                        return callbackSeries();
+                    }
+                    Export.downloadJSON(mappingModelerFile, fileName);
+                    UI.message("Former mapping exported as " + fileName);
+                    callbackSeries();
+                },
+                function (callbackSeries) {
+                    if (isMappingKept) {
+                        return callbackSeries();
+                    }
+                    self.writeNewResources(source, classPlan, decidedSemantizer.mapping, buildReport, function (error, iriByLabel) {
+                        if (error) {
+                            return callbackSeries(error);
+                        }
+                        resourceIriByLabel = iriByLabel;
+                        callbackSeries();
+                    });
+                },
+                function (callbackSeries) {
+                    if (isMappingKept) {
+                        return callbackSeries();
+                    }
+                    var mappingGraph = self.getMappingGraph(decidedSemantizer, classPlan, resourceIriByLabel, buildReport);
+                    mappingModelerFile.nodes = mappingGraph.nodes;
+                    mappingModelerFile.edges = mappingGraph.edges;
+                    // MappingModeler lays out a graph without positions in levels
+                    mappingModelerFile.positions = {};
+                    buildReport.nodeCount = mappingGraph.nodes.length;
+                    buildReport.edgeCount = mappingGraph.edges.length;
+                    $.ajax({
+                        type: "POST",
+                        url: Config.apiUrl + "/data/file",
+                        data: { dir: "graphs/", fileName: Semantizer_DataInput.getMappingFileName(), data: JSON.stringify(mappingModelerFile, null, 2) },
+                        dataType: "json",
+                        success: function () {
+                            callbackSeries();
+                        },
+                        error: function (saveError) {
+                            callbackSeries("Mapping not saved: " + common.getErrorText(saveError));
+                        },
+                    });
+                },
+            ],
+            function (error) {
+                if (error) {
+                    // what was written in the source stays there, a build run again reuses it
+                    var createdText = buildReport.createdResourceLabels.length > 0 ? "\nAlready created in the source: " + buildReport.createdResourceLabels.join(", ") : "";
+                    return callback(error + createdText);
+                }
+                if (isMappingKept) {
+                    return callback(null, null);
+                }
+                callback(null, buildReport);
+            },
+        );
+    };
+
+    // the classes of the plan, as the ontology step writes them, then the new datatype properties of the mapping; a property
+    // of the source already holding the label is reused, so a build run again creates nothing twice
+    self.writeNewResources = function (source, classPlan, mappingProposals, buildReport, callback) {
+        var rangeByNewPropertyName = {};
+        mappingProposals.classMappings.forEach(function (classMapping) {
+            classMapping.columnMappings.forEach(function (columnMapping) {
+                var option = self.getChosenColumnOption(columnMapping);
+                if (option && option.kind == "newProperty" && option.newPropertyName) {
+                    rangeByNewPropertyName[option.newPropertyName] = option.range;
+                }
+            });
+        });
+        Semantizer_OntologyBuild.writeNewClasses(source, classPlan, buildReport, function (error, resourceIriByLabel, sourceIriByTypedLabel) {
+            if (error) {
+                return callback(error, resourceIriByLabel);
+            }
+            async.eachSeries(
+                Object.keys(rangeByNewPropertyName),
+                function (propertyName, callbackEach) {
+                    var existingIri = Semantizer_OntologyBuild.getSourceResourceIri(sourceIriByTypedLabel, "owl:DatatypeProperty", propertyName);
+                    if (existingIri) {
+                        resourceIriByLabel[propertyName] = existingIri;
+                        return callbackEach();
+                    }
+                    // written as createResource_bot writes a datatype property
+                    var propertyIri = common.getURI(propertyName, source, "fromLabel");
+                    var propertyRange = rangeByNewPropertyName[propertyName] || "xsd:string";
+                    var propertyTriples = [
+                        { subject: propertyIri, predicate: "rdf:type", object: "owl:DatatypeProperty" },
+                        { subject: propertyIri, predicate: "rdfs:label", object: Sparql_common.formatStringForTriple(propertyName) },
+                        { subject: propertyIri, predicate: "rdfs:range", object: propertyRange },
+                    ];
+                    Sparql_generic.insertTriples(source, propertyTriples, null, function (error) {
+                        if (error) {
+                            return Semantizer_OntologyBuild.registerWrittenResource(error, null, propertyName, resourceIriByLabel, buildReport, callbackEach);
+                        }
+                        var addedModelProperties = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: propertyName, range: propertyRange } } };
+                        OntologyModels.updateModel(source, addedModelProperties, {}, function (error) {
+                            Semantizer_OntologyBuild.registerWrittenResource(error, propertyIri, propertyName, resourceIriByLabel, buildReport, callbackEach);
+                        });
+                    });
+                },
+                function (error) {
+                    callback(error, resourceIriByLabel);
+                },
+            );
+        });
+    };
+
+    // the option the user applied on the card of step 6, else the most probable one
+    self.getChosenColumnOption = function (columnMapping) {
+        var decidedOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : null;
+        if (decidedOption) {
+            return decidedOption;
+        }
+        var mostProbableOption = Semantizer.getMostProbableOption(columnMapping.options, (option) => option.kind + " " + (option.propertyIri || option.newPropertyName || ""));
+        return mostProbableOption;
+    };
+
+    // the instance applied on the card of step 6, else the one of the AI
+    self.getChosenInstance = function (classMapping) {
+        var instance = classMapping.decision ? classMapping.decision.instance : classMapping.instance;
+        return instance;
+    };
+
+    // the nodes and edges of MappingModeler: per class of step 6 a table, the column of its identifier typed by the class,
+    // its value columns as datatype properties of that column; the relations of step 4 as object property edges between
+    // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
+    // definedInColumn by its identifier column so both give one URI
+    self.getMappingGraph = function (decidedSemantizer, classPlan, resourceIriByLabel, buildReport) {
+        var classMappings = decidedSemantizer.mapping.classMappings;
+        var mappedPropertyKinds = ["existingProperty", "newProperty"];
+        var mappingGraph = { nodes: [], edges: [] };
+        // by label: two labels may share the IRI of one existing class, and the nodes written to the mapping file carry no label
+        var identifierNodeByClassLabel = {};
+        var columnsByTable = {};
+        // the graph being built with what its column and class nodes are read from
+        var mappingGraphBuild = {
+            mappingGraph: mappingGraph,
+            identifierNodeByClassLabel: identifierNodeByClassLabel,
+            columnsByTable: columnsByTable,
+            foreignKeys: decidedSemantizer.foreignKeys || [],
+            classPlan: classPlan,
+            resourceIriByLabel: resourceIriByLabel,
+        };
+
+        classMappings.forEach(function (classMapping) {
+            var instance = self.getChosenInstance(classMapping);
+            var columns = instance ? instance.identifierColumns.slice() : [];
+            classMapping.columnMappings.forEach((columnMapping) => columnMapping.columns.forEach((column) => columns.push(column)));
+            classMapping.unmappedColumns.forEach((unmappedColumn) => columns.push(unmappedColumn.column));
+            columnsByTable[classMapping.table] = (columnsByTable[classMapping.table] || []).concat(columns);
+        });
+
+        // the identifier columns first: the value columns and the relations of a class may sit on the identifier of another
+        classMappings.forEach(function (classMapping) {
+            var classLabel = classMapping.classLabel;
+            if (!Semantizer_OntologyBuild.getPlannedClassIri(classPlan, resourceIriByLabel, classLabel)) {
+                buildReport.notBuiltLines.push(classLabel + ": its class is not built");
+                return;
+            }
+            var instance = self.getChosenInstance(classMapping);
+            if (!instance) {
+                buildReport.notBuiltLines.push(classLabel + ": no instance proposed in step 6");
+                return;
+            }
+            if (!classMapping.decision) {
+                buildReport.mostProbableOptionLines.push(classLabel + ": mapping of step 6 not applied, the options of the AI taken");
+            }
+            var identifierColumns = instance.identifierColumns;
+            if (identifierColumns.length > 1) {
+                var leftOutColumns = identifierColumns.slice(1);
+                buildReport.notBuiltLines.push(classLabel + ": URI from " + identifierColumns[0] + " only, " + leftOutColumns.join(", ") + " left out");
+            }
+            var identifierColumn = identifierColumns[0];
+            var columnNodeFields = { uriType: instance.uriType, prefixURI: instance.prefixURI || "", baseURI: "", rdfType: "owl:NamedIndividual", isMainColumn: true, otherPredicates: [] };
+            if (instance.labelColumn) {
+                columnNodeFields.rdfsLabel = instance.labelColumn;
+            }
+            var nodeType = identifierColumn ? "Column" : "VirtualColumn";
+            var identifierNodeColumn = identifierColumn || classLabel;
+            if (self.getColumnNode(mappingGraph, classMapping.table, identifierNodeColumn)) {
+                buildReport.notBuiltLines.push(classLabel + ": " + classMapping.table + "." + identifierNodeColumn + " already gives another class");
+                return;
+            }
+            identifierNodeByClassLabel[classLabel] = self.addColumnNodeTypedByClass(mappingGraphBuild, classMapping.table, identifierNodeColumn, nodeType, classLabel, columnNodeFields);
+        });
+
+        classMappings.forEach(function (classMapping) {
+            if (!identifierNodeByClassLabel[classMapping.classLabel]) {
+                return;
+            }
+            classMapping.columnMappings.forEach(function (columnMapping) {
+                var option = self.getChosenColumnOption(columnMapping);
+                var columnsText = classMapping.table + "." + columnMapping.columns.join(", ");
+                if (!option || option.kind == "unmapped") {
+                    return;
+                }
+                if (!mappedPropertyKinds.includes(option.kind)) {
+                    buildReport.notBuiltLines.push(columnsText + ": " + Semantizer_Mapping.labelByMappingKind[option.kind] + ", to map by hand");
+                    return;
+                }
+                var propertyIri = option.kind == "existingProperty" ? option.propertyIri : resourceIriByLabel[option.newPropertyName];
+                if (!propertyIri) {
+                    buildReport.notBuiltLines.push(columnsText + ": no property");
+                    return;
+                }
+                var subjectColumn = self.getClassColumn(mappingGraphBuild, option.onClass, classMapping.table);
+                if (!subjectColumn) {
+                    buildReport.notBuiltLines.push(columnsText + ": no column of " + option.onClass + " in the table");
+                    return;
+                }
+                var subjectNode = self.getOrAddClassColumnNode(mappingGraphBuild, option.onClass, classMapping.table, subjectColumn);
+                // two classes of one table may map the same column the same way
+                columnMapping.columns.forEach(function (column) {
+                    var isAlreadyMapped = subjectNode.data.otherPredicates.some((otherPredicate) => otherPredicate.property == propertyIri && otherPredicate.object == column);
+                    if (!isAlreadyMapped) {
+                        subjectNode.data.otherPredicates.push({ property: propertyIri, object: column, range: option.range, dateFormat: option.dateFormat });
+                    }
+                });
+            });
+        });
+
+        var relations = Semantizer_Relations.getRelations(decidedSemantizer);
+        relations.forEach(function (relation) {
+            var relationText = Semantizer_Relations.getRelationLabel(relation);
+            var propertyChoice = Semantizer_Relations.getRelationPropertyChoice(relation, classPlan);
+            if (!propertyChoice) {
+                buildReport.notBuiltLines.push(relationText + ": no property");
+                return;
+            }
+            var propertyOption = propertyChoice.option;
+            var foreignKey = relation.foreignKey;
+            if (foreignKey && foreignKey.columns.length > 1) {
+                buildReport.notBuiltLines.push(relationText + ": key of " + foreignKey.columns.length + " columns");
+                return;
+            }
+            var table = foreignKey ? foreignKey.table : relation.sameRowTable;
+            if (!table) {
+                var [rowColumnTable] = relation.rowColumns[0].split(".");
+                table = rowColumnTable;
+            }
+            var toColumn = null;
+            if (foreignKey) {
+                var toClassIdentifierNode = identifierNodeByClassLabel[relation.toClass];
+                var isReferencingIdentifier = Boolean(toClassIdentifierNode) && toClassIdentifierNode.data.id == foreignKey.referencedColumns[0];
+                if (!isReferencingIdentifier) {
+                    buildReport.notBuiltLines.push(relationText + ": " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[0] + " is not the identifier of " + relation.toClass);
+                    return;
+                }
+                toColumn = foreignKey.columns[0];
+            } else {
+                toColumn = self.getClassColumn(mappingGraphBuild, relation.toClass, table);
+            }
+            var fromColumn = self.getClassColumn(mappingGraphBuild, relation.fromClass, table);
+            if (!fromColumn || !toColumn) {
+                buildReport.notBuiltLines.push(relationText + ": no column of " + (fromColumn ? relation.toClass : relation.fromClass) + " in " + table);
+                return;
+            }
+            if (!propertyChoice.isDecided) {
+                buildReport.mostProbableOptionLines.push(relationText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
+            }
+            var fromNode = self.getOrAddClassColumnNode(mappingGraphBuild, relation.fromClass, table, fromColumn);
+            var toNode = self.getOrAddClassColumnNode(mappingGraphBuild, relation.toClass, table, toColumn);
+            var subjectNode = propertyOption.inverse ? toNode : fromNode;
+            var objectNode = propertyOption.inverse ? fromNode : toNode;
+            // the same relation proposed twice, from two keys of one table, is drawn once
+            var isPropertyEdgeDrawn = mappingGraph.edges.some((edge) => edge.from == subjectNode.id && edge.to == objectNode.id && edge.data && edge.data.id == propertyOption.propertyIri);
+            if (isPropertyEdgeDrawn) {
+                return;
+            }
+            var edge = MappingColumnsGraph.getVisjsObjectPropertyEdge(
+                subjectNode.id,
+                objectNode.id,
+                propertyOption.propertyLabel,
+                "arrow",
+                { source: propertyOption.propertySource },
+                propertyOption.propertyIri,
+            );
+            self.addMappingEdge(mappingGraph, edge);
+        });
+        return mappingGraph;
+    };
+
+    self.addMappingNodeOnce = function (mappingGraph, node) {
+        if (mappingGraph.nodes.some((addedNode) => addedNode.id == node.id)) {
+            return;
+        }
+        mappingGraph.nodes.push(node);
+    };
+
+    self.addMappingEdge = function (mappingGraph, edge) {
+        // the length of the random edge ids MappingModeler gives
+        var edgeIdLength = 5;
+        edge.id = common.getRandomHexaId(edgeIdLength);
+        mappingGraph.edges.push(edge);
+    };
+
+    // a column node of a table typed by its class; the callers check no node holds this table and column yet
+    self.addColumnNodeTypedByClass = function (mappingGraphBuild, table, column, nodeType, classLabel, columnNodeFields) {
+        // the edge MappingModeler draws from a table to its columns
+        var tableToColumnEdgeColor = "#8f8a8c";
+        // the length of the random column node ids MappingModeler gives
+        var columnNodeIdLength = 8;
+        var mappingGraph = mappingGraphBuild.mappingGraph;
+        var columnLegendItem = Semantizer_Classes.getMappingGraphLegendItem(nodeType == "VirtualColumn" ? "VirtualColumn" : "Column");
+        var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
+        var columnNode = {
+            id: common.getRandomHexaId(columnNodeIdLength),
+            label: column,
+            shape: columnLegendItem.shape,
+            color: columnLegendItem.color,
+            level: 2,
+            data: { id: column, label: column, type: nodeType, dataTable: table, datasource: Semantizer.currentDatabaseId },
+        };
+        Object.keys(columnNodeFields).forEach((fieldName) => (columnNode.data[fieldName] = columnNodeFields[fieldName]));
+        self.addMappingNodeOnce(mappingGraph, MappingColumnsGraph.getVisjsTableNode(table));
+        self.addMappingNodeOnce(mappingGraph, columnNode);
+        self.addMappingEdge(mappingGraph, { from: table, to: columnNode.id, color: tableToColumnEdgeColor });
+        var classIri = Semantizer_OntologyBuild.getPlannedClassIri(mappingGraphBuild.classPlan, mappingGraphBuild.resourceIriByLabel, classLabel);
+        var classSource = mappingGraphBuild.classPlan[classLabel].classSource || Semantizer.currentSource;
+        self.addMappingNodeOnce(mappingGraph, {
+            id: classIri,
+            label: classLabel,
+            shape: classLegendItem.shape,
+            color: classLegendItem.color,
+            level: 3,
+            data: { id: classIri, label: classLabel, type: "Class", source: classSource },
+        });
+        mappingGraph.edges.push(common.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
+        return columnNode;
+    };
+
+    // the column giving the URI of a class in a table: its identifier column, else the column of the table holding the
+    // same values, by name or by the one foreign key detected on the identifier; null when none, or two keys, give it
+    self.getClassColumn = function (mappingGraphBuild, classLabel, table) {
+        var identifierNode = mappingGraphBuild.identifierNodeByClassLabel[classLabel];
+        if (!identifierNode) {
+            return null;
+        }
+        var identifierColumn = identifierNode.data.id;
+        if (identifierNode.data.dataTable == table) {
+            return identifierColumn;
+        }
+        // a blank node per row exists only in its own table
+        if (identifierNode.data.type != "Column") {
+            return null;
+        }
+        var tableColumns = mappingGraphBuild.columnsByTable[table];
+        if (tableColumns && tableColumns.includes(identifierColumn)) {
+            return identifierColumn;
+        }
+        var referencingForeignKeys = mappingGraphBuild.foreignKeys.filter(
+            (foreignKey) => foreignKey.table == table && foreignKey.referencedTable == identifierNode.data.dataTable && foreignKey.referencedColumn == identifierColumn,
+        );
+        var referencingColumn = referencingForeignKeys.length == 1 ? referencingForeignKeys[0].column : null;
+        return referencingColumn;
+    };
+
+    // the node of a class on a column of a table: its identifier node, the one already there, else a new column of the same
+    // values as its identifier
+    self.getOrAddClassColumnNode = function (mappingGraphBuild, classLabel, table, column) {
+        var identifierNode = mappingGraphBuild.identifierNodeByClassLabel[classLabel];
+        if (identifierNode.data.dataTable == table && identifierNode.data.id == column) {
+            return identifierNode;
+        }
+        var existingNode = self.getColumnNode(mappingGraphBuild.mappingGraph, table, column);
+        if (existingNode) {
+            return existingNode;
+        }
+        var sameValuesColumnNode = self.addColumnNodeTypedByClass(mappingGraphBuild, table, column, "Column", classLabel, {
+            uriType: identifierNode.data.uriType,
+            prefixURI: identifierNode.data.prefixURI,
+            definedInColumn: identifierNode.id,
+            otherPredicates: [],
+        });
+        return sameValuesColumnNode;
+    };
+
+    // the column node of a table, its table node aside
+    self.getColumnNode = function (mappingGraph, table, column) {
+        var columnNode = mappingGraph.nodes.find((node) => node.data.type != "Table" && node.data.dataTable == table && node.data.id == column) || null;
+        return columnNode;
+    };
+
+    self.showBuildReport = function (buildReport) {
+        var reportDiv = $("#semantizer_buildReport").empty();
+        var builtText =
+            "Mapping built: " + buildReport.nodeCount + " nodes, " + buildReport.edgeCount + " edges, " + buildReport.createdResourceLabels.length + " classes and properties created in the source.";
+        reportDiv.append($("<div>").text(builtText));
+        var reportLists = [
+            { title: "Most probable option taken", lines: buildReport.mostProbableOptionLines },
+            { title: "To do by hand in MappingModeler", lines: buildReport.notBuiltLines },
+        ];
+        Semantizer_OntologyBuild.appendReportLists(reportDiv, reportLists);
+        var openMappingModelerButton = $("<button type='button' class='slsv-button-1'>").text("Open in MappingModeler");
+        openMappingModelerButton.on("click", function () {
+            MainController.onToolSelect("MappingModeler");
+        });
+        reportDiv.append(openMappingModelerButton);
+    };
+
+    return self;
+})();
+
+export default Semantizer_MappingBuild;
+window.Semantizer_MappingBuild = Semantizer_MappingBuild;

@@ -22,6 +22,8 @@ var KGquery_graph = (function () {
     self.labelsMap = {};
     // measured on an 8 M triples ABox: 20 edges per query cut the round trips while each query stays under 10 s
     self.cardinalityEdgesBatchSize = 20;
+    // the expand or collapse button right of a superclass or subclass label, in canvas pixels so it follows the zoom
+    self.subclassButtonLayout = { labelFont: "14px arial,verdana,sans-serif", size: 20, gap: 1 };
 
     self.visjsOptions = {
         onclickFn: function (node, point, nodeEvent) {
@@ -1526,10 +1528,8 @@ var KGquery_graph = (function () {
         });
         if (btnNodes.length === 0) return;
 
-        var ctx = document.createElement("canvas").getContext("2d");
-        ctx.font = "14px arial,verdana,sans-serif";
         var widthUpdates = btnNodes.map(function (node) {
-            var labelWidth = ctx.measureText(node.label || "").width;
+            var labelWidth = VisjsGraphClass.getLabelWidth(node.label || "", self.subclassButtonLayout.labelFont);
             var newMin = labelWidth + 30;
             var existing = (node.widthConstraint && node.widthConstraint.minimum) || 0;
             return { id: node.id, widthConstraint: { minimum: Math.max(newMin, existing) } };
@@ -1544,19 +1544,7 @@ var KGquery_graph = (function () {
     self.renderSubclassExpandButtonsInternal = function (btnNodes) {
         var container = document.getElementById("KGquery_graphDiv");
         if (!container || !self.KGqueryGraph) return;
-        var scale = self.KGqueryGraph.network.getScale();
-        var btnSize = Math.round(20 * scale);
-        var ctx = document.createElement("canvas").getContext("2d");
-        ctx.font = "14px arial,verdana,sans-serif";
         btnNodes.forEach(function (node) {
-            var positions = self.KGqueryGraph.network.getPositions([node.id]);
-            var nodePos = positions[node.id];
-            if (!nodePos) return;
-            var labelWidth = ctx.measureText(node.label || "").width;
-            var domPos = self.KGqueryGraph.network.canvasToDOM({
-                x: nodePos.x + labelWidth / 2 + 5,
-                y: nodePos.y,
-            });
             var isCollapse = !!node.data.superclass && !(node.data.subclasses && node.data.subclasses.length > 0);
             var iconClass = isCollapse ? "arrow-icon-up" : "arrow-icon";
             var transform = isCollapse ? "translate(0,-50%) rotate(-180deg)" : "translate(0,-50%)";
@@ -1564,25 +1552,7 @@ var KGquery_graph = (function () {
             btn.className = iconClass + " slsv slsv-invisible-button subclass-expand-btn";
             btn.dataset.nodeId = node.id;
             btn.dataset.btnType = isCollapse ? "collapse" : "expand";
-            btn.style.cssText =
-                "position:absolute;" +
-                "left:" +
-                domPos.x +
-                "px;" +
-                "top:" +
-                domPos.y +
-                "px;" +
-                "transform:" +
-                transform +
-                ";" +
-                "width:" +
-                btnSize +
-                "px;" +
-                "height:" +
-                btnSize +
-                "px;" +
-                "cursor:pointer;" +
-                "pointer-events:all;";
+            btn.style.cssText = "position:absolute; transform:" + transform + "; cursor:pointer; pointer-events:all;";
             btn.addEventListener("click", function (event) {
                 event.stopPropagation();
                 if (isCollapse) {
@@ -1593,35 +1563,7 @@ var KGquery_graph = (function () {
             });
             container.appendChild(btn);
         });
-    };
-
-    /**
-     * Updates the `left`/`top` of every `.subclass-expand-btn` to follow their node
-     * during zoom and pan. Called on every `afterDrawing` event.
-     */
-    self.updateSubclassExpandButtonPositions = function () {
-        var container = document.getElementById("KGquery_graphDiv");
-        if (!container || !self.KGqueryGraph) return;
-        var scale = self.KGqueryGraph.network.getScale();
-        var btnSize = Math.round(20 * scale);
-        var ctx = document.createElement("canvas").getContext("2d");
-        ctx.font = "14px arial,verdana,sans-serif";
-        container.querySelectorAll(".subclass-expand-btn").forEach(function (btn) {
-            var node = self.KGqueryGraph.data.nodes.get(btn.dataset.nodeId);
-            if (!node) return;
-            var positions = self.KGqueryGraph.network.getPositions([node.id]);
-            var nodePos = positions[node.id];
-            if (!nodePos) return;
-            var labelWidth = ctx.measureText(node.label || "").width;
-            var domPos = self.KGqueryGraph.network.canvasToDOM({
-                x: nodePos.x + labelWidth / 2 + 1,
-                y: nodePos.y,
-            });
-            btn.style.left = domPos.x + "px";
-            btn.style.top = domPos.y + "px";
-            btn.style.width = btnSize + "px";
-            btn.style.height = btnSize + "px";
-        });
+        self.KGqueryGraph.placeNodeLabelButtons(".subclass-expand-btn", self.subclassButtonLayout);
     };
 
     /**
@@ -1875,7 +1817,7 @@ var KGquery_graph = (function () {
 
             self.renderSubclassExpandButtons();
             self.KGqueryGraph.network.on("afterDrawing", function () {
-                self.updateSubclassExpandButtonPositions();
+                self.KGqueryGraph.placeNodeLabelButtons(".subclass-expand-btn", self.subclassButtonLayout);
             });
 
             if (self.spatializationTimeoutId) {

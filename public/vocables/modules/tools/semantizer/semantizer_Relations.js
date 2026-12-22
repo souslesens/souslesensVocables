@@ -14,10 +14,9 @@ var Semantizer_Relations = (function () {
     // the class whose relations are shown
     self.focusedClassNodeId = null;
     self.relationEdgePopupDivId = "semantizer_relationEdgePopup";
-    // superclass button next to a class label, in canvas pixels so it follows the zoom
-    self.superClassButtonLayout = { size: 20, gap: 5 };
-    // the default font of vis, as KGquery_graph measures it; bold, as vis draws a selected node
-    self.nodeLabelFont = "bold 14px arial,verdana,sans-serif";
+    // superclass button next to a class label, in canvas pixels so it follows the zoom; the label font is the default font of
+    // vis, as KGquery_graph measures it, bold as vis draws a selected node
+    self.superClassButtonLayout = { labelFont: "bold 14px arial,verdana,sans-serif", size: 20, gap: 5 };
 
     self.showRelationsStep = function (helpPanel) {
         var helpText = `
@@ -105,7 +104,7 @@ var Semantizer_Relations = (function () {
                 borderWidth: isOrchestrationClass ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
                 widthConstraint: stepClass.parentOptions
-                    ? { minimum: self.getLabelWidth(stepClass.nodeLabel, self.nodeLabelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
+                    ? { minimum: VisjsGraphClass.getLabelWidth(stepClass.nodeLabel, self.superClassButtonLayout.labelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
                     : undefined,
                 shapeProperties: { borderDashes: stepClass.isDecided ? false : [4, 4] },
                 // the layout position stays in data: x and y follow the focus
@@ -344,16 +343,6 @@ var Semantizer_Relations = (function () {
         return relationEdges;
     };
 
-    // the width of the longest line of a label drawn in a font, in canvas pixels
-    self.getLabelWidth = function (label, font) {
-        var canvasContext = document.createElement("canvas").getContext("2d");
-        canvasContext.font = font;
-        var labelLines = label.split("\n");
-        var lineWidths = labelLines.map((labelLine) => canvasContext.measureText(labelLine).width);
-        var labelWidth = Math.max(...lineWidths);
-        return labelWidth;
-    };
-
     // the button of each class with superclass options, right of its label, as the subclass button of KGquery_graph;
     // inside the frame of vis, so that the next graph drawn takes them away
     self.addSuperClassButtons = function () {
@@ -363,10 +352,10 @@ var Semantizer_Relations = (function () {
         classNodesWithParentOptions.forEach(function (classNode) {
             var classLabel = classNode.data.classLabel;
             var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button semantizer-superClassButton'>");
-            superClassButton.data("classLabel", classLabel);
+            superClassButton.attr("data-node-id", classNode.id);
             // no padding: the button keeps the size of the room left for it in the box, at every zoom; no background: the
             // white of the button style shows as a frame on the colored box
-            superClassButton.css({ position: "absolute", transform: "translate(0,-50%)", cursor: "pointer", padding: 0, backgroundColor: "transparent" });
+            superClassButton.css({ position: "absolute", transform: "translate(0,-50%)", cursor: "pointer", padding: 0, backgroundColor: "transparent", backgroundSize: "contain" });
             // the superclass options with their probability, the decided one checked: a choice is a decision of the class, and
             // the edges of its relations are drawn again for it
             superClassButton.on("click", function (event) {
@@ -389,21 +378,7 @@ var Semantizer_Relations = (function () {
             $(network.canvas.frame).append(superClassButton);
         });
         network.on("afterDrawing", function () {
-            var buttonSize = Math.round(self.superClassButtonLayout.size * network.getScale());
-            $(network.canvas.frame)
-                .find(".semantizer-superClassButton")
-                .each(function () {
-                    var superClassButton = $(this);
-                    var classNodeId = self.getClassNodeId(superClassButton.data("classLabel"));
-                    var classNode = stepGraph.data.nodes.get(classNodeId);
-                    if (classNode.hidden) {
-                        return superClassButton.hide();
-                    }
-                    var nodePosition = network.getPositions([classNodeId])[classNodeId];
-                    var labelWidth = self.getLabelWidth(classNode.label, self.nodeLabelFont);
-                    var buttonPosition = network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + self.superClassButtonLayout.gap, y: nodePosition.y });
-                    superClassButton.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize, backgroundSize: "contain" });
-                });
+            stepGraph.placeNodeLabelButtons(".semantizer-superClassButton", self.superClassButtonLayout);
         });
         network.redraw();
     };
@@ -744,7 +719,7 @@ var Semantizer_Relations = (function () {
             var tangentStart = edgeType.getPoint(0.5 - tangentHalfSpan);
             var tangentEnd = edgeType.getPoint(0.5 + tangentHalfSpan);
             var tangentLength = Math.hypot(tangentEnd.x - tangentStart.x, tangentEnd.y - tangentStart.y) || 1;
-            var labelWidth = self.getLabelWidth(relationEdge.label, edgeLabelFont);
+            var labelWidth = VisjsGraphClass.getLabelWidth(relationEdge.label, edgeLabelFont);
             var labelLines = relationEdge.label.split("\n");
             var labelPoints = [];
             for (var distanceFromStart = 0; distanceFromStart <= labelWidth; distanceFromStart += pointStep) {

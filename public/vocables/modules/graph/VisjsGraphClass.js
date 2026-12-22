@@ -898,6 +898,34 @@ const VisjsGraphClass = function (graphDiv, data, options) {
     };
 
     /**
+     * Places each button of the graph div matching buttonSelector right of the label of the node its data-node-id names,
+     * sized to the zoom; the button of a hidden or removed node is hidden. Called on afterDrawing by the tools drawing a
+     * button on their nodes: the subclass buttons of KGquery, the superclass buttons of Semantizer.
+     * @function
+     * @name placeNodeLabelButtons
+     * @memberof module:VisjsGraphClass
+     * @param {string} buttonSelector - selects the buttons inside the graph div
+     * @param {Object} buttonLayout - { labelFont, gap, size }, the gap between label and button and the button size in canvas pixels
+     * @returns {void}
+     */
+    self.placeNodeLabelButtons = function (buttonSelector, buttonLayout) {
+        var buttonSize = Math.round(buttonLayout.size * self.network.getScale());
+        $("#" + self.graphDiv)
+            .find(buttonSelector)
+            .each(function () {
+                var button = $(this);
+                var node = self.data.nodes.get(button.attr("data-node-id"));
+                var nodePosition = node ? self.network.getPositions([node.id])[node.id] : null;
+                if (!nodePosition || node.hidden) {
+                    return button.hide();
+                }
+                var labelWidth = VisjsGraphClass.getLabelWidth(node.label || "", buttonLayout.labelFont);
+                var buttonPosition = self.network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + buttonLayout.gap, y: nodePosition.y });
+                button.show().css({ left: buttonPosition.x, top: buttonPosition.y, width: buttonSize, height: buttonSize });
+            });
+    };
+
+    /**
      * Returns an array of edge objects connected to the source node, optionally restricted to those leading
      * to the given target node
      * @function
@@ -1761,5 +1789,25 @@ const VisjsGraphClass = function (graphDiv, data, options) {
         }
     };
 };
+
+/**
+ * The width of the longest line of a label drawn in a font, in canvas pixels; on the class, as a node size is set
+ * before its graph exists.
+ * @function
+ * @name getLabelWidth
+ * @memberof module:VisjsGraphClass
+ * @param {string} label
+ * @param {string} font - a canvas font, "14px arial,verdana,sans-serif"
+ * @returns {number}
+ */
+VisjsGraphClass.getLabelWidth = function (label, font) {
+    var canvasContext = document.createElement("canvas").getContext("2d");
+    canvasContext.font = font;
+    var labelLines = label.split("\n");
+    var lineWidths = labelLines.map((labelLine) => canvasContext.measureText(labelLine).width);
+    var labelWidth = Math.max(...lineWidths);
+    return labelWidth;
+};
+
 export default VisjsGraphClass;
 window.VisjsGraphClass = VisjsGraphClass;

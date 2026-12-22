@@ -1,5 +1,5 @@
 import { findUserSource } from "../../../../../bin/user.js";
-import { prepareSource } from "../../../../../bin/semantizer/sourcePreparation.js";
+import { prepareSource } from "../../../../../bin/AI/sourcePreparation.js";
 import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 

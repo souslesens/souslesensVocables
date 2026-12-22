@@ -752,6 +752,19 @@ var Semantizer = (function () {
         self.changeProposalByHand("apply_decision", decideInput, callback);
     };
 
+    // the option of highest probability; equal ones are told apart by getTieBreakValue, never by the order of the answer
+    self.getMostProbableOption = function (options, getTieBreakValue) {
+        var mostProbableOption = null;
+        options.forEach(function (option) {
+            var isMoreProbable = !mostProbableOption || option.probability > mostProbableOption.probability;
+            var isEquallyProbable = Boolean(mostProbableOption) && option.probability == mostProbableOption.probability;
+            if (isMoreProbable || (isEquallyProbable && getTieBreakValue(option) < getTieBreakValue(mostProbableOption))) {
+                mostProbableOption = option;
+            }
+        });
+        return mostProbableOption;
+    };
+
     return self;
 })();
 

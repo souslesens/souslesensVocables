@@ -1,5 +1,9 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
+import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_OWL from "../../sparqlProxies/sparql_OWL.js";
+import Sparql_proxy from "../../sparqlProxies/sparql_proxy.js";
+import Lineage_createResource from "../lineage/lineage_createResource.js";
+import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import Lineage_createRelation from "../lineage/lineage_createRelation.js";
 import Lineage_decoration from "../lineage/lineage_decoration.js";
 import Lineage_sources from "../lineage/lineage_sources.js";
@@ -7,6 +11,7 @@ import Lineage_whiteboard from "../lineage/lineage_whiteboard.js";
 import Semantizer from "./semantizer.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
 import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
+import Semantizer_Classes from "./semantizer_Classes.js";
 import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 
 /**
@@ -20,7 +25,7 @@ var Semantizer_OntologyBuild = (function () {
     self.showOntologyStep = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var ontologyPlanReport = { mostProbableOptionLines: [], notBuiltLines: [] };
-        var classPlan = Semantizer_MappingBuild.getClassPlan(decidedSemantizer, ontologyPlanReport);
+        var classPlan = self.getClassPlan(decidedSemantizer, ontologyPlanReport);
         var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyPlanReport);
         var ontologyPanel = $("<div class='semantizer-panel'>");
         var writeRulesText = `
@@ -52,7 +57,7 @@ var Semantizer_OntologyBuild = (function () {
             async.series(
                 [
                     function (callbackSeries) {
-                        Semantizer_MappingBuild.writeNewResources(source, classPlan, null, writeReport, function (error, iriByLabel) {
+                        self.writeNewClasses(source, classPlan, writeReport, function (error, iriByLabel) {
                             resourceIriByLabel = iriByLabel;
                             callbackSeries(error);
                         });
@@ -180,7 +185,7 @@ var Semantizer_OntologyBuild = (function () {
             if (!classPlan[relation.fromClass] || !classPlan[relation.toClass]) {
                 return;
             }
-            var propertyChoice = Semantizer_MappingBuild.getRelationPropertyChoice(relation, classPlan);
+            var propertyChoice = Semantizer_Relations.getRelationPropertyChoice(relation, classPlan);
             var relationText = Semantizer_Relations.getRelationLabel(relation);
             if (!propertyChoice) {
                 ontologyGraph.edges.push({
@@ -251,9 +256,9 @@ var Semantizer_OntologyBuild = (function () {
         var plannedRestrictions = restrictionEdges.map(function (edge) {
             var plannedRestriction = {
                 edge: edge,
-                subjectClassIri: Semantizer_MappingBuild.getPlannedClassIri(classPlan, resourceIriByLabel, edge.from),
+                subjectClassIri: self.getPlannedClassIri(classPlan, resourceIriByLabel, edge.from),
                 propertyIri: edge.data.propertyId,
-                targetClassIri: Semantizer_MappingBuild.getPlannedClassIri(classPlan, resourceIriByLabel, edge.to),
+                targetClassIri: self.getPlannedClassIri(classPlan, resourceIriByLabel, edge.to),
             };
             return plannedRestriction;
         });
@@ -303,6 +308,158 @@ var Semantizer_OntologyBuild = (function () {
     self.getRestrictionSignature = function (subjectClassIri, propertyIri, targetClassIri) {
         var restrictionSignature = subjectClassIri + " " + propertyIri + " " + targetClassIri;
         return restrictionSignature;
+    };
+
+    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, classSource } }
+    // for an existing class, { classIri: null, superClassIriOrLabel, superClassLabel, superClassSource, definition } for a class
+    // to create. The local classes the user added come too, as new classes
+    self.getClassPlan = function (decidedSemantizer, stepReport) {
+        var classPlan = {};
+        Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
+            var stepProposals = decidedSemantizer[stepName];
+            if (!stepProposals) {
+                return;
+            }
+            (stepProposals.localClasses || []).forEach(function (localClass) {
+                classPlan[localClass.label] = {
+                    classIri: null,
+                    superClassIriOrLabel: localClass.superClassId,
+                    superClassLabel: localClass.superClassLabel,
+                    superClassSource: localClass.superClassSource,
+                    definition: localClass.definition,
+                };
+            });
+            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
+                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
+                if (classPlan[classLabel]) {
+                    return;
+                }
+                if (classification.classKind == "existingClass") {
+                    classPlan[classLabel] = { classIri: classification.classId, classSource: classification.classSource };
+                    return;
+                }
+                if (classification.classKind != "newClass") {
+                    stepReport.notBuiltLines.push(classLabel + ": not classified");
+                    return;
+                }
+                var decision = proposalItem.decision || {};
+                var reading = Semantizer_Classes.getDecidedReading(proposalItem);
+                var parentOptions = classification.parentOptions || [];
+                var superClassOption = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
+                if (!superClassOption) {
+                    superClassOption = Semantizer.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
+                    if (!superClassOption) {
+                        stepReport.notBuiltLines.push(classLabel + ": no superclass");
+                        return;
+                    }
+                    stepReport.mostProbableOptionLines.push(classLabel + ": subclass of " + superClassOption.parentLabel + " (" + superClassOption.probability + " %)");
+                }
+                var definition = (reading && reading.definition) || proposalItem.definition;
+                classPlan[classLabel] = {
+                    classIri: null,
+                    superClassIriOrLabel: superClassOption.parentId,
+                    superClassLabel: superClassOption.parentLabel,
+                    superClassSource: superClassOption.parentSource,
+                    definition: definition,
+                };
+            });
+        });
+        return classPlan;
+    };
+
+    // the new classes of the plan, a class after its superclass when that one is created too; a class of the source already
+    // holding the label is reused, so a write run again creates nothing twice. callback(error, resourceIriByLabel,
+    // sourceIriByTypedLabel), the classes and datatype properties of the source read for getSourceResourceIri
+    self.writeNewClasses = function (source, classPlan, writeReport, callback) {
+        var classLabels = Object.keys(classPlan);
+        var newClassLabels = classLabels.filter((classLabel) => !classPlan[classLabel].classIri);
+        var classDepthByLabel = {};
+        newClassLabels.forEach(function (classLabel) {
+            var classDepth = 0;
+            var plannedSuperClass = classPlan[classPlan[classLabel].superClassIriOrLabel];
+            while (plannedSuperClass && classDepth < newClassLabels.length) {
+                classDepth++;
+                plannedSuperClass = classPlan[plannedSuperClass.superClassIriOrLabel];
+            }
+            classDepthByLabel[classLabel] = classDepth;
+        });
+        newClassLabels.sort((classLabel, otherClassLabel) => classDepthByLabel[classLabel] - classDepthByLabel[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
+
+        var resourceIriByLabel = {};
+        var fromStr = Sparql_common.getFromStr(source, false, true);
+        var query =
+            "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX owl: <http://www.w3.org/2002/07/owl#> " +
+            "SELECT ?resource ?type ?label " +
+            fromStr +
+            " WHERE { ?resource rdf:type ?type . ?resource rdfs:label ?label . FILTER (?type IN (owl:Class, owl:DatatypeProperty)) }";
+        var url = Config.sources[source].sparql_server.url + "?format=json&query=";
+        Sparql_proxy.querySPARQL_GET_proxy(url, query, "", { source: source }, function (error, result) {
+            if (error) {
+                return callback(error);
+            }
+            // by type and lowercased label; two resources of one label keep the smallest IRI, whatever the row order
+            var sourceIriByTypedLabel = {};
+            result.results.bindings.forEach(function (binding) {
+                var typedLabel = binding.type.value + " " + binding.label.value.toLowerCase();
+                var knownIri = sourceIriByTypedLabel[typedLabel];
+                if (!knownIri || binding.resource.value < knownIri) {
+                    sourceIriByTypedLabel[typedLabel] = binding.resource.value;
+                }
+            });
+            async.eachSeries(
+                newClassLabels,
+                function (classLabel, callbackEach) {
+                    var existingIri = self.getSourceResourceIri(sourceIriByTypedLabel, "owl:Class", classLabel);
+                    if (existingIri) {
+                        resourceIriByLabel[classLabel] = existingIri;
+                        return callbackEach();
+                    }
+                    var plannedClass = classPlan[classLabel];
+                    var superClassIri = resourceIriByLabel[plannedClass.superClassIriOrLabel] || plannedClass.superClassIriOrLabel;
+                    // the predicate given keeps getResourceTriples from reading one left in a dialog of Lineage
+                    var classTriples = Lineage_createResource.getResourceTriples(source, "owl:Class", null, classLabel, superClassIri, "rdf:type", "owl:Class");
+                    if (plannedClass.definition) {
+                        // triplesObjectToString reads the part after @ as the language of the literal
+                        classTriples.push({ subject: classTriples[0].subject, predicate: "skos:definition", object: Sparql_common.formatStringForTriple(plannedClass.definition) + "@en" });
+                    }
+                    Lineage_createResource.writeResource(source, classTriples, function (error, createdIri) {
+                        self.registerWrittenResource(error, createdIri, classLabel, resourceIriByLabel, writeReport, callbackEach);
+                    });
+                },
+                function (error) {
+                    callback(error, resourceIriByLabel, sourceIriByTypedLabel);
+                },
+            );
+        });
+    };
+
+    // the IRI of a resource of the source by its type, owl:Class or owl:DatatypeProperty, and its label in any case
+    self.getSourceResourceIri = function (sourceIriByTypedLabel, resourceType, label) {
+        var resourceTypeIri = Sparql_common.getUriFromPrefixedName(resourceType);
+        var sourceResourceIri = sourceIriByTypedLabel[resourceTypeIri + " " + label.toLowerCase()];
+        return sourceResourceIri;
+    };
+
+    // ends the eachSeries step writing a class or a datatype property: the IRI kept for the next resources, the label reported
+    // or leading the error
+    self.registerWrittenResource = function (error, createdIri, resourceLabel, resourceIriByLabel, writeReport, callbackEach) {
+        if (error) {
+            return callbackEach(resourceLabel + ": " + AIColumnClassSuggestion.getErrorText(error));
+        }
+        resourceIriByLabel[resourceLabel] = createdIri;
+        writeReport.createdResourceLabels.push(resourceLabel);
+        callbackEach();
+    };
+
+    // the IRI of a class of the plan once writeNewClasses gave the new ones theirs, null for a class out of the plan
+    self.getPlannedClassIri = function (classPlan, resourceIriByLabel, classLabel) {
+        var plannedClass = classPlan[classLabel];
+        if (!plannedClass) {
+            return null;
+        }
+        var classIri = plannedClass.classIri || resourceIriByLabel[classLabel] || null;
+        return classIri;
     };
 
     return self;

@@ -3,8 +3,6 @@ import Export from "../../shared/export.js";
 import OntologyModels from "../../shared/ontologyModels.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
-import Sparql_proxy from "../../sparqlProxies/sparql_proxy.js";
-import Lineage_createResource from "../lineage/lineage_createResource.js";
 import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
 import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
@@ -13,6 +11,7 @@ import Semantizer_DataInput from "./semantizer_DataInput.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
 import Semantizer_Mapping from "./semantizer_Mapping.js";
+import Semantizer_OntologyBuild from "./semantizer_OntologyBuild.js";
 
 /**
  * Step 7 of Semantizer: builds the whole mapping of the database from the steps 1 to 6, by code only.
@@ -52,25 +51,6 @@ var Semantizer_MappingBuild = (function () {
         $("#semantizer_helpPanel").empty().append(buildPanel);
     };
 
-    // { option, isDecided } of a relation of step 4: among the options whose superclass assumptions hold in the class plan,
-    // the one decided, else the most probable; null when none fits. The ontology step and the build step both call it
-    self.getRelationPropertyChoice = function (relation, classPlan) {
-        var fittingOptions = (relation.propertyOptions || []).filter(function (propertyOption) {
-            var isFitting = Semantizer_Relations.getPropertyOptionAssumptions(propertyOption).every(function (assumption) {
-                var plannedClass = classPlan[assumption.class];
-                return !plannedClass || plannedClass.superClassLabel == assumption.superClass;
-            });
-            return isFitting;
-        });
-        var decidedOption = relation.decision ? fittingOptions.find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri) : null;
-        var chosenOption = decidedOption || self.getMostProbableOption(fittingOptions, (propertyOption) => propertyOption.propertyIri);
-        if (!chosenOption) {
-            return null;
-        }
-        var propertyChoice = { option: chosenOption, isDecided: Boolean(decidedOption) };
-        return propertyChoice;
-    };
-
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
         var decidedSemantizer = Semantizer.decidedSemantizer;
@@ -79,7 +59,7 @@ var Semantizer_MappingBuild = (function () {
             return callback("Propose the mapping of step 6 first");
         }
         var buildReport = { createdResourceLabels: [], mostProbableOptionLines: [], notBuiltLines: [] };
-        var classPlan = self.getClassPlan(decidedSemantizer, buildReport);
+        var classPlan = Semantizer_OntologyBuild.getClassPlan(decidedSemantizer, buildReport);
         var mappingModelerFile = null;
         var isMappingKept = false;
         var resourceIriByLabel = {};
@@ -161,97 +141,11 @@ var Semantizer_MappingBuild = (function () {
         );
     };
 
-    // the option of highest probability; equal ones are told apart by getTieBreakValue, never by the order of the answer
-    self.getMostProbableOption = function (options, getTieBreakValue) {
-        var mostProbableOption = null;
-        options.forEach(function (option) {
-            var isMoreProbable = !mostProbableOption || option.probability > mostProbableOption.probability;
-            var isEquallyProbable = Boolean(mostProbableOption) && option.probability == mostProbableOption.probability;
-            if (isMoreProbable || (isEquallyProbable && getTieBreakValue(option) < getTieBreakValue(mostProbableOption))) {
-                mostProbableOption = option;
-            }
-        });
-        return mostProbableOption;
-    };
-
-    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, classSource } }
-    // for an existing class, { classIri: null, superClassIriOrLabel, superClassLabel, superClassSource, definition } for a class
-    // to create. The local classes the user added come too, as new classes
-    self.getClassPlan = function (decidedSemantizer, stepReport) {
-        var classPlan = {};
-        Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
-            var stepProposals = decidedSemantizer[stepName];
-            if (!stepProposals) {
-                return;
-            }
-            (stepProposals.localClasses || []).forEach(function (localClass) {
-                classPlan[localClass.label] = {
-                    classIri: null,
-                    superClassIriOrLabel: localClass.superClassId,
-                    superClassLabel: localClass.superClassLabel,
-                    superClassSource: localClass.superClassSource,
-                    definition: localClass.definition,
-                };
-            });
-            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
-                if (classPlan[classLabel]) {
-                    return;
-                }
-                if (classification.classKind == "existingClass") {
-                    classPlan[classLabel] = { classIri: classification.classId, classSource: classification.classSource };
-                    return;
-                }
-                if (classification.classKind != "newClass") {
-                    stepReport.notBuiltLines.push(classLabel + ": not classified");
-                    return;
-                }
-                var decision = proposalItem.decision || {};
-                var reading = Semantizer_Classes.getDecidedReading(proposalItem);
-                var parentOptions = classification.parentOptions || [];
-                var superClassOption = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
-                if (!superClassOption) {
-                    superClassOption = self.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
-                    if (!superClassOption) {
-                        stepReport.notBuiltLines.push(classLabel + ": no superclass");
-                        return;
-                    }
-                    stepReport.mostProbableOptionLines.push(classLabel + ": subclass of " + superClassOption.parentLabel + " (" + superClassOption.probability + " %)");
-                }
-                var definition = (reading && reading.definition) || proposalItem.definition;
-                classPlan[classLabel] = {
-                    classIri: null,
-                    superClassIriOrLabel: superClassOption.parentId,
-                    superClassLabel: superClassOption.parentLabel,
-                    superClassSource: superClassOption.parentSource,
-                    definition: definition,
-                };
-            });
-        });
-        return classPlan;
-    };
-
-    // the classes and datatype properties to create, a class after its superclass when that one is created too; a resource
-    // of the source of the same type already holding the label is reused, so a build run again creates nothing twice
+    // the classes of the plan, as the ontology step writes them, then the new datatype properties of the mapping; a property
+    // of the source already holding the label is reused, so a build run again creates nothing twice
     self.writeNewResources = function (source, classPlan, mappingProposals, buildReport, callback) {
-        var classLabels = Object.keys(classPlan);
-        var newClassLabels = classLabels.filter((classLabel) => !classPlan[classLabel].classIri);
-        var classDepthByLabel = {};
-        newClassLabels.forEach(function (classLabel) {
-            var classDepth = 0;
-            var plannedSuperClass = classPlan[classPlan[classLabel].superClassIriOrLabel];
-            while (plannedSuperClass && classDepth < newClassLabels.length) {
-                classDepth++;
-                plannedSuperClass = classPlan[plannedSuperClass.superClassIriOrLabel];
-            }
-            classDepthByLabel[classLabel] = classDepth;
-        });
-        newClassLabels.sort((classLabel, otherClassLabel) => classDepthByLabel[classLabel] - classDepthByLabel[otherClassLabel] || classLabel.localeCompare(otherClassLabel));
         var rangeByNewPropertyName = {};
-        // the ontology step writes the classes before any mapping is proposed
-        var classMappings = mappingProposals ? mappingProposals.classMappings : [];
-        classMappings.forEach(function (classMapping) {
+        mappingProposals.classMappings.forEach(function (classMapping) {
             classMapping.columnMappings.forEach(function (columnMapping) {
                 var option = self.getChosenColumnOption(columnMapping);
                 if (option && option.kind == "newProperty" && option.newPropertyName) {
@@ -259,68 +153,33 @@ var Semantizer_MappingBuild = (function () {
                 }
             });
         });
-        var plannedResources = [];
-        newClassLabels.forEach((classLabel) => plannedResources.push({ label: classLabel, resourceType: "owl:Class" }));
-        Object.keys(rangeByNewPropertyName).forEach((propertyName) => plannedResources.push({ label: propertyName, resourceType: "owl:DatatypeProperty" }));
-
-        var resourceIriByLabel = {};
-        var fromStr = Sparql_common.getFromStr(source, false, true);
-        var query =
-            "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX owl: <http://www.w3.org/2002/07/owl#> " +
-            "SELECT ?resource ?type ?label " +
-            fromStr +
-            " WHERE { ?resource rdf:type ?type . ?resource rdfs:label ?label . FILTER (?type IN (owl:Class, owl:DatatypeProperty)) }";
-        var url = Config.sources[source].sparql_server.url + "?format=json&query=";
-        Sparql_proxy.querySPARQL_GET_proxy(url, query, "", { source: source }, function (error, result) {
+        Semantizer_OntologyBuild.writeNewClasses(source, classPlan, buildReport, function (error, resourceIriByLabel, sourceIriByTypedLabel) {
             if (error) {
-                return callback(error);
+                return callback(error, resourceIriByLabel);
             }
-            // by type and lowercased label; two resources of one label keep the smallest IRI, whatever the row order
-            var sourceIriByTypedLabel = {};
-            result.results.bindings.forEach(function (binding) {
-                var typedLabel = binding.type.value + " " + binding.label.value.toLowerCase();
-                var knownIri = sourceIriByTypedLabel[typedLabel];
-                if (!knownIri || binding.resource.value < knownIri) {
-                    sourceIriByTypedLabel[typedLabel] = binding.resource.value;
-                }
-            });
             async.eachSeries(
-                plannedResources,
-                function (plannedResource, callbackEach) {
-                    var resourceTypeIri = Sparql_common.getUriFromPrefixedName(plannedResource.resourceType);
-                    var existingIri = sourceIriByTypedLabel[resourceTypeIri + " " + plannedResource.label.toLowerCase()];
+                Object.keys(rangeByNewPropertyName),
+                function (propertyName, callbackEach) {
+                    var existingIri = Semantizer_OntologyBuild.getSourceResourceIri(sourceIriByTypedLabel, "owl:DatatypeProperty", propertyName);
                     if (existingIri) {
-                        resourceIriByLabel[plannedResource.label] = existingIri;
+                        resourceIriByLabel[propertyName] = existingIri;
                         return callbackEach();
                     }
-                    if (plannedResource.resourceType == "owl:Class") {
-                        var plannedClass = classPlan[plannedResource.label];
-                        var superClassIri = resourceIriByLabel[plannedClass.superClassIriOrLabel] || plannedClass.superClassIriOrLabel;
-                        // the predicate given keeps getResourceTriples from reading one left in a dialog of Lineage
-                        var classTriples = Lineage_createResource.getResourceTriples(source, "owl:Class", null, plannedResource.label, superClassIri, "rdf:type", "owl:Class");
-                        if (plannedClass.definition) {
-                            // triplesObjectToString reads the part after @ as the language of the literal
-                            classTriples.push({ subject: classTriples[0].subject, predicate: "skos:definition", object: Sparql_common.formatStringForTriple(plannedClass.definition) + "@en" });
-                        }
-                        return Lineage_createResource.writeResource(source, classTriples, function (error, createdIri) {
-                            self.registerWrittenResource(error, createdIri, plannedResource, resourceIriByLabel, buildReport, callbackEach);
-                        });
-                    }
                     // written as createResource_bot writes a datatype property
-                    var propertyIri = common.getURI(plannedResource.label, source, "fromLabel");
-                    var propertyRange = rangeByNewPropertyName[plannedResource.label] || "xsd:string";
+                    var propertyIri = common.getURI(propertyName, source, "fromLabel");
+                    var propertyRange = rangeByNewPropertyName[propertyName] || "xsd:string";
                     var propertyTriples = [
                         { subject: propertyIri, predicate: "rdf:type", object: "owl:DatatypeProperty" },
-                        { subject: propertyIri, predicate: "rdfs:label", object: Sparql_common.formatStringForTriple(plannedResource.label) },
+                        { subject: propertyIri, predicate: "rdfs:label", object: Sparql_common.formatStringForTriple(propertyName) },
                         { subject: propertyIri, predicate: "rdfs:range", object: propertyRange },
                     ];
                     Sparql_generic.insertTriples(source, propertyTriples, null, function (error) {
                         if (error) {
-                            return self.registerWrittenResource(error, null, plannedResource, resourceIriByLabel, buildReport, callbackEach);
+                            return Semantizer_OntologyBuild.registerWrittenResource(error, null, propertyName, resourceIriByLabel, buildReport, callbackEach);
                         }
-                        var addedModelProperties = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: plannedResource.label, range: propertyRange } } };
+                        var addedModelProperties = { nonObjectProperties: { [propertyIri]: { id: propertyIri, label: propertyName, range: propertyRange } } };
                         OntologyModels.updateModel(source, addedModelProperties, {}, function (error) {
-                            self.registerWrittenResource(error, propertyIri, plannedResource, resourceIriByLabel, buildReport, callbackEach);
+                            Semantizer_OntologyBuild.registerWrittenResource(error, propertyIri, propertyName, resourceIriByLabel, buildReport, callbackEach);
                         });
                     });
                 },
@@ -331,33 +190,13 @@ var Semantizer_MappingBuild = (function () {
         });
     };
 
-    // ends the eachSeries step of writeNewResources: the IRI kept for the next resources, the label reported or leading the error
-    self.registerWrittenResource = function (error, createdIri, plannedResource, resourceIriByLabel, buildReport, callbackEach) {
-        if (error) {
-            return callbackEach(plannedResource.label + ": " + AIColumnClassSuggestion.getErrorText(error));
-        }
-        resourceIriByLabel[plannedResource.label] = createdIri;
-        buildReport.createdResourceLabels.push(plannedResource.label);
-        callbackEach();
-    };
-
-    // the IRI of a class of the plan once writeNewResources gave the new ones theirs, null for a class out of the plan
-    self.getPlannedClassIri = function (classPlan, resourceIriByLabel, classLabel) {
-        var plannedClass = classPlan[classLabel];
-        if (!plannedClass) {
-            return null;
-        }
-        var classIri = plannedClass.classIri || resourceIriByLabel[classLabel] || null;
-        return classIri;
-    };
-
     // the option the user applied on the card of step 6, else the most probable one
     self.getChosenColumnOption = function (columnMapping) {
         var decidedOption = columnMapping.decision ? columnMapping.options.find((option) => option.id == columnMapping.decision.optionId) : null;
         if (decidedOption) {
             return decidedOption;
         }
-        var mostProbableOption = self.getMostProbableOption(columnMapping.options, (option) => option.kind + " " + (option.propertyIri || option.newPropertyName || ""));
+        var mostProbableOption = Semantizer.getMostProbableOption(columnMapping.options, (option) => option.kind + " " + (option.propertyIri || option.newPropertyName || ""));
         return mostProbableOption;
     };
 
@@ -399,7 +238,7 @@ var Semantizer_MappingBuild = (function () {
         // the identifier columns first: the value columns and the relations of a class may sit on the identifier of another
         classMappings.forEach(function (classMapping) {
             var classLabel = classMapping.classLabel;
-            if (!self.getPlannedClassIri(classPlan, resourceIriByLabel, classLabel)) {
+            if (!Semantizer_OntologyBuild.getPlannedClassIri(classPlan, resourceIriByLabel, classLabel)) {
                 buildReport.notBuiltLines.push(classLabel + ": its class is not built");
                 return;
             }
@@ -468,7 +307,7 @@ var Semantizer_MappingBuild = (function () {
         var relations = Semantizer_Relations.getRelations(decidedSemantizer);
         relations.forEach(function (relation) {
             var relationText = Semantizer_Relations.getRelationLabel(relation);
-            var propertyChoice = self.getRelationPropertyChoice(relation, classPlan);
+            var propertyChoice = Semantizer_Relations.getRelationPropertyChoice(relation, classPlan);
             if (!propertyChoice) {
                 buildReport.notBuiltLines.push(relationText + ": no property");
                 return;
@@ -561,7 +400,7 @@ var Semantizer_MappingBuild = (function () {
         self.addMappingNodeOnce(mappingGraph, MappingColumnsGraph.getVisjsTableNode(table));
         self.addMappingNodeOnce(mappingGraph, columnNode);
         self.addMappingEdge(mappingGraph, { from: table, to: columnNode.id, color: tableToColumnEdgeColor });
-        var classIri = self.getPlannedClassIri(mappingGraphBuild.classPlan, mappingGraphBuild.resourceIriByLabel, classLabel);
+        var classIri = Semantizer_OntologyBuild.getPlannedClassIri(mappingGraphBuild.classPlan, mappingGraphBuild.resourceIriByLabel, classLabel);
         var classSource = mappingGraphBuild.classPlan[classLabel].classSource || Semantizer.currentSource;
         self.addMappingNodeOnce(mappingGraph, {
             id: classIri,

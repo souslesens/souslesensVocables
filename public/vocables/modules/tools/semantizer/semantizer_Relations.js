@@ -1,7 +1,6 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import SemantizerChat from "./semantizerChat.js";
-import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 import Semantizer_OntologyBuild from "./semantizer_OntologyBuild.js";
 
 /**
@@ -302,7 +301,7 @@ var Semantizer_Relations = (function () {
 
     // the report of the plan is left to the ontology and build steps
     self.getDecidedClassPlan = function () {
-        var classPlan = Semantizer_MappingBuild.getClassPlan(Semantizer.decidedSemantizer, { mostProbableOptionLines: [], notBuiltLines: [] });
+        var classPlan = Semantizer_OntologyBuild.getClassPlan(Semantizer.decidedSemantizer, { mostProbableOptionLines: [], notBuiltLines: [] });
         return classPlan;
     };
 
@@ -985,6 +984,25 @@ var Semantizer_Relations = (function () {
         if (!isDecisionApplied) {
             return callback(superClassDecision.superClass + " is no longer a superclass option of " + superClassDecision.class);
         }
+    };
+
+    // { option, isDecided } of a relation of step 4: among the options whose superclass assumptions hold in the class plan,
+    // the one decided, else the most probable; null when none fits. The ontology step and the build step both call it
+    self.getRelationPropertyChoice = function (relation, classPlan) {
+        var fittingOptions = (relation.propertyOptions || []).filter(function (propertyOption) {
+            var isFitting = self.getPropertyOptionAssumptions(propertyOption).every(function (assumption) {
+                var plannedClass = classPlan[assumption.class];
+                return !plannedClass || plannedClass.superClassLabel == assumption.superClass;
+            });
+            return isFitting;
+        });
+        var decidedOption = relation.decision ? fittingOptions.find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri) : null;
+        var chosenOption = decidedOption || Semantizer.getMostProbableOption(fittingOptions, (propertyOption) => propertyOption.propertyIri);
+        if (!chosenOption) {
+            return null;
+        }
+        var propertyChoice = { option: chosenOption, isDecided: Boolean(decidedOption) };
+        return propertyChoice;
     };
 
     return self;

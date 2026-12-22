@@ -23,4 +23,4 @@ These rules propose, for a class of a domain ontology, the class of an upper ont
 • A physical thing is a material entity or an object. A piece of information, as a document, an identifier or a list of codes, is an information content entity, a generically dependent continuant.
 • A quality, a role, a function or a disposition depends on the thing that bears it: a specifically dependent continuant.
 • A class of reference data, as a list of statuses or of categories, holds values: an information content entity. The state or the kind those values name, borne by the thing, is a quality.
-• Master data are usually objects, agents or organisations; reference data information content entities; association classes roles or relational qualities, since a link that holds is not a process.
+• Master data are usually objects, agents or organisations; reference data information content entities; association classes roles or relational qualities, since a relation that holds is not a process.

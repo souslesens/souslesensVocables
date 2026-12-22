@@ -4,7 +4,7 @@ const sampleValueMaxLength = 100;
 const dateTextLength = 10;
 
 // the database as the ontology prompts read it: per table its comments, its rows, its columns with their profile, its keys and its sample rows
-// tableInspections: { table: { profile, profileError, sampleTexts, sampleError } }, as the runs save them in databaseChecks.json; a schema file gives none of them
+// tableInspections: { table: { profile, profileError, sampleTexts, sampleError } }, as the runs save them in databaseMeasures.json; a schema file gives none of them
 function describeDatabase(database, schema, columnsByTable, tableInspections) {
     const primaryKeyColumnsByTable = {};
     schema.primaryKeys.forEach(function (keyColumn) {

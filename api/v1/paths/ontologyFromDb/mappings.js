@@ -1,15 +1,15 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { findSourceOntology, getNewRunTimestamp, getValidatedSource } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { ontologyModelId, ontologyReasoningEffort } from "../../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
-import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../../bin/AI/llm/modelAnswer.js";
-import { getMappingInputs, checkMappingAnswer } from "../../../../../bin/ontologyFromDb/mappings/mappingInputs.js";
-import { getMappingName, listSourceMappings, saveMappingVersion, deleteMappingVersion, getMappingStatement } from "../../../../../bin/ontologyFromDb/mappings/mappingRuns.js";
-import { readMappingModelerFile, writeMappingModelerFile } from "../../../../../bin/mappingModelerFile.js";
+import { findSourceOntology, getNewRunTimestamp, getValidatedSource } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { ontologyModelId, ontologyReasoningEffort } from "../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
+import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../bin/AI/llm/modelAnswer.js";
+import { getMappingInputs, checkMappingAnswer } from "../../../../bin/ontologyFromDb/mappings/mappingInputs.js";
+import { getMappingName, listSourceMappings, saveMappingVersion, deleteMappingVersion, getMappingStatement } from "../../../../bin/ontologyFromDb/mappings/mappingRuns.js";
+import { readMappingModelerFile, writeMappingModelerFile } from "../../../../bin/mappingModelerFile.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const mappingPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/mapping_building_from_ontology.md");
+const mappingPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/mapping_building_from_ontology.md");
 // the page is told what the model writes at most once a second
 const writingProgressIntervalMs = 1000;
 
@@ -345,7 +345,7 @@ export default function () {
             },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     POST.apiDoc = {
@@ -380,7 +380,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "The source imports no validated version, or its database is no longer configured." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     PUT.apiDoc = {
@@ -403,7 +403,7 @@ export default function () {
             404: { description: "The source or the mapping version is unknown." },
             409: { description: "The version has no mapping, its checks found problems, or it maps another ontology version than the validated one." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     DELETE.apiDoc = {
@@ -417,7 +417,7 @@ export default function () {
             404: { description: "The source or the mapping version is unknown." },
             409: { description: "The version is the one MappingModeler opens." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

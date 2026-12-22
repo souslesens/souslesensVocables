@@ -11,17 +11,17 @@ import {
     loadAndCheckTurtle,
     saveRun,
     saveFailedGeneration,
-} from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { nonNameCharacterRegex, readDatabaseMeasures } from "../../../../bin/AI/databaseReading/databaseMeasures.js";
-import { fixNotAllowedRestrictions } from "../../../../bin/ontologyFromDb/ontology/restrictionFix.js";
-import { ontologyModelId, ontologyReasoningEffort, toJsonBlock, getTermNamespace, getAnswerTurtle } from "../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
-import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../bin/AI/llm/modelAnswer.js";
-import userManager from "../../../../bin/user.js";
-import { databaseModel } from "../../../../model/databases.js";
-import { sourceModel } from "../../../../model/sources.js";
-import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyModelText.js";
-import { checkRunRestrictions } from "../../../../bin/ontologyFromDb/ontology/restrictionCheck.js";
-import { describeDatabase } from "../../../../bin/AI/databaseReading/databaseDescription.js";
+} from "../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { nonNameCharacterRegex, readDatabaseMeasures } from "../../../bin/AI/databaseReading/databaseMeasures.js";
+import { fixNotAllowedRestrictions } from "../../../bin/ontologyFromDb/ontology/restrictionFix.js";
+import { ontologyModelId, ontologyReasoningEffort, toJsonBlock, getTermNamespace, getAnswerTurtle } from "../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
+import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../bin/AI/llm/modelAnswer.js";
+import userManager from "../../../bin/user.js";
+import { databaseModel } from "../../../model/databases.js";
+import { sourceModel } from "../../../model/sources.js";
+import { getUpperOntologyModelText } from "../../../bin/AI/ontologyModelText.js";
+import { checkRunRestrictions } from "../../../bin/ontologyFromDb/ontology/restrictionCheck.js";
+import { describeDatabase } from "../../../bin/AI/databaseReading/databaseDescription.js";
 import {
     indexSchemaColumns,
     readTableSamples,
@@ -29,14 +29,14 @@ import {
     measureRelationCandidates,
     saveTableInspections,
     getColumnMeasuresPromptText,
-} from "../../../../bin/AI/databaseReading/databaseReading.js";
-import { readSchemaFile } from "../../../../bin/databases/schemaFile.js";
-import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
-import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
+} from "../../../bin/AI/databaseReading/databaseReading.js";
+import { readSchemaFile } from "../../../bin/databases/schemaFile.js";
+import { readDatabaseSchema } from "../../../bin/AI/databaseReading/databaseSchema.js";
+import { deleteVersionConversations } from "../../../bin/AI/conversations.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const ontologyBuildingPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/ontology_building_from_db.md");
-const schemaOnlyPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/ontology_schema_only.md");
+const ontologyBuildingPromptPath = join(currentDirectory, "../../../bin/ontologyFromDb/prompts/ontology_building_from_db.md");
+const schemaOnlyPromptPath = join(currentDirectory, "../../../bin/ontologyFromDb/prompts/ontology_schema_only.md");
 
 const sqlFileExtensionRegex = /\.sql$/i;
 // the steps that read the data of a database, which a schema file does not hold
@@ -189,7 +189,7 @@ export default function () {
                     await saveTableInspections(databaseFolder, databaseMeasures, tableInspections);
                 }
             } catch (writeError) {
-                console.warn("[ai/ontologyFromDb] database measures not saved: " + writeError.message);
+                console.warn("[ontologyFromDb] database measures not saved: " + writeError.message);
             }
             // after the save: what was measured before the stop serves the next run
             if (stopSignal.aborted) {
@@ -290,7 +290,7 @@ export default function () {
                 try {
                     completion = await createMessage(ontologyMessage, usage);
                 } catch (llmError) {
-                    console.warn("[ai/ontologyFromDb] " + llmError.message);
+                    console.warn("[ontologyFromDb] " + llmError.message);
                     // each provider words an abort its own way
                     failure = stopSignal.aborted ? generationStoppedMessage : llmError.message;
                 }
@@ -373,7 +373,7 @@ export default function () {
                 try {
                     await saveRun(databaseFolder, getSavedRun(), turtle);
                 } catch (writeError) {
-                    console.warn("[ai/ontologyFromDb] answer not saved: " + writeError.message);
+                    console.warn("[ontologyFromDb] answer not saved: " + writeError.message);
                     saveError = writeError.message;
                 }
             }
@@ -471,7 +471,7 @@ export default function () {
                     await saveFailedGeneration(databaseFolder, savedRun);
                 }
             } catch (writeError) {
-                console.warn("[ai/ontologyFromDb] answer not saved: " + writeError.message);
+                console.warn("[ontologyFromDb] answer not saved: " + writeError.message);
                 saveError = writeError.message;
             }
 
@@ -531,7 +531,7 @@ export default function () {
             "a first LLM call (Claude Haiku 5.5) proposes from the database description alone (150 at most) and the enriched model of the upper ontologies (as GET /ontologyModels/enriched returns it), most abstract first, then calls Claude Opus 5.5 once, at medium reasoning effort, through OpenRouter. " +
             "The answer is one compact JSON object (classes, restrictions, datatype properties, individuals, groups, report) that the route turns into Turtle. " +
             "A source has one ontology. A run that produced a Turtle replaces it: saved under `data/semanticVirtualDB/<database>/<source>_ontology`, the Turtle in a `.ttl` file, the report, the problems met while writing the Turtle and the whole answer in a `.json` file, the Turtle is then loaded into the draft `<source graphUri>/semanticvirtualdb/`. " +
-            "Once loaded, the graph is the reference: the `.ttl` and the answer are removed, the conversations and the chatbot changes of the ontology replaced go, the graph of the source stays as validated until the next validation. A load that failed keeps them, and POST /ai/ontologyFromDb/runs loads the Turtle again. " +
+            "Once loaded, the graph is the reference: the `.ttl` and the answer are removed, the conversations and the chatbot changes of the ontology replaced go, the graph of the source stays as validated until the next validation. A load that failed keeps them, and POST /ontologyFromDb/runs loads the Turtle again. " +
             "A run that produced no Turtle leaves the ontology as it is, and is kept as `<source>_failedGeneration_<timestamp>.json`. " +
             "Each restriction of the draft is then checked with OntologyModels.getAllowedPropertiesBetweenNodes against the domains and ranges of the upper ontologies, inherited ones included: allowed, notAllowed, or unchecked when the property has no named domain nor range. " +
             "When some are notAllowed, a second call of the same model (`bin/ontologyFromDb/prompts/ontology_restriction_fix.md`) gets them, with the properties whose domain or range fit each class and target, and chooses for each one of those properties or its removal, a property outside them being refused; " +
@@ -539,7 +539,7 @@ export default function () {
             "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, relation candidate nor overlap is read, and the `bin/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
             "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, relationCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix) with their seconds, " +
             "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseMeasures.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +
-            "POST /ai/ontologyFromDb/stop stops it: before the answer of the model is whole, the draft stays and what the model wrote is kept as a failed generation; once its load has started, the load ends and the steps after it are skipped; isStopped is set on the result event.",
+            "POST /ontologyFromDb/stop stops it: before the answer of the model is whole, the draft stays and what the model wrote is kept as a failed generation; once its load has started, the load ends and the steps after it are skipped; isStopped is set on the result event.",
         operationId: "postOntologyFromDb",
         parameters: [
             {
@@ -589,7 +589,7 @@ export default function () {
             404: { description: "A source is unknown to the user." },
             409: { description: "A generation is already running for the source." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

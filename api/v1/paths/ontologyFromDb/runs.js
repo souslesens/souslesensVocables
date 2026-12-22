@@ -7,9 +7,9 @@ import {
     findSourceRun,
     loadTurtleIntoGraph,
     getRunProblems,
-} from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDraftTriples, getGraphHash, updateGraphCheck } from "../../../../../bin/ontologyFromDb/ontology/draftGraph.js";
-import { deleteVersionConversations } from "../../../../../bin/AI/conversations.js";
+} from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDraftTriples, getGraphHash, updateGraphCheck } from "../../../../bin/ontologyFromDb/ontology/draftGraph.js";
+import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 
 export default function () {
     let operations = {
@@ -89,7 +89,7 @@ export default function () {
     const ontologyFields =
         "{ runName, database, graphUri, model, totalSeconds, usage, isLoadPending, isValidated, validatedAt, hasUnvalidatedChanges, lastChatbotChange, problems }, " +
         "isLoadPending when a Turtle waits to be loaded in the draft, hasUnvalidatedChanges when the draft differs from what the last validation wrote, " +
-        "lastChatbotChange the summary of the change POST /ai/ontologyFromDb/undo would take back, " +
+        "lastChatbotChange the summary of the change POST /ontologyFromDb/undo would take back, " +
         "problems the texts of what keeps the draft from being validated, as its last check found them: once its graph is checked, a class without parent, a reference to a local term the graph does not declare, " +
         "before, the problems met writing its Turtle; then the restrictions outside the domain or range of their property, or restrictions not checked.";
 
@@ -110,7 +110,7 @@ export default function () {
             },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     POST.apiDoc = {
@@ -137,7 +137,7 @@ export default function () {
             404: { description: "The source is unknown, or it has no ontology." },
             409: { description: "The draft is empty and no Turtle waits to be loaded." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

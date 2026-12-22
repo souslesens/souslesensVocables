@@ -1,5 +1,5 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../../bin/AI/conversations.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../bin/AI/conversations.js";
 
 const conversationKinds = ["ontology", "mapping"];
 
@@ -62,14 +62,14 @@ export default function () {
                 in: "query",
                 type: "string",
                 required: true,
-                description: "Run name or mapping name, as GET /ai/ontologyFromDb/runs or GET /ai/ontologyFromDb/mappings lists it.",
+                description: "Run name or mapping name, as GET /ontologyFromDb/runs or GET /ontologyFromDb/mappings lists it.",
             },
         ],
         responses: {
             200: { description: "{ conversations: [{ conversationId, kind, versionNames, messages, updatedAt }] }, versionNames in the order the conversation met them" },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     POST.apiDoc = {
@@ -106,7 +106,7 @@ export default function () {
             400: { description: "A malformed conversation." },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

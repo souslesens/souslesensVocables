@@ -1,5 +1,5 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { runningGenerations } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { runningGenerations } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
 
 export default function () {
     let operations = {
@@ -29,7 +29,7 @@ export default function () {
         security: [{ restrictAdmin: [] }],
         summary: "Stop the generation running for a source",
         description:
-            "The call to the model is cut at once, the database queries under way end first, 30 seconds at most each. POST /ai/ontologyFromDb tells the end of the run on its stream, GET /ai/ontologyFromDb/runs answers isStopping until then. " +
+            "The call to the model is cut at once, the database queries under way end first, 30 seconds at most each. POST /ontologyFromDb tells the end of the run on its stream, GET /ontologyFromDb/runs answers isStopping until then. " +
             "Before the answer of the model is whole, the draft stays as it is. Once the load of the answer has started, the load ends and the steps after it are skipped.",
         operationId: "stopOntologyFromDbGeneration",
         parameters: [
@@ -45,7 +45,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "No generation is running for the source." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

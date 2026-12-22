@@ -1,11 +1,11 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { getNewRunTimestamp } from "../../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { ontologyModelId, ontologyReasoningEffort, toJsonBlock } from "../../../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
-import { jsonBlockRegex } from "../../../../../../bin/AI/llm/modelAnswer.js";
-import { getMappingInputs, checkMappingAnswer } from "../../../../../../bin/ontologyFromDb/mappings/mappingInputs.js";
-import { getMappingName, listSourceMappings, saveMappingVersion } from "../../../../../../bin/ontologyFromDb/mappings/mappingRuns.js";
+import { getNewRunTimestamp } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { ontologyModelId, ontologyReasoningEffort, toJsonBlock } from "../../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
+import { jsonBlockRegex } from "../../../../../bin/AI/llm/modelAnswer.js";
+import { getMappingInputs, checkMappingAnswer } from "../../../../../bin/ontologyFromDb/mappings/mappingInputs.js";
+import { getMappingName, listSourceMappings, saveMappingVersion } from "../../../../../bin/ontologyFromDb/mappings/mappingRuns.js";
 import {
     searchUpperOntologiesTool,
     getUpperOntologyTermsTool,
@@ -13,12 +13,12 @@ import {
     getUpperOntologyReaders,
     getDatabaseTablesDescriber,
     getReadingToolOutcome,
-} from "../../../../../../bin/AI/agent/readingTools.js";
-import { runAgentLoop } from "../../../../../../bin/AI/agent/agentLoop.js";
+} from "../../../../../bin/AI/agent/readingTools.js";
+import { runAgentLoop } from "../../../../../bin/AI/agent/agentLoop.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const revisionPromptPath = join(currentDirectory, "../../../../../../bin/ontologyFromDb/prompts/mapping_revision.md");
-const mappingPromptPath = join(currentDirectory, "../../../../../../bin/ontologyFromDb/prompts/mapping_building_from_ontology.md");
+const revisionPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/mapping_revision.md");
+const mappingPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/mapping_building_from_ontology.md");
 
 // the compact answer keys each item: a resource by its column, a relation by its two ends and its property, a candidate by its description
 const itemCollectionByKind = { resource: "resources", relation: "relations", candidate: "candidates" };
@@ -322,10 +322,10 @@ export default function () {
         security: [{ restrictQuota: [], restrictAdmin: [] }],
         summary: "Discuss a mapping version and propose new versions, in natural language",
         description:
-            "Runs Claude Opus 5.5, at medium reasoning effort, through OpenRouter, on the conversation of an ontologist about one mapping version of POST /ai/ontologyFromDb/mappings. " +
+            "Runs Claude Opus 5.5, at medium reasoning effort, through OpenRouter, on the conversation of an ontologist about one mapping version of POST /ontologyFromDb/mappings. " +
             "The model reads the `bin/ontologyFromDb/prompts/mapping_revision.md` prompt, the mapping rules, the validated ontology read from its graph, the compact answer of the version and its checks, " +
             "and through a tool the tables of the database. A change is a new mapping version: a copy of the discussed answer with set and remove operations applied, checked as a generation is, " +
-            "refused when it brings new problems or relations not allowed. It is not validated: PUT /ai/ontologyFromDb/mappings validates it. " +
+            "refused when it brings new problems or relations not allowed. It is not validated: PUT /ontologyFromDb/mappings validates it. " +
             "Answers in NDJSON: toolCall and toolResult events, a version event per new version, then an answer event with the reply, or an error event.",
         operationId: "reviseOntologyFromDbMapping",
         parameters: [
@@ -338,7 +338,7 @@ export default function () {
                     required: ["source", "mappingName", "messages"],
                     properties: {
                         source: { type: "string", description: "Source the mapping maps." },
-                        mappingName: { type: "string", description: "Mapping version under discussion, as GET /ai/ontologyFromDb/mappings lists it." },
+                        mappingName: { type: "string", description: "Mapping version under discussion, as GET /ontologyFromDb/mappings lists it." },
                         messages: {
                             type: "array",
                             description: "The conversation, oldest first, ending with a message of the ontologist.",
@@ -354,7 +354,7 @@ export default function () {
             404: { description: "The source or the mapping version is unknown." },
             409: { description: "The source imports no validated version, or its database is no longer configured." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

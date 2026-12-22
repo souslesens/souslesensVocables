@@ -1,6 +1,6 @@
 import { writeFile } from "fs/promises";
-import { findSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDraftTriples, updateGraphCheck } from "../../../../../bin/ontologyFromDb/ontology/draftGraph.js";
+import { findSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDraftTriples, updateGraphCheck } from "../../../../bin/ontologyFromDb/ontology/draftGraph.js";
 
 export default function () {
     let operations = {
@@ -39,7 +39,7 @@ export default function () {
         security: [{ restrictAdmin: [] }],
         summary: "Take back the last change the chatbot made to the draft",
         description:
-            "Each change of POST /ai/ontologyFromDb/revise keeps the triples it deleted and inserted in the run file. The last one is applied in reverse on the draft, what was edited in the whiteboard since stays. Called again, it takes back the change before. " +
+            "Each change of POST /ontologyFromDb/revise keeps the triples it deleted and inserted in the run file. The last one is applied in reverse on the draft, what was edited in the whiteboard since stays. Called again, it takes back the change before. " +
             "A new generation empties the list.",
         operationId: "undoOntologyFromDbChange",
         parameters: [
@@ -55,7 +55,7 @@ export default function () {
             404: { description: "The source is unknown, or it has no ontology." },
             409: { description: "No change to take back, or a generation is running." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

@@ -232,7 +232,7 @@ test("sls-virtual-db-creator chat", async ({ page }) => {
 
     const turnCounts = await countTurns(page);
     // the plugin has no stop: its send button is disabled while the agent answers
-    await askQuestion(page, "In one short sentence, what does this ontology model?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
+    await askQuestion(page, "In one short sentence, what does this ontology model?", "/api/v1/ontologyFromDb/revise", pageProblems, false);
     const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     console.log("VDB outcome:", JSON.stringify(outcome));
     await screenshot(page, "vdb-2-answer");
@@ -296,7 +296,7 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await openVirtualDbCreator(page);
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
     await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(1);
-    await askQuestion(page, "One word: what is this?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
+    await askQuestion(page, "One word: what is this?", "/api/v1/ontologyFromDb/revise", pageProblems, false);
     await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled({ timeout: answerTimeoutMs });
     await screenshot(page, "switch-1-vdb");
 

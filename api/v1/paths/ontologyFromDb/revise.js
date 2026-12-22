@@ -2,9 +2,9 @@ import { readFileSync } from "fs";
 import { writeFile } from "fs/promises";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { findSourceRun, readSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDatabaseMeasures } from "../../../../../bin/AI/databaseReading/databaseMeasures.js";
-import { getTermNamespace, getAnswerTurtle, ontologyModelId, ontologyReasoningEffort } from "../../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
+import { findSourceRun, readSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDatabaseMeasures } from "../../../../bin/AI/databaseReading/databaseMeasures.js";
+import { getTermNamespace, getAnswerTurtle, ontologyModelId, ontologyReasoningEffort } from "../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
 import {
     searchUpperOntologiesTool,
     getUpperOntologyTermsTool,
@@ -12,15 +12,15 @@ import {
     getUpperOntologyReaders,
     getDatabaseTablesDescriber,
     getReadingToolOutcome,
-} from "../../../../../bin/AI/agent/readingTools.js";
-import { runAgentLoop } from "../../../../../bin/AI/agent/agentLoop.js";
-import { getTurtleRestrictions, getRestrictionKey, getNotAllowedRestrictionText } from "../../../../../bin/ontologyFromDb/ontology/restrictionCheck.js";
-import { readDraftTriples, getGraphAnswer, getGraphChange, updateGraphCheck } from "../../../../../bin/ontologyFromDb/ontology/draftGraph.js";
+} from "../../../../bin/AI/agent/readingTools.js";
+import { runAgentLoop } from "../../../../bin/AI/agent/agentLoop.js";
+import { getTurtleRestrictions, getRestrictionKey, getNotAllowedRestrictionText } from "../../../../bin/ontologyFromDb/ontology/restrictionCheck.js";
+import { readDraftTriples, getGraphAnswer, getGraphChange, updateGraphCheck } from "../../../../bin/ontologyFromDb/ontology/draftGraph.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const revisionPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/ontology_revision.md");
-const ontologyBuildingPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/ontology_building_from_db.md");
-const schemaOnlyPromptPath = join(currentDirectory, "../../../../../bin/ontologyFromDb/prompts/ontology_schema_only.md");
+const revisionPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/ontology_revision.md");
+const ontologyBuildingPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/ontology_building_from_db.md");
+const schemaOnlyPromptPath = join(currentDirectory, "../../../../bin/ontologyFromDb/prompts/ontology_schema_only.md");
 
 // a term of the answer is named by its label: these fields hold the label of another term
 const termCollectionByKind = { class: "classes", individual: "individuals", group: "groups" };
@@ -293,7 +293,7 @@ export default function () {
                     }
                 } catch (changeError) {
                     // a triple store that stopped refuses this too: the change stays in the list, the button takes it back later
-                    await takeBackChange().catch((takeBackError) => console.error("[ai/ontologyFromDb/revise] change not taken back: " + takeBackError.message));
+                    await takeBackChange().catch((takeBackError) => console.error("[ontologyFromDb/revise] change not taken back: " + takeBackError.message));
                     throw changeError;
                 }
                 sendProgress({ type: "version", runName: found.run.runName, summary: toolInput.summary, droppedTripleCount: droppedTriples.length });
@@ -340,7 +340,7 @@ export default function () {
             "The model reads the `bin/ontologyFromDb/prompts/ontology_revision.md` prompt, the building rules, the draft read back in the answer format with the edits made in the whiteboard, the report and the measured overlaps of the run file, and the statements the answer format cannot hold, listed to the model and in a notCarried event, " +
             "and through tools the enriched model of the upper ontologies and the tables of the database (schema read live, samples and profiles from the `databaseMeasures.json` the generations saved). " +
             "A change is set, remove and rename operations on the answer: only the triples they touch are deleted and inserted in the draft, what the answer format cannot hold stays unless its term goes. A change the checks refuse is taken back. " +
-            "Each change keeps its triples in the run file, for POST /ai/ontologyFromDb/undo. Answers in NDJSON: a notCarried event first when the graph holds such statements, toolCall and toolResult events, a version event per change applied, then an answer event with the reply, or an error event.",
+            "Each change keeps its triples in the run file, for POST /ontologyFromDb/undo. Answers in NDJSON: a notCarried event first when the graph holds such statements, toolCall and toolResult events, a version event per change applied, then an answer event with the reply, or an error event.",
         operationId: "reviseOntologyFromDbRun",
         parameters: [
             {
@@ -367,7 +367,7 @@ export default function () {
             404: { description: "The source is unknown, or it has no ontology." },
             409: { description: "A generation is running, or the draft is empty." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

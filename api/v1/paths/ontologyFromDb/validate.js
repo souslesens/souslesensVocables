@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "fs/promises";
 import rdflib from "rdflib";
-import { findSourceRun, getDraftGraphUri, getValidatedTriplesPath, getRunProblems, runningGenerations, updateGraphTriples } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDraftTriples, getGraphHash, updateGraphCheck } from "../../../../../bin/ontologyFromDb/ontology/draftGraph.js";
-import { getEnrichedOntologyModel } from "../../../../../bin/enrichedOntologyModel.js";
-import { ontologyModelsCache, enrichedOntologyModelsCache } from "../../ontologyModels.js";
+import { findSourceRun, getDraftGraphUri, getValidatedTriplesPath, getRunProblems, runningGenerations, updateGraphTriples } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDraftTriples, getGraphHash, updateGraphCheck } from "../../../../bin/ontologyFromDb/ontology/draftGraph.js";
+import { getEnrichedOntologyModel } from "../../../../bin/enrichedOntologyModel.js";
+import { ontologyModelsCache, enrichedOntologyModelsCache } from "../ontologyModels.js";
 
 export default function () {
     let operations = {
@@ -101,7 +101,7 @@ export default function () {
             404: { description: "The source is unknown to the user, or it has no ontology." },
             409: { description: "The draft has problems, its graph checked again if it changed, listed in problems; or it is empty, or a generation is running." },
         },
-        tags: ["AI"],
+        tags: ["OntologyFromDb"],
     };
 
     return operations;

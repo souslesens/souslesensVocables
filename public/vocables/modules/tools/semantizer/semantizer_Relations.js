@@ -29,7 +29,7 @@ var Semantizer_Relations = (function () {
         `;
         helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
         helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
-        var classesWithoutTables = (Semantizer.decidedSemantizer.events || {}).classesWithoutTables || [];
+        var classesWithoutTables = (Semantizer.decidedSemantizer.orchestrations || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
             helpPanel.append($("<div class='semantizer-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
@@ -97,8 +97,8 @@ var Semantizer_Relations = (function () {
         var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
         var classNodes = stepClasses.map(function (stepClass) {
             var classNodeId = self.getClassNodeId(stepClass.classLabel);
-            var isEventClass = stepClass.stepName == "events";
-            var classKindKey = isEventClass ? "orchestrationClass" : stepClass.stepName;
+            var isOrchestrationClass = stepClass.stepName == "orchestrations";
+            var classKindKey = isOrchestrationClass ? "orchestrationClass" : stepClass.stepName;
             var classPosition = ringPositionByClassLabel[stepClass.classLabel];
             var classNode = {
                 id: classNodeId,
@@ -107,7 +107,7 @@ var Semantizer_Relations = (function () {
                 color: Semantizer_Classes.classColorByStep[stepClass.stepName],
                 x: classPosition.x,
                 y: classPosition.y,
-                borderWidth: isEventClass ? 3 : 1,
+                borderWidth: isOrchestrationClass ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
                 widthConstraint: stepClass.parentOptions
                     ? { minimum: self.getLabelWidth(stepClass.nodeLabel, self.nodeLabelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
@@ -452,13 +452,13 @@ var Semantizer_Relations = (function () {
     };
 
     // calculate rings to have a good spatial distribution of the classes
-    // event classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
+    // orchestration classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
     self.placeClassesOnRings = function (stepClasses, relations) {
         // in canvas pixels, the distance between two rings of classes around the center, and the classes a ring holds per
         // ring of distance
         var ringSpacing = 500;
         var ringCapacityStep = 6;
-        var ringOrderByStepName = ["events", "masterData", "coreReferenceData"];
+        var ringOrderByStepName = ["orchestrations", "masterData", "coreReferenceData"];
         var neighbourClassLabelsByClassLabel = {};
         stepClasses.forEach((stepClass) => (neighbourClassLabelsByClassLabel[stepClass.classLabel] = []));
         relations.forEach(function (relation) {
@@ -960,7 +960,7 @@ var Semantizer_Relations = (function () {
     };
 
     // the join a relation rests on: a foreign key declared in the database, one the AI found in the data, or the row holding both
-    // classes, an implicit event in its columns included
+    // classes, an implicit orchestration class in its columns included
     self.getRelationJoinKind = function (relation) {
         if (!relation.foreignKey) {
             return "row";
@@ -976,7 +976,7 @@ var Semantizer_Relations = (function () {
     };
 
     // what carries a relation in the database, in one line: the join of a foreign key with whether the AI found its keys,
-    // the row holding both classes, or the columns of the row carrying an implicit event class
+    // the row holding both classes, or the columns of the row carrying an implicit orchestration class
     self.getRelationJoinText = function (relation) {
         if (relation.sameRowTable) {
             return "same row of " + relation.sameRowTable;

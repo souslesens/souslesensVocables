@@ -23,7 +23,7 @@ var Semantizer_Classes = (function () {
 
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
-    self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", events: "#9b5de5", upperClass: "#00afef" };
+    self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
 
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
@@ -51,8 +51,8 @@ var Semantizer_Classes = (function () {
             rowIndex: { section: "nodes", label: "Row", color: self.getMappingGraphLegendItem("RowIndex").color, swatch: "triangle" },
             masterData: { section: "nodes", label: "Master data", color: self.classColorByStep.masterData, swatch: "box" },
             coreReferenceData: { section: "nodes", label: "Core reference data", color: self.classColorByStep.coreReferenceData, swatch: "box" },
-            events: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.events, swatch: "frame" },
+            orchestrations: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.orchestrations, swatch: "box" },
+            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.orchestrations, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "box" },
@@ -126,11 +126,11 @@ var Semantizer_Classes = (function () {
         return classification;
     };
 
-    // the data mapped on the class, its tables or the columns of an implicit event, the main one first as the model names
+    // the data mapped on the class, its tables or the columns of an implicit orchestration class, the main one first as the model names
     // them; a proposal saved without tables takes those step 3 found for its class, else the proposal label
     self.getProposalTablesOrColumns = function (proposalItem) {
-        var eventsStepTables = ((Semantizer.decidedSemantizer.events || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
-        var tableOrColumnNames = [proposalItem.tables, proposalItem.columns, eventsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
+        var orchestrationsStepTables = ((Semantizer.decidedSemantizer.orchestrations || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
+        var tableOrColumnNames = [proposalItem.tables, proposalItem.columns, orchestrationsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
         var proposalTablesOrColumns = tableOrColumnNames || [proposalItem.label];
         return proposalTablesOrColumns;
     };

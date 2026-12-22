@@ -68,8 +68,8 @@ var Semantizer = (function () {
         },
         {
             label: "Orchestration classes",
-            aiProposalsKey: "events",
-            generationRoute: "events",
+            aiProposalsKey: "orchestrations",
+            generationRoute: "orchestrations",
             generationText:
                 "The AI now proposes the orchestration classes of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
             entryLegend: "Orchestration class",
@@ -103,7 +103,7 @@ var Semantizer = (function () {
     ];
     self.currentStepIndex = 0;
     // the aiProposalsKey of the steps proposing classes, in their order
-    self.classStepAiProposalsKeys = ["masterData", "coreReferenceData", "events"];
+    self.classStepAiProposalsKeys = ["masterData", "coreReferenceData", "orchestrations"];
 
     self.onLoaded = function () {
         self.currentSource = MainController.currentSource;
@@ -153,9 +153,9 @@ var Semantizer = (function () {
         });
     };
 
-    // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the event classes of step 3
+    // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
     self.getStepItems = function (stepProposals) {
-        var stepItems = stepProposals.masterData || stepProposals.coreReferenceData || stepProposals.eventClasses;
+        var stepItems = stepProposals.masterData || stepProposals.coreReferenceData || stepProposals.orchestrationClasses;
         return stepItems;
     };
 
@@ -192,7 +192,7 @@ var Semantizer = (function () {
         return proposingStep.aiProposalsKey;
     };
 
-    // a class step: { masterData | coreReferenceData | eventClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    // a class step: { masterData | coreReferenceData | orchestrationClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
     self.getCurrentStepProposals = function () {
         var currentStepProposals = self.decidedSemantizer[self.getStepAiProposalsKey(self.currentStepIndex)];
         return currentStepProposals;
@@ -454,7 +454,7 @@ var Semantizer = (function () {
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
     // done when the step tells its number, running otherwise, with the elapsed time
     self.showAiWaitStep = function (stepText) {
-        // "AI keys 5/6: ..." or "Events: 2/4 ...": the step reached out of the steps of the operation
+        // "AI keys 5/6: ..." or "Orchestration classes: 2/4 ...": the step reached out of the steps of the operation
         var stepNumbersRegex = /(\d+)\/(\d+)/;
         if (!self.aiWaitMessage.startTime) {
             self.aiWaitMessage.startTime = Date.now();
@@ -639,7 +639,7 @@ var Semantizer = (function () {
         if (self.currentStepIndex > 0) {
             var confirmationText = "Propose the " + workflowStep.entryNoun + " again? Every decision of this step is lost.";
             // steps 2 and 3 carry to the next ones, the relations and the mapping carry to none
-            var isCarriedToNextSteps = workflowStep.aiProposalsKey == "coreReferenceData" || workflowStep.aiProposalsKey == "events";
+            var isCarriedToNextSteps = workflowStep.aiProposalsKey == "coreReferenceData" || workflowStep.aiProposalsKey == "orchestrations";
             if (isCarriedToNextSteps) {
                 confirmationText +=
                     "\nThe next steps are kept: a class gone leaves them, a new class gets its relations if its tables are named, without property yet. The mapping of step 6 is not updated.";

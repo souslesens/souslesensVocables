@@ -43,7 +43,7 @@ var Semantizer_GraphPopupMenu = (function () {
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(true)">Add a relation on a row</span>';
         } else if (stepName != "mapping") {
             popupMenuHtml +=
-                '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddClassDialog()">Add ' + (stepName == "events" ? "an orchestration class" : "a class") + "</span>";
+                '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddClassDialog()">Add ' + (stepName == "orchestrations" ? "an orchestration class" : "a class") + "</span>";
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddLocalClassDialog()">Add a local class above classes</span>';
         } else {
             return;
@@ -165,7 +165,7 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // a class of steps 1 and 2 or an event class of step 3 the AI missed, with its tables; its superclass is chosen after,
+    // a class of steps 1 and 2 or an orchestration class of step 3 the AI missed, with its tables; its superclass is chosen after,
     // as for any class
     self.showAddClassDialog = function () {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");

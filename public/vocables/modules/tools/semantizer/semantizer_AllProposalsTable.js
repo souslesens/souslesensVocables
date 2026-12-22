@@ -127,7 +127,7 @@ var Semantizer_AllProposalsTable = (function () {
     self.getAllProposalsTableRows = function () {
         var decidedSemantizer = Semantizer.decidedSemantizer;
         var proposalRows = [];
-        var tablesByClassLabel = (decidedSemantizer.events || {}).classTables || {};
+        var tablesByClassLabel = (decidedSemantizer.orchestrations || {}).classTables || {};
         Semantizer.classStepAiProposalsKeys.forEach(function (aiProposalsKey) {
             var stepProposals = decidedSemantizer[aiProposalsKey];
             if (!stepProposals) {

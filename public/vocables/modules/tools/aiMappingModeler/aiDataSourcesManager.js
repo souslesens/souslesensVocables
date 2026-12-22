@@ -450,7 +450,7 @@ var AIDataSourceManager = (function () {
     // the AI; keys detected before the rejected pairs named their columns hold none
     self.getColumnRejectedPairs = function (table, column) {
         var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals || !proposals.decidedSemantizer) {
+        if (!proposals || !proposals.aiKeys) {
             return [];
         }
         var isDeclaredForeignKey = proposals.foreignKeys.some(function (keyColumn) {
@@ -459,7 +459,7 @@ var AIDataSourceManager = (function () {
         if (isDeclaredForeignKey || self.getColumnProposedKeys(table, column).foreignKey) {
             return [];
         }
-        var rejectedPairs = proposals.decidedSemantizer.rejectedPairs;
+        var rejectedPairs = proposals.aiKeys.rejectedPairs;
         var columnRejectedPairs = rejectedPairs.filter(function (rejectedPair) {
             return rejectedPair.table == table && rejectedPair.column == column;
         });
@@ -470,7 +470,7 @@ var AIDataSourceManager = (function () {
     // before the tables without identifier were told apart hold none
     self.getTableWithoutIdentifier = function (table) {
         var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        var tablesWithoutIdentifier = proposals && proposals.decidedSemantizer ? proposals.decidedSemantizer.tablesWithoutIdentifier : [];
+        var tablesWithoutIdentifier = proposals && proposals.aiKeys ? proposals.aiKeys.tablesWithoutIdentifier : [];
         var tableWithoutIdentifier = tablesWithoutIdentifier.find(function (aiTable) {
             return aiTable.table == table;
         });
@@ -481,11 +481,11 @@ var AIDataSourceManager = (function () {
     // a table without identifier
     self.isTableUndecided = function (table) {
         var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals || !proposals.decidedSemantizer) {
+        if (!proposals || !proposals.aiKeys) {
             return false;
         }
         var hasDeclaredPrimaryKey = proposals.primaryKeys.some((keyColumn) => keyColumn.table_name == table);
-        var hasProposedPrimaryKey = proposals.decidedSemantizer.primaryKeys.some((primaryKey) => primaryKey.table == table);
+        var hasProposedPrimaryKey = proposals.aiKeys.primaryKeys.some((primaryKey) => primaryKey.table == table);
         var isUndecided = !hasDeclaredPrimaryKey && !hasProposedPrimaryKey && !self.getTableWithoutIdentifier(table);
         return isUndecided;
     };
@@ -565,7 +565,7 @@ var AIDataSourceManager = (function () {
             var tableNode = dataSourceTree.get_node(tableLinks.table);
             return tableNode && tableNode.data.datasource == dataSource.id;
         });
-        var tableGroups = dataSource.proposals && dataSource.proposals.decidedSemantizer ? dataSource.proposals.decidedSemantizer.tableGroups || [] : [];
+        var tableGroups = dataSource.proposals && dataSource.proposals.aiKeys ? dataSource.proposals.aiKeys.tableGroups || [] : [];
         var groupNames = Object.keys(self.tableGroupLabels);
         var tablesByParentId = {};
         tablesByParentId[dataSource.id] = [];

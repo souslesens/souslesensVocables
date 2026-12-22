@@ -50,4 +50,4 @@ function updateMappingModelerFile(source, changeMapping) {
     return mappingModelerUpdates;
 }
 
-export { getMappingModelerPath, readMappingModelerFile, writeMappingModelerFile, updateMappingModelerFile };
+export { readMappingModelerFile, writeMappingModelerFile, updateMappingModelerFile };

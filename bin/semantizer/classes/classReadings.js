@@ -123,11 +123,11 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
             reasoningEffort: semantizerReasoningEffort,
         });
     } catch (loopError) {
-        console.warn("[semantizer/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
+        console.warn("[semantizer/classReadings] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
     }
     const readAnswer = answerText ? readJsonAnswer(answerText) : { error: "no answer" };
     if (readAnswer.error) {
-        console.warn("[semantizer/masterData] readings of " + proposalItem.label + " not read: " + readAnswer.error);
+        console.warn("[semantizer/classReadings] readings of " + proposalItem.label + " not read: " + readAnswer.error);
     }
     const testedEntry = { answer: readAnswer.answer || null, queries: queries };
     return testedEntry;

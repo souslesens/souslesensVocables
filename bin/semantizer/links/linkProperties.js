@@ -28,7 +28,7 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
     classPairs.forEach((classPair) => (classPairsByKey[classPair.fromClass + " " + classPair.toClass] = classPair));
     const classPairKeys = Object.keys(classPairsByKey);
     // a name of its own: the runner keeps a model by source name, and two requests may run at once
-    const checkSource = source + "#restrictionSuggestion" + Date.now() + Math.random();
+    const checkSource = source + "#semantizerLinkProperties" + Date.now() + Math.random();
     globalThis.Config.sources[checkSource] = { ...globalThis.Config.sources[source], imports: preparedSource.checkedOntologies };
     // a few readings at a time: a few hundred at once make the triple store drop its connections
     const settledReadings = [];

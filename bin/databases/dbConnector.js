@@ -247,7 +247,7 @@ const readOnlyQueryValueMaxLength = 60;
 // the knex client of the databases these queries run on, as databaseModel.getClientDriver names it
 const readOnlyQueryClientDriver = "pg";
 
-// { columns, rows } of at most readOnlyQueryRowLimit rows, values as text, or { error }: the query runs in a read-only
+// { columns, rows } of at most readOnlyQueryRowLimit rows, values as text, or { error }: Postgres only, the query runs in a read-only
 // transaction, on the public schema the tables are read in, and is stopped after readOnlyQueryTimeoutMs
 async function runReadOnlyQuery(connection, clientDriver, writtenSql) {
     if (!connection) {
@@ -280,6 +280,7 @@ async function runReadOnlyQuery(connection, clientDriver, writtenSql) {
 }
 
 export {
+    readOnlyQueryRowLimit,
     runReadOnlyQuery,
     getMissingTextValues,
     getDistinctTextValues,

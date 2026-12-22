@@ -1,5 +1,6 @@
 import { findUserSource } from "../../../../../bin/user.js";
 import { prepareSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
+import { prepareSource as prepareSemantizerSource } from "../../../../../bin/semantizer/sourcePreparation.js";
 import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
@@ -25,7 +26,9 @@ export default function () {
                 startDatabaseAnalysis(source, databaseId, found.userInfo);
                 followDatabaseAnalysis(databaseId, req.body.clientSocketId);
             });
-            const preparedSource = await prepareSource(source, upperOntologies, databaseIds, { user: found.userInfo, userSources: found.userSources });
+            const userContext = { user: found.userInfo, userSources: found.userSources };
+            // the analysis started above proposes the master data on the ontologies Semantizer prepares, apart from these
+            const [preparedSource] = await Promise.all([prepareSource(source, upperOntologies, databaseIds, userContext), prepareSemantizerSource(source, upperOntologies, databaseIds, userContext)]);
             res.status(200).json({ databaseErrors: preparedSource.databaseErrors });
         } catch (error) {
             console.error(error);

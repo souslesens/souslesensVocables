@@ -1,7 +1,7 @@
 import { join } from "path";
 import { promptsDirectory } from "../semantizerModel.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
-import { describeDecidedClassStep, proposeClassStep } from "../classes/classStepProposal.js";
+import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema, describeDatabaseForProposals } from "../database/databaseSchema.js";
 import { readFileSync } from "fs";
@@ -34,15 +34,22 @@ async function generateCoreReferenceDataProposals(source, databaseId, userInfo, 
         (decidedMasterData.changeLogLines.length > 0 ? decidedMasterData.changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
         describeDatabaseForProposals(databaseSchema.database, databaseSchema.schema, databaseSchema.columnsByTable, decidedSemantizer);
-    const classStepRequest = {
-        step: "coreReferenceData",
-        prompt: coreReferenceDataPrompt,
-        modelPhaseText: "the model proposes the core reference data around the master data, about a minute",
-        answeredListName: "coreReferenceData",
-        domain: masterDataView.domain,
-        decidedClasses: decidedMasterData.decidedClasses,
-    };
-    const proposedAgain = await proposeClassStep(classStepRequest, source, databaseId, databaseSchema, preparedSource, tellStep);
+    const modelPhaseText = "the model proposes the core reference data around the master data, about a minute";
+    const read = await readClassStepProposal(coreReferenceDataPrompt, modelPhaseText, "coreReferenceData", databaseSchema, tellStep);
+    if (read.error) {
+        return { error: read.error };
+    }
+    const proposedAgain = await classifyClassStepProposal(
+        "coreReferenceData",
+        read.stepProposal,
+        masterDataView.domain,
+        decidedMasterData.decidedClasses,
+        source,
+        databaseId,
+        databaseSchema,
+        preparedSource,
+        tellStep,
+    );
     return proposedAgain;
 }
 

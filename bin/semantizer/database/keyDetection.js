@@ -199,7 +199,7 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
     tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askSemantizerModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
-        console.warn("[semantizer/databaseAnalysis] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
+        console.warn("[semantizer/keyDetection] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
         return null;
     }
     const answeredGroups = Array.isArray(groupsAnswer.answer?.tableGroups) ? groupsAnswer.answer.tableGroups : [];
@@ -287,7 +287,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[semantizer/databaseAnalysis] database checks not saved: " + writeError.message);
+        console.warn("[semantizer/keyDetection] database checks not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredLinks.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
@@ -363,7 +363,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (proposalError) {
-        console.warn("[semantizer/databaseAnalysis] " + database.database + ": master data not proposed: " + proposalError.message);
+        console.warn("[semantizer/keyDetection] " + database.database + ": master data not proposed: " + proposalError.message);
     }
     return { semantizer: semantizer };
 }

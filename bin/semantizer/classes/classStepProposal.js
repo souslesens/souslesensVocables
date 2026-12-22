@@ -37,12 +37,12 @@ async function readProposedItems(answeredEntries, connection, clientDriver, colu
 
 // the text of what an entry may still be: each reading with its class and every superclass option, the next steps keep
 // them all as alternatives
-function describeUndecidedEntry(stepView, masterDataEntry) {
-    const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
+function describeUndecidedEntry(stepView, classStepEntry) {
+    const readings = classStepEntry.readings || [getDefaultReading(classStepEntry)];
     const readingClassKeys = readings.map((reading) => reading.classKey);
     const classKeys = [...new Set(readingClassKeys)];
     const classTexts = classKeys.map(function (classKey) {
-        const classification = stepView.classificationByClass?.[classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        const classification = stepView.classificationByClass?.[classKey] || classStepEntry.classification || { classKind: "unclassified" };
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
@@ -56,7 +56,7 @@ function describeUndecidedEntry(stepView, masterDataEntry) {
         const rowsText = rowTexts.length > 0 ? " (a row is " + rowTexts.join(" Or ") + ")" : "";
         return classText + rowsText;
     });
-    const undecidedLine = "- " + masterDataEntry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (masterDataEntry.definition || readings[0].definition || "");
+    const undecidedLine = "- " + classStepEntry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (classStepEntry.definition || readings[0].definition || "");
     return undecidedLine;
 }
 
@@ -117,35 +117,37 @@ function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseC
     return tellPhaseStep;
 }
 
-// { decidedSemantizer, droppedLinksText } or { error }: steps 2 and 3, the classes the model proposes from classStepRequest.prompt,
-// their data read, their readings laid out and their classes classified, written in the mapping in place of those proposed
-// before. classStepRequest { step, prompt, modelPhaseText, answeredListName, domain, decidedClasses, completeProposal },
-// completeProposal(answer, proposedClasses, stepProposal) adding what the step reads more in the answer
-async function proposeClassStep(classStepRequest, source, databaseId, databaseSchema, preparedSource, tellStep) {
-    const { database, connection, schema, columnsByTable } = databaseSchema;
-    const clientDriver = databaseModel.getClientDriver(database.driver);
-    getProposalPhaseStep(tellStep, 1)(classStepRequest.modelPhaseText);
-    const stepAnswer = await askSemantizerModel(classStepRequest.prompt);
+// { answer, stepProposal } or { error }: phases 1 and 2 of steps 2 and 3, the classes the model answers in answeredListName,
+// with the data of their evidence query read
+async function readClassStepProposal(prompt, modelPhaseText, answeredListName, databaseSchema, tellStep) {
+    const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
+    getProposalPhaseStep(tellStep, 1)(modelPhaseText);
+    const stepAnswer = await askSemantizerModel(prompt);
     if (stepAnswer.error) {
         return { error: stepAnswer.error };
     }
-    const answeredList = stepAnswer.answer?.[classStepRequest.answeredListName];
+    const answeredList = stepAnswer.answer?.[answeredListName];
     const answeredClasses = Array.isArray(answeredList) ? answeredList : [];
-    const proposedClasses = await readProposedItems(answeredClasses, connection, clientDriver, columnsByTable, getProposalPhaseStep(tellStep, 2));
+    const proposedClasses = await readProposedItems(answeredClasses, databaseSchema.connection, clientDriver, databaseSchema.columnsByTable, getProposalPhaseStep(tellStep, 2));
     const stepProposal = { items: proposedClasses, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
-    if (classStepRequest.completeProposal) {
-        classStepRequest.completeProposal(stepAnswer.answer, proposedClasses, stepProposal);
-    }
+    return { answer: stepAnswer.answer, stepProposal: stepProposal };
+}
+
+// { decidedSemantizer, droppedLinksText } or { error }: phases 3 and 4 of steps 2 and 3, the readings of the proposed
+// classes laid out and their classes classified, then the proposal written in the mapping in place of the one before
+async function classifyClassStepProposal(step, stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep) {
+    const proposedClasses = stepProposal.items;
     if (proposedClasses.length > 0) {
-        await layOutReadings(proposedClasses, classStepRequest.domain, connection, clientDriver, getProposalPhaseStep(tellStep, 3));
-        const classified = await classifyClasses(source, classStepRequest.domain, proposedClasses, classStepRequest.decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
+        const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
+        await layOutReadings(proposedClasses, domain, databaseSchema.connection, clientDriver, getProposalPhaseStep(tellStep, 3));
+        const classified = await classifyClasses(source, domain, proposedClasses, decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
         }
         stepProposal.classificationByClass = classified.classificationByLabel;
     }
-    const proposedAgain = await saveStepProposedAgain(source, databaseId, classStepRequest.step, stepProposal, schema);
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, step, stepProposal, databaseSchema.schema);
     return proposedAgain;
 }
 
-export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, proposeClassStep };
+export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal };

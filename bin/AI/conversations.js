@@ -56,7 +56,7 @@ async function saveConversation(source, conversation) {
     await rename(conversationPath + ".tmp", conversationPath);
 }
 
-// what they said is about an ontology replaced by a new generation
+// what they said is about a version that no longer holds: an ontology generated again, a database analysed again
 async function deleteVersionConversations(source, kind, versionName) {
     const versionConversations = await listVersionConversations(source, kind, versionName);
     for (const conversation of versionConversations) {

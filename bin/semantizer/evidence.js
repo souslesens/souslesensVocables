@@ -1,6 +1,8 @@
+import { readOnlyQueryRowLimit } from "../databases/dbConnector.js";
+
 const runSqlTool = {
     name: "run_sql",
-    description: "Run one read-only SELECT on the database the user opened. At most 20 rows come back, the user sees them as a table under the answer.",
+    description: "Run one read-only SELECT on the database the user opened. At most " + readOnlyQueryRowLimit + " rows come back, the user sees them as a table under the answer.",
     input_schema: {
         type: "object",
         properties: {

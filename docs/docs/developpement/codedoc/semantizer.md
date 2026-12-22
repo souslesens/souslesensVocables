@@ -408,7 +408,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Side    | Module                                         | Role                                                                                                                                                  |
 | ------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Browser | `semantizer/semantizer.js`     | The workflow: step tabs, run buttons, cards of each proposal, graph of each step, decisions sent to the server                                           |
-| Browser | `semantizer/aiMappingBuild.js`         | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
+| Browser | `semantizer/semantizer_OntologyBuild.js`, `semantizer_MappingBuild.js` | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
 | Server  | `bin/semantizer/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database |
@@ -417,11 +417,11 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
 | Server  | `bin/semantizer/database/*` | Schema with the AI keys, key detection, the analysis run when a database is opened (keys, then step 1) |
 | Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, links, mapping |
-| Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `proposeClassStep` |
+| Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal` |
 | Server  | `bin/semantizer/links/*` | Links computed from the keys, properties fitting each link, links proposed again after a decision |
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
-| Server  | `bin/semantizer/stepRoute.js` | The route of steps 2 to 6, streamed progress |
+| Server  | `bin/semantizer/stepRoute.js` | The route of steps 2 to 6, their progress told on the socket |
 | Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI |
 
 ## Workflow

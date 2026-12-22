@@ -11,6 +11,8 @@ import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 // the distinct key values a link added by the user is checked on, enough to tell a key from a coincidence within the
 // timeout of an evidence query
 const keyCheckSampleSize = 1000;
+// a double quote inside a quoted Postgres name is written twice
+const doubleQuoteRegex = /"/g;
 
 // the class label of each class of steps 1 to 3, by lower case label, as the links name them
 function getLinkClassLabels(decidedSemantizer) {
@@ -20,23 +22,32 @@ function getLinkClassLabels(decidedSemantizer) {
     return classLabelByLowerCase;
 }
 
+// the whole name quoted, a dot or a space included: knex ?? would split it at a dot
+function quotePostgresName(name) {
+    const quotedName = '"' + name.replace(doubleQuoteRegex, '""') + '"';
+    return quotedName;
+}
+
 // { matchedText } of the distinct values of a foreign key found in the referenced table, on a sample, or { error } when
 // none is; a query the database stops leaves the key unchecked rather than refused
 async function checkForeignKeyInData(databaseSchema, foreignKey) {
-    // one text value per key, a composite key joined by a separator no value is compared with; ?? binds a quoted name
-    const keyValueSql = foreignKey.columns.map(() => "??::text").join(" || '|' || ");
-    const referencedKeyValueSql = foreignKey.referencedColumns.map(() => "??::text").join(" || '|' || ");
-    const keyCheckTemplate =
+    // one text value per key, a composite key joined by a separator no value is compared with
+    const keyValueTexts = foreignKey.columns.map((column) => quotePostgresName(column) + "::text");
+    const referencedKeyValueTexts = foreignKey.referencedColumns.map((column) => quotePostgresName(column) + "::text");
+    const sql =
         "SELECT COUNT(*) AS sampled_values, COUNT(referenced.key_value) AS found_values FROM (SELECT DISTINCT " +
-        keyValueSql +
-        " AS key_value FROM ?? WHERE ?? IS NOT NULL ORDER BY key_value LIMIT " +
+        keyValueTexts.join(" || '|' || ") +
+        " AS key_value FROM " +
+        quotePostgresName(foreignKey.table) +
+        " WHERE " +
+        quotePostgresName(foreignKey.columns[0]) +
+        " IS NOT NULL ORDER BY key_value LIMIT " +
         keyCheckSampleSize +
         ") AS keyed LEFT JOIN (SELECT DISTINCT " +
-        referencedKeyValueSql +
-        " AS key_value FROM ??) AS referenced ON keyed.key_value = referenced.key_value";
-    const keyCheckBindings = [...foreignKey.columns, foreignKey.table, foreignKey.columns[0], ...foreignKey.referencedColumns, foreignKey.referencedTable];
-    // a schema file has no connection, runReadOnlyQuery tells it
-    const sql = databaseSchema.connection ? databaseSchema.connection.raw(keyCheckTemplate, keyCheckBindings).toQuery() : "";
+        referencedKeyValueTexts.join(" || '|' || ") +
+        " AS key_value FROM " +
+        quotePostgresName(foreignKey.referencedTable) +
+        ") AS referenced ON keyed.key_value = referenced.key_value";
     const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
     const evidence = await runReadOnlyQuery(databaseSchema.connection, clientDriver, sql);
     if (evidence.error) {

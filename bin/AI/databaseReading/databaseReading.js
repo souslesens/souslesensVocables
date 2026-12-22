@@ -255,7 +255,7 @@ async function saveTableInspections(databaseFolder, databaseMeasures, tableInspe
 
 // the measured overlaps as the prompts read them; given pairs to decide ({ id, left, right }), each sharing line starts with
 // the id of its pair
-function getOverlapsText(measuredRelations, isSchemaFile, pairsToDecide) {
+function getColumnMeasuresPromptText(measuredRelations, isSchemaFile, pairsToDecide) {
     const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredRelations;
     const pairIdText = pairsToDecide ? "id of the pair to decide then " : "";
     let overlapsText = "\n## Overlaps measured between candidate columns\n\n";
@@ -300,4 +300,4 @@ function getOverlapsText(measuredRelations, isSchemaFile, pairsToDecide) {
     return overlapsText;
 }
 
-export { getPairKey, indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText };
+export { getPairKey, indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getColumnMeasuresPromptText };

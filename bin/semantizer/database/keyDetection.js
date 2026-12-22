@@ -7,7 +7,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
-import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getOverlapsText } from "../../AI/databaseReading/databaseReading.js";
+import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
@@ -295,7 +295,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         readFileSync(keyDetectionPromptPath, "utf8") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
-        getOverlapsText(measuredRelations, !connection, pairsToDecide);
+        getColumnMeasuresPromptText(measuredRelations, !connection, pairsToDecide);
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));

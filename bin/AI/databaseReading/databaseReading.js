@@ -170,7 +170,7 @@ async function measureLinkCandidates(reading) {
         pairMeasureQueue.push({ pair: pair, pairKey: pairKey, pairIndex: measuredPairKeys.size - 1 });
     }
 
-    // no value to measure a pair on: the links of a schema file are its declared keys
+    // no value to measure a pair on: the relations of a schema file are its declared keys
     let linkCandidates = isSchemaFile ? { pairs: [] } : reading.givenLinkCandidates;
     let linkCandidatesAnswer = null;
     let linkCandidatesModel = null;
@@ -232,7 +232,7 @@ async function measureLinkCandidates(reading) {
     }
     const sharingOverlaps = measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     endStep("pairs", pairsStart, { sharingCount: sharingOverlaps.length, cachedPairCount: cachedOverlapCount });
-    const measuredLinks = {
+    const measuredRelations = {
         linkCandidates: linkCandidates,
         linkCandidatesAnswer: linkCandidatesAnswer,
         linkCandidatesModel: linkCandidatesModel,
@@ -240,7 +240,7 @@ async function measureLinkCandidates(reading) {
         linkCandidatesUsage: linkCandidatesUsage,
         measuredOverlaps: measuredOverlaps,
     };
-    return measuredLinks;
+    return measuredRelations;
 }
 
 // only what was read without error is kept, a failed check is tried again at the next run
@@ -255,14 +255,14 @@ async function saveTableInspections(databaseFolder, databaseMeasures, tableInspe
 
 // the measured overlaps as the prompts read them; given pairs to decide ({ id, left, right }), each sharing line starts with
 // the id of its pair
-function getOverlapsText(measuredLinks, isSchemaFile, pairsToDecide) {
-    const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredLinks;
+function getOverlapsText(measuredRelations, isSchemaFile, pairsToDecide) {
+    const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredRelations;
     const pairIdText = pairsToDecide ? "id of the pair to decide then " : "";
     let overlapsText = "\n## Overlaps measured between candidate columns\n\n";
     if (isSchemaFile) {
         overlapsText = "";
     } else if (linkCandidatesError && measuredOverlaps.length == 0) {
-        overlapsText += "The first reading of the database failed (" + linkCandidatesError + "): no overlap was measured, every link hypothesis without a declared key stays unchecked.\n";
+        overlapsText += "The first reading of the database failed (" + linkCandidatesError + "): no overlap was measured, every relation hypothesis without a declared key stays unchecked.\n";
     } else if (measuredOverlaps.length == 0) {
         overlapsText += "The first reading of the database proposed no pair of columns to measure.\n";
     } else {
@@ -270,7 +270,7 @@ function getOverlapsText(measuredLinks, isSchemaFile, pairsToDecide) {
             overlapsText += "The first reading of the database stopped early (" + linkCandidatesError + "): only the pairs it proposed before are measured.\n";
         }
         overlapsText +=
-            "Pairs of columns proposed as possible links by a first reading of the database, measured before this call. " +
+            "Pairs of columns proposed as possible relations by a first reading of the database, measured before this call. " +
             "Line format: " +
             pairIdText +
             "column = reference: shared distinct values / distinct values of the column / distinct values of the reference, ? when the column could not be counted.\n";

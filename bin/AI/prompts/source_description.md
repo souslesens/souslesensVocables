@@ -13,7 +13,7 @@ One paragraph of 80 to 130 words, in {language}, with three parts in this order.
    • Wrong: "An ontology of works, editions, authors and libraries." Right: "Describes library holdings through the successive forms a work takes, from the text to the copy on a shelf, so that a loan can be traced back to the work it lends."
 
 2. What it answers, one or two sentences
-   • Take the object properties whose domain and range are both classes of the source, and the restrictions inside SubClassOf. Keep the two to four that link the main branches together.
+   • Take the object properties whose domain and range are both classes of the source, and the restrictions inside SubClassOf. Keep the two to four that relate the main branches together.
    • Turn each into the question a user would ask, in the words of the domain, never with the property name: "is edition of" from an edition to a work gives "in which editions was this work published".
    • A class carrying many datatype properties gives "which values are recorded for X".
    • Wrong: "It has the properties hasAuthor and isEditionOf." Right: "It answers who wrote a work, in which editions it came out, and which library holds a copy."
@@ -32,7 +32,7 @@ What not to write
 • No publisher, organisation or author, no standard, sector or use the model itself does not state.
 • Nothing the model does not support. When it says little about a part, write less rather than guess.
 • No absence that is normal for this kind of ontology: no instance, no datatype property, no recorded value, no unit, no concrete product, equipment or process type, no domain-specific type in an upper ontology, nothing that cannot be queried.
-• No judgement of quality or completeness: nothing "named but not detailed", no class lacking properties, definitions or axioms, no deprecated or empty class, no missing link between two things, no remark on the shape of the model (multiple parents, orphan classes, missing labels).
+• No judgement of quality or completeness: nothing "named but not detailed", no class lacking properties, definitions or axioms, no deprecated or empty class, no missing relation between two things, no remark on the shape of the model (multiple parents, orphan classes, missing labels).
 • No OWL vocabulary: class, subclass, restriction, axiom, domain, range, property; no IRI, prefix or property name; no modelling detail such as time-indexed relations.
 • Nothing about the shortened input ("descendants not listed", "and N more", cut definitions), nothing taken from the examples of these instructions, and the imported classes are not described as the source's own.
 • No talk about the description or the model itself ("this description", "the model shows", "according to the definitions"), nothing about the tool or the endpoint that serves the source.

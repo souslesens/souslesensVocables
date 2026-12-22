@@ -1,6 +1,10 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
-import { join } from "path";
-import { aiDatabaseDirectory } from "../aiDatabaseDirectory.js";
+import { join, resolve as resolvePath } from "path";
+
+// per database its generated ontologies and mappings and its measures, per source the chat conversations on it
+const semanticVirtualDBDirectory = resolvePath("data", "semanticVirtualDB");
+// a database or source name made a folder name
+const nonNameCharacterRegex = /[^A-Za-z0-9_-]/g;
 
 // the samples, profiles and overlaps measured on a database, read again by the next runs on it
 const databaseMeasuresFileName = "databaseMeasures.json";
@@ -9,7 +13,7 @@ const databaseMeasuresFileName = "databaseMeasures.json";
 // empty before the first run
 async function readDatabaseMeasures(databaseFolder) {
     try {
-        return JSON.parse(await readFile(join(aiDatabaseDirectory, databaseFolder, databaseMeasuresFileName), "utf8"));
+        return JSON.parse(await readFile(join(semanticVirtualDBDirectory, databaseFolder, databaseMeasuresFileName), "utf8"));
     } catch (readError) {
         // a file cut by a stopped server is counted again rather than blocking every run
         if (readError.code == "ENOENT" || readError instanceof SyntaxError) {
@@ -20,7 +24,7 @@ async function readDatabaseMeasures(databaseFolder) {
 }
 
 async function saveDatabaseMeasures(databaseFolder, databaseMeasures) {
-    const databaseDirectory = join(aiDatabaseDirectory, databaseFolder);
+    const databaseDirectory = join(semanticVirtualDBDirectory, databaseFolder);
     await mkdir(databaseDirectory, { recursive: true });
     // written aside then renamed: a run reading the file never finds it half written
     const temporaryPath = join(databaseDirectory, databaseMeasuresFileName + ".tmp");
@@ -28,4 +32,4 @@ async function saveDatabaseMeasures(databaseFolder, databaseMeasures) {
     await rename(temporaryPath, join(databaseDirectory, databaseMeasuresFileName));
 }
 
-export { readDatabaseMeasures, saveDatabaseMeasures };
+export { semanticVirtualDBDirectory, nonNameCharacterRegex, readDatabaseMeasures, saveDatabaseMeasures };

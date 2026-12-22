@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { join } from "path";
-import { aiDatabaseDirectory, nonNameCharacterRegex } from "./aiDatabaseDirectory.js";
+import { semanticVirtualDBDirectory, nonNameCharacterRegex } from "./databaseReading/databaseMeasures.js";
 
 // a conversation of a chat with an agent, of a kind each tool names, kept with the names of every version it discussed or saved: it reopens from any of them
-const conversationsDirectory = join(aiDatabaseDirectory, "conversations");
+const conversationsDirectory = join(semanticVirtualDBDirectory, "conversations");
 // chosen by the page that started it, the only part of a request that reaches a file name
 const conversationIdRegex = /^[a-z0-9-]{8,64}$/;
 

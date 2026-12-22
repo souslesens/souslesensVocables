@@ -10,18 +10,18 @@ import { hideBin } from "yargs/helpers";
 const legacyFileName = "databaseChecks.json";
 const measuresFileName = "databaseMeasures.json";
 
-const renameMeasuresFiles = (aiDatabaseDirectory, writeMode) => {
-    if (!fs.existsSync(aiDatabaseDirectory)) {
-        console.info(`No ${aiDatabaseDirectory}, nothing to migrate`);
+const renameMeasuresFiles = (semanticVirtualDBDirectory, writeMode) => {
+    if (!fs.existsSync(semanticVirtualDBDirectory)) {
+        console.info(`No ${semanticVirtualDBDirectory}, nothing to migrate`);
         return;
     }
     const legacyPaths = [];
-    for (const databaseFolder of fs.readdirSync(aiDatabaseDirectory)) {
-        const legacyPath = path.join(aiDatabaseDirectory, databaseFolder, legacyFileName);
+    for (const databaseFolder of fs.readdirSync(semanticVirtualDBDirectory)) {
+        const legacyPath = path.join(semanticVirtualDBDirectory, databaseFolder, legacyFileName);
         if (!fs.existsSync(legacyPath)) {
             continue;
         }
-        const measuresPath = path.join(aiDatabaseDirectory, databaseFolder, measuresFileName);
+        const measuresPath = path.join(semanticVirtualDBDirectory, databaseFolder, measuresFileName);
         // measured again by the new server before the migration: the newer file wins, the old one is left for a look
         if (fs.existsSync(measuresPath)) {
             console.warn(`${measuresPath} already exists, ${legacyPath} left as is`);

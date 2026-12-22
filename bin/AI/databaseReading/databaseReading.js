@@ -3,12 +3,12 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import async from "async";
 import * as dbConnector from "../../databases/dbConnector.js";
-import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "./ontology/ontologyAnswer.js";
-import { saveDatabaseChecks } from "./ontology/ontologyRuns.js";
+import { modelMaxOutputTokens, createMessage, getCutAnswerError, getAnswerText, readJsonAnswer } from "../llm/modelAnswer.js";
+import { saveDatabaseChecks } from "./databaseChecks.js";
 import { describeDatabase, getSampleTexts } from "./databaseDescription.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const linkCandidatesPromptPath = join(currentDirectory, "prompts/link_candidates_from_db.md");
+const linkCandidatesPromptPath = join(currentDirectory, "../prompts/link_candidates_from_db.md");
 
 // OpenRouter id, fixed here: the page does not choose the model
 const linkCandidatesModelId = "anthropic/claude-haiku-5.5";
@@ -205,8 +205,9 @@ async function measureLinkCandidates(reading) {
             linkCandidatesAnswer = getAnswerText(candidatesCompletion);
             linkCandidatesError = getCutAnswerError(candidatesCompletion, linkCandidatesAnswer);
             if (!linkCandidatesError) {
-                const candidatesMatch = linkCandidatesAnswer.match(jsonBlockRegex);
-                linkCandidates = JSON.parse(candidatesMatch ? candidatesMatch[1] : linkCandidatesAnswer);
+                const readCandidates = readJsonAnswer(linkCandidatesAnswer);
+                linkCandidates = readCandidates.answer;
+                linkCandidatesError = readCandidates.error || null;
             }
         } catch (candidatesError) {
             linkCandidatesError = "the list of pairs could not be read: " + candidatesError.message;

@@ -1,4 +1,4 @@
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { getTableReading } from "../../../../../bin/AI/aiMappingModeler/tableReading.js";
 import { isSourcePrepared, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";

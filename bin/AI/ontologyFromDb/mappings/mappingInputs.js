@@ -1,9 +1,10 @@
-import { findSourceOntology, getValidatedSource, readDatabaseChecks } from "../ontology/ontologyRuns.js";
+import { findSourceOntology, getValidatedSource } from "../ontology/ontologyRuns.js";
+import { readDatabaseChecks } from "../../databaseReading/databaseChecks.js";
 import { getTermNamespace } from "../ontology/ontologyAnswer.js";
 import { getMappingDocument, getLiteralRangeWarnings, checkMappingRelations } from "./mappingAnswer.js";
-import { getImportedOntologies } from "../ontology/restrictionCheck.js";
-import { getDatatypePropertyIris, getValidatedOntologyModelText } from "../upperOntologyModel.js";
-import { describeDatabase } from "../databaseDescription.js";
+import { getImportedOntologies } from "../../ontologyText/ontologyModelReading.js";
+import { getDatatypePropertyIris, getValidatedOntologyModelText } from "../../ontologyText/upperOntologyModel.js";
+import { describeDatabase } from "../../databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../../remoteCodeRunner.js";
 import { getSchemaDescription } from "../../../databases/dbConnector.js";
 import { databaseModel } from "../../../../model/databases.js";

@@ -2,8 +2,9 @@ import { readFileSync } from "fs";
 import { writeFile } from "fs/promises";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { findSourceRun, readSourceRun, readDatabaseChecks, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { getTermNamespace, getAnswerTurtle } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { findSourceRun, readSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDatabaseChecks } from "../../../../../bin/AI/databaseReading/databaseChecks.js";
+import { getTermNamespace, getAnswerTurtle, ontologyModelId, ontologyReasoningEffort } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
 import {
     searchUpperOntologiesTool,
     getUpperOntologyTermsTool,
@@ -11,8 +12,8 @@ import {
     getUpperOntologyReaders,
     getDatabaseTablesDescriber,
     getReadingToolOutcome,
-    runAgentLoop,
-} from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
+} from "../../../../../bin/AI/agent/readingTools.js";
+import { runAgentLoop } from "../../../../../bin/AI/agent/agentLoop.js";
 import { getTurtleRestrictions, getRestrictionKey, getNotAllowedRestrictionText } from "../../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
 import { readDraftTriples, getGraphAnswer, getGraphChange, updateGraphCheck } from "../../../../../bin/AI/ontologyFromDb/ontology/draftGraph.js";
 
@@ -313,6 +314,8 @@ export default function () {
                 usage: usage,
                 sendProgress: sendProgress,
                 isRequestClosed: () => isRequestClosed,
+                model: ontologyModelId,
+                reasoningEffort: ontologyReasoningEffort,
             });
             if (answerText === null) {
                 return;

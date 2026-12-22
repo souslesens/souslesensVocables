@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { callVocablesFunction } from "../../../remoteCodeRunner.js";
-import { absoluteIriRegex } from "../ontology/ontologyAnswer.js";
-import { getImportedOntologies, getLinkStatuses, getModelLabel } from "../ontology/restrictionCheck.js";
+import { getImportedOntologies, getModelLabel, getTermIri } from "../../ontologyText/ontologyModelReading.js";
+import { getLinkStatuses } from "../ontology/restrictionCheck.js";
 
 // the styles, layers and editor context of a mapping MappingModeler saved for PAZFLOR (data/graphs/mappings_PAZFLOR_ABOX_ALL.json)
 const nodeStyles = {
@@ -52,8 +52,6 @@ const rangesBySqlTypeRegex = [
     [/^date$/, ["xsd:date", "xsd:dateTime", "xsd:string"]],
 ];
 const localNameRegex = /[^/#]+$/;
-const prefixedNameRegex = /^([A-Za-z][\w-]*):(\S+)$/;
-
 // an IRI ending in / or # keeps its whole text as label
 function getIriLocalName(iri) {
     const localNameMatch = iri.match(localNameRegex);
@@ -66,17 +64,6 @@ function getColumnNodeId(table, column) {
         .update(table + "." + column)
         .digest("hex");
     return columnHash.slice(0, columnNodeIdLength);
-}
-
-// a term named as the prompt writes it, a prefixed name of its prefixes, or a full IRI; null for anything else
-function getTermIri(termReference, prefixes) {
-    const reference = String(termReference || "");
-    if (absoluteIriRegex.test(reference)) {
-        return reference;
-    }
-    const prefixedNameMatch = reference.match(prefixedNameRegex);
-    const namespace = prefixedNameMatch && Object.hasOwn(prefixes, prefixedNameMatch[1]) ? prefixes[prefixedNameMatch[1]] : null;
-    return namespace ? namespace + prefixedNameMatch[2] : null;
 }
 
 // what names no table, column, class or property of the inputs is listed in problems, never guessed
@@ -349,4 +336,4 @@ async function checkMappingRelations(checkedRelations, source, userContext) {
     });
 }
 
-export { getTermIri, getMappingDocument, getLiteralRangeWarnings, checkMappingRelations };
+export { getMappingDocument, getLiteralRangeWarnings, checkMappingRelations };

@@ -1,4 +1,4 @@
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { prepareSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";

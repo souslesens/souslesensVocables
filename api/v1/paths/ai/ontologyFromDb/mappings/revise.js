@@ -2,7 +2,8 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { getNewRunTimestamp } from "../../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { ontologyModelId, ontologyReasoningEffort, jsonBlockRegex, toJsonBlock } from "../../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { ontologyModelId, ontologyReasoningEffort, toJsonBlock } from "../../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { jsonBlockRegex } from "../../../../../../bin/AI/llm/modelAnswer.js";
 import { getMappingInputs, checkMappingAnswer } from "../../../../../../bin/AI/ontologyFromDb/mappings/mappingInputs.js";
 import { getMappingName, listSourceMappings, saveMappingVersion } from "../../../../../../bin/AI/ontologyFromDb/mappings/mappingRuns.js";
 import {
@@ -12,8 +13,8 @@ import {
     getUpperOntologyReaders,
     getDatabaseTablesDescriber,
     getReadingToolOutcome,
-    runAgentLoop,
-} from "../../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
+} from "../../../../../../bin/AI/agent/readingTools.js";
+import { runAgentLoop } from "../../../../../../bin/AI/agent/agentLoop.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const revisionPromptPath = join(currentDirectory, "../../../../../../bin/AI/ontologyFromDb/prompts/mapping_revision.md");
@@ -299,6 +300,8 @@ export default function () {
                 usage: usage,
                 sendProgress: sendProgress,
                 isRequestClosed: () => isRequestClosed,
+                model: ontologyModelId,
+                reasoningEffort: ontologyReasoningEffort,
             });
             if (answerText === null) {
                 return;

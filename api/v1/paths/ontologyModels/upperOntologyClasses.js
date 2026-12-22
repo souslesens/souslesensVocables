@@ -1,7 +1,7 @@
 import userManager from "../../../../bin/user.js";
 import { sourceModel } from "../../../../model/sources.js";
-import { getUpperOntologyClassesText } from "../../../../bin/AI/ontologyFromDb/upperOntologyModel.js";
-import { getImportedOntologies } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
+import { getUpperOntologyClassesText } from "../../../../bin/AI/ontologyText/upperOntologyModel.js";
+import { getImportedOntologies } from "../../../../bin/AI/ontologyText/ontologyModelReading.js";
 
 export default function () {
     let operations = {

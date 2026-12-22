@@ -2,25 +2,11 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { findSourceOntology, getNewRunTimestamp, getValidatedSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import {
-    ontologyModelId,
-    ontologyReasoningEffort,
-    modelMaxOutputTokens,
-    jsonBlockRegex,
-    createMessage,
-    getCutAnswerError,
-    getAnswerText,
-} from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { ontologyModelId, ontologyReasoningEffort } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../../bin/AI/llm/modelAnswer.js";
 import { getMappingInputs, checkMappingAnswer } from "../../../../../bin/AI/ontologyFromDb/mappings/mappingInputs.js";
-import {
-    getMappingName,
-    listSourceMappings,
-    saveMappingVersion,
-    deleteMappingVersion,
-    readMappingModelerFile,
-    writeMappingModelerFile,
-    getMappingStatement,
-} from "../../../../../bin/AI/ontologyFromDb/mappings/mappingRuns.js";
+import { getMappingName, listSourceMappings, saveMappingVersion, deleteMappingVersion, getMappingStatement } from "../../../../../bin/AI/ontologyFromDb/mappings/mappingRuns.js";
+import { readMappingModelerFile, writeMappingModelerFile } from "../../../../../bin/mappingModelerFile.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const mappingPromptPath = join(currentDirectory, "../../../../../bin/AI/ontologyFromDb/prompts/mapping_building_from_ontology.md");

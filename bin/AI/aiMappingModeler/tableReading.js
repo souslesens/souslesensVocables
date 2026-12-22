@@ -1,8 +1,8 @@
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { readMappingModelerFile, updateMappingModelerFile } from "../ontologyFromDb/mappings/mappingRuns.js";
-import { createMessage, getAnswerText, getCutAnswerError } from "../ontologyFromDb/ontology/ontologyAnswer.js";
+import { readMappingModelerFile, updateMappingModelerFile } from "../../mappingModelerFile.js";
+import { createMessage, getAnswerText, getCutAnswerError } from "../llm/modelAnswer.js";
 import { getPreparedSource, getNotPreparedError, getTableDescription } from "./sourcePreparation.js";
 import { getEmptySemantizer } from "../../semantizer/semantizerView.js";
 

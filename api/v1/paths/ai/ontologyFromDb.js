@@ -1,8 +1,8 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
+import { nonNameCharacterRegex } from "../../../../bin/AI/llmAnswerFiles.js";
 import {
-    nonNameCharacterRegex,
     runningGenerations,
     lastGenerationEnds,
     getRunName,
@@ -12,31 +12,21 @@ import {
     loadAndCheckTurtle,
     saveRun,
     saveFailedGeneration,
-    readDatabaseChecks,
 } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { readDatabaseChecks } from "../../../../bin/AI/databaseReading/databaseChecks.js";
 import { fixNotAllowedRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionFix.js";
-import {
-    ontologyModelId,
-    ontologyReasoningEffort,
-    modelMaxOutputTokens,
-    jsonBlockRegex,
-    createMessage,
-    getCutAnswerError,
-    getAnswerText,
-    toJsonBlock,
-    getTermNamespace,
-    getAnswerTurtle,
-} from "../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { ontologyModelId, ontologyReasoningEffort, toJsonBlock, getTermNamespace, getAnswerTurtle } from "../../../../bin/AI/ontologyFromDb/ontology/ontologyAnswer.js";
+import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../bin/AI/llm/modelAnswer.js";
 import userManager from "../../../../bin/user.js";
 import * as dbConnector from "../../../../bin/databases/dbConnector.js";
 import { databaseModel } from "../../../../model/databases.js";
 import { sourceModel } from "../../../../model/sources.js";
-import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyFromDb/upperOntologyModel.js";
+import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyText/upperOntologyModel.js";
 import { checkRunRestrictions } from "../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
-import { describeDatabase } from "../../../../bin/AI/ontologyFromDb/databaseDescription.js";
-import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../../../../bin/AI/ontologyFromDb/databaseReading.js";
-import { readSchemaFile } from "../../../../bin/AI/ontologyFromDb/schemaFile.js";
-import { deleteVersionConversations } from "../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
+import { describeDatabase } from "../../../../bin/AI/databaseReading/databaseDescription.js";
+import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../../../../bin/AI/databaseReading/databaseReading.js";
+import { readSchemaFile } from "../../../../bin/databases/schemaFile.js";
+import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const ontologyBuildingPromptPath = join(currentDirectory, "../../../../bin/AI/ontologyFromDb/prompts/ontology_building_from_db.md");

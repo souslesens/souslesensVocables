@@ -2,8 +2,8 @@ import userManager from "../../../../../bin/user.js";
 import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/semantizer/database/databaseSchema.js";
 import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
-import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { deleteVersionConversations } from "../../../../../bin/AI/conversations.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

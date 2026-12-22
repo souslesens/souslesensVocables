@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "fs/promises";
 import { basename, join } from "path";
-import { readSchemaFile } from "../../../../../bin/AI/ontologyFromDb/schemaFile.js";
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { readSchemaFile } from "../../../../../bin/databases/schemaFile.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { readDatabaseSchema, schemaFileDirectory } from "../../../../../bin/semantizer/database/databaseSchema.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 

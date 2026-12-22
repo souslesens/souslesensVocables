@@ -1,5 +1,5 @@
 import SocketManager from "../socketManager.js";
-import { findUserSource } from "../AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../user.js";
 import { databaseAnalysisChannel } from "./database/databaseAnalysis.js";
 import { describeExecutionError } from "../errorText.js";
 

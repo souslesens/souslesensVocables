@@ -1,16 +1,13 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "fs/promises";
-import { join, resolve as resolvePath } from "path";
+import { mkdir, readdir, readFile, rm, writeFile } from "fs/promises";
+import { join } from "path";
 import rdflib from "rdflib";
 import httpProxy from "../../../httpProxy.js";
 import { rdfDataModel } from "../../../../model/rdfData.js";
 import { mainConfigModel } from "../../../../model/mainConfig.js";
-import { sourceModel } from "../../../../model/sources.js";
-import userManager from "../../../user.js";
+import { findUserSource } from "../../../user.js";
+import { llmAnswersDirectory, nonNameCharacterRegex } from "../../llmAnswerFiles.js";
 import { tryCheckRunRestrictions, getNotAllowedRestrictionText } from "./restrictionCheck.js";
 
-// a source has one ontology: <source>_ontology.json in the folder of its database, its graph the draft the generation, the chatbot and the whiteboard write
-const llmAnswersDirectory = resolvePath("data", "semanticVirtualDB");
-const nonNameCharacterRegex = /[^A-Za-z0-9_-]/g;
 const timestampSeparatorRegex = /[:.]/g;
 const trailingSlashRegex = /\/$/;
 const turtleExtension = ".ttl";
@@ -19,9 +16,6 @@ const failedGenerationSuffix = "failedGeneration";
 const validatedTriplesSuffix = "validatedTriples";
 // a draft is small, a batch keeps the SPARQL update far below the request size limits
 const updatedTriplesPerQuery = 200;
-// the samples, profiles and overlaps measured on a database, read again by the next runs on it
-const databaseChecksFileName = "databaseChecks.json";
-
 // the generations running in this server process, by source: a page opened during a run finds it there
 const runningGenerations = {};
 // how the last generation of each source ended, for a page that did not start it
@@ -98,16 +92,6 @@ async function readSourceRun(source) {
         };
     }
     return null;
-}
-
-// the source config of the user, or the HTTP error to answer
-async function findUserSource(req, sourceName) {
-    const userInfo = await userManager.getUser(req.user);
-    const userSources = await sourceModel.getUserSources(userInfo.user);
-    if (!userSources[sourceName]) {
-        return { status: 404, error: sourceName + " not found" };
-    }
-    return { userInfo: userInfo, userSources: userSources, sourceConfig: userSources[sourceName] };
 }
 
 // the source config of the user and its ontology, null before the first generation, or the HTTP error to answer
@@ -226,32 +210,7 @@ function getValidatedTriplesPath(source) {
     return join(llmAnswersDirectory, (source + "_" + validatedTriplesSuffix).replace(nonNameCharacterRegex, "_") + ".nt");
 }
 
-// { inspectionsByTable: { table: { columnNames, sampleTexts, profile } }, overlapsByPairKey: { "a.x=b.y": sharedDistinctValues } },
-// empty before the first run
-async function readDatabaseChecks(databaseFolder) {
-    try {
-        return JSON.parse(await readFile(join(llmAnswersDirectory, databaseFolder, databaseChecksFileName), "utf8"));
-    } catch (readError) {
-        // a file cut by a stopped server is counted again rather than blocking every run
-        if (readError.code == "ENOENT" || readError instanceof SyntaxError) {
-            return { inspectionsByTable: {}, overlapsByPairKey: {} };
-        }
-        throw readError;
-    }
-}
-
-async function saveDatabaseChecks(databaseFolder, databaseChecks) {
-    const databaseAnswersDirectory = join(llmAnswersDirectory, databaseFolder);
-    await mkdir(databaseAnswersDirectory, { recursive: true });
-    // written aside then renamed: a run reading the file never finds it half written
-    const temporaryPath = join(databaseAnswersDirectory, databaseChecksFileName + ".tmp");
-    await writeFile(temporaryPath, JSON.stringify(databaseChecks));
-    await rename(temporaryPath, join(databaseAnswersDirectory, databaseChecksFileName));
-}
-
 export {
-    llmAnswersDirectory,
-    nonNameCharacterRegex,
     trailingSlashRegex,
     runningGenerations,
     lastGenerationEnds,
@@ -262,7 +221,6 @@ export {
     getDraftGraphUri,
     getValidatedTriplesPath,
     readSourceRun,
-    findUserSource,
     findSourceOntology,
     findSourceRun,
     updateGraphTriples,
@@ -271,6 +229,4 @@ export {
     loadAndCheckTurtle,
     saveRun,
     saveFailedGeneration,
-    readDatabaseChecks,
-    saveDatabaseChecks,
 };

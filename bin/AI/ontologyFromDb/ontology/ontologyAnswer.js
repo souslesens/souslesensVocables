@@ -1,61 +1,24 @@
 import { createHash } from "crypto";
 import rdflib from "rdflib";
-import llmClient from "../../llm/llmClient.js";
+import { absoluteIriRegex } from "../../ontologyText/ontologyModelReading.js";
 import Util from "../../../util.js";
-import { wellKnownPrefixes } from "../upperOntologyModel.js";
+import { wellKnownPrefixes } from "../../ontologyText/upperOntologyModel.js";
 
 // the compact JSON answer the ontology prompts ask for, the calls that write it, and its Turtle
 // OpenRouter ids, fixed here: the page does not choose the models
 const ontologyModelId = "anthropic/claude-opus-5.5";
 const ontologyReasoningEffort = "medium";
-// the most OpenRouter lets the Claude 5.5 models write, reasoning included: a run is never cut by a limit of ours
-const modelMaxOutputTokens = 128000;
 const restrictionKinds = ["someValuesFrom", "allValuesFrom", "hasValue", "qualifiedCardinality", "minQualifiedCardinality", "maxQualifiedCardinality"];
 const cardinalityKinds = ["qualifiedCardinality", "minQualifiedCardinality", "maxQualifiedCardinality"];
 const localAnnotationProperties = ["identifyingColumn", "sourceColumn", "interpretationStatus"];
 // XSD local names the prompt allows as datatype property ranges
 const datatypeRanges = ["string", "date", "dateTime", "decimal", "integer", "boolean"];
-const absoluteIriRegex = /^https?:\/\//;
 // the start of the IRIs SousLeSens writes in place of blank nodes, as <_:b123>
 const anonymousNodePrefix = "_:b";
-const jsonBlockRegex = /```json[ \t]*\r?\n([\s\S]*?)```/;
-
-// llmClient.createMessage as a promise, its token usage added to the given counter
-function createMessage(messageParams, usageCounter) {
-    return new Promise((resolve, reject) => {
-        llmClient.createMessage(messageParams, function (error, completion) {
-            if (error) {
-                return reject(error);
-            }
-            usageCounter.input_tokens += completion.usage?.input_tokens ?? 0;
-            usageCounter.output_tokens += completion.usage?.output_tokens ?? 0;
-            resolve(completion);
-        });
-    });
-}
-
-// an answer stopped by the output limit, in words a reader of the page understands; null when the answer is whole
-function getCutAnswerError(completion, answerText) {
-    if (completion?.stop_reason != "max_tokens") {
-        return null;
-    }
-    const outputTokens = completion.usage?.output_tokens ?? 0;
-    if (!answerText) {
-        return "the model spent its whole output limit (" + outputTokens + " tokens) reasoning and wrote no answer";
-    }
-    return "the model reached its output limit (" + outputTokens + " tokens) before finishing its answer, after " + answerText.length + " characters";
-}
-
 // the JSON block a saved answer holds, read back with jsonBlockRegex
 function toJsonBlock(value) {
     const jsonBlock = "```json\n" + JSON.stringify(value, null, 2) + "\n```";
     return jsonBlock;
-}
-
-function getAnswerText(completion) {
-    const textBlocks = completion ? completion.content.filter((block) => block.type == "text") : [];
-    const answerTexts = textBlocks.map((block) => block.text);
-    return answerTexts.join("\n");
 }
 
 // the IRIs of the terms are built on baseUri, which may differ from the graph
@@ -217,11 +180,6 @@ function getAnswerTurtle(ontologyAnswer, source, sourceConfig, termNamespace, up
 export {
     ontologyModelId,
     ontologyReasoningEffort,
-    modelMaxOutputTokens,
-    jsonBlockRegex,
-    createMessage,
-    getCutAnswerError,
-    getAnswerText,
     toJsonBlock,
     restrictionKinds,
     cardinalityKinds,
@@ -229,7 +187,6 @@ export {
     datatypeRanges,
     getTermNamespace,
     getLocalName,
-    absoluteIriRegex,
     anonymousNodePrefix,
     getRestrictionNodeKey,
     getAnswerTurtle,

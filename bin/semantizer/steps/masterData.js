@@ -1,5 +1,6 @@
 import { join } from "path";
-import { promptsDirectory, askKeyModel, readText, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
 import { readPromptWithSkillRules } from "../../AI/skills/skills.js";
 import { describeDatabaseForProposals } from "../database/databaseSchema.js";

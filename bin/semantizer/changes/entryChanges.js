@@ -1,6 +1,6 @@
 import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerView.js";
 import { hasClassPerReading, getDefaultReading } from "../classes/classReadings.js";
-import { readText } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { getClassSource } from "../classes/classClassification.js";
 
 const entryChangeNames = ["add_reading", "undo_decision", "remove_entry", "split_entry"];

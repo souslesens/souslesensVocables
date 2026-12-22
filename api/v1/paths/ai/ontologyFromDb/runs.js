@@ -9,7 +9,7 @@ import {
     getRunProblems,
 } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { readDraftTriples, getGraphHash, updateGraphCheck } from "../../../../../bin/AI/ontologyFromDb/ontology/draftGraph.js";
-import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
+import { deleteVersionConversations } from "../../../../../bin/AI/conversations.js";
 
 export default function () {
     let operations = {

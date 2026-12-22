@@ -3,9 +3,10 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { createMessage, getAnswerText, getCutAnswerError, restrictionKinds, cardinalityKinds } from "../ontologyFromDb/ontology/ontologyAnswer.js";
-import { getPairProperties, getModelLabel } from "../ontologyFromDb/ontology/restrictionCheck.js";
-import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
+import { createMessage, getAnswerText, getCutAnswerError } from "../llm/modelAnswer.js";
+import { restrictionKinds, cardinalityKinds } from "../ontologyFromDb/ontology/ontologyAnswer.js";
+import { getPairProperties, getModelLabel } from "../ontologyText/ontologyModelReading.js";
+import { getTermIri } from "../ontologyText/ontologyModelReading.js";
 import { callVocablesFunction, setRunnerSource } from "../../remoteCodeRunner.js";
 import { getPreparedSource, getTableDescription } from "./sourcePreparation.js";
 import { getKnownTableReading, getTableReadingText } from "./tableReading.js";

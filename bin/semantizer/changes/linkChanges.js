@@ -1,11 +1,11 @@
 import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId } from "../semantizerView.js";
 import { databaseModel } from "../../../model/databases.js";
 import { runEvidenceQuery } from "../evidence.js";
-import { readText } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./entryChanges.js";
 import { toStoredLink, getLinkIdentityKey, toStoredLinkOption } from "../links/linkComputation.js";
 import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, getPropertySource } from "../links/linkProperties.js";
-import { getTermIri } from "../../AI/ontologyFromDb/mappings/mappingAnswer.js";
+import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 
 // a double quote inside a quoted Postgres name is written twice
 const doubleQuoteRegex = /"/g;

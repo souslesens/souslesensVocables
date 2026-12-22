@@ -1,4 +1,4 @@
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { judgeImplicitObject } from "../../../../../bin/AI/aiMappingModeler/columnRestrictionSuggestion.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 

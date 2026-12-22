@@ -1,4 +1,4 @@
-import { readMappingModelerFile, updateMappingModelerFile } from "../AI/ontologyFromDb/mappings/mappingRuns.js";
+import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
 import { getEmptySemantizer, hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
 
 // per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }; the suggestions read its keys

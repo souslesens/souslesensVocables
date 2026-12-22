@@ -2,8 +2,8 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { createMessage, getAnswerText, getCutAnswerError } from "../ontologyFromDb/ontology/ontologyAnswer.js";
-import { getTermIri } from "../ontologyFromDb/mappings/mappingAnswer.js";
+import { createMessage, getAnswerText, getCutAnswerError } from "../llm/modelAnswer.js";
+import { getTermIri } from "../ontologyText/ontologyModelReading.js";
 import { getPreparedSource, getTableDescription, getTableKeys, readColumnSample } from "./sourcePreparation.js";
 import { getKnownTableReading, getTableReadingText } from "./tableReading.js";
 

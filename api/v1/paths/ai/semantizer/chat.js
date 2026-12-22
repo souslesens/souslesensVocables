@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { databaseModel } from "../../../../../model/databases.js";
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { getDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { describeKeyedDatabase, readDatabaseSchema } from "../../../../../bin/semantizer/database/databaseSchema.js";
 import { semantizerModelId } from "../../../../../bin/semantizer/semantizerModel.js";
@@ -10,9 +10,10 @@ import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerVi
 import { runEvidenceQuery, runSqlTool } from "../../../../../bin/semantizer/evidence.js";
 import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
-import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
+import { runAgentLoop } from "../../../../../bin/AI/agent/agentLoop.js";
+import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/agent/readingTools.js";
 import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/semantizer/links/linkProperties.js";
-import { getModelLabel } from "../../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
+import { getModelLabel } from "../../../../../bin/AI/ontologyText/ontologyModelReading.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));

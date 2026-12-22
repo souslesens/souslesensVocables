@@ -1,12 +1,12 @@
 import { join, dirname, basename } from "path";
 import { fileURLToPath } from "url";
-import { readMappingModelerFile } from "../../AI/ontologyFromDb/mappings/mappingRuns.js";
+import { readMappingModelerFile } from "../../mappingModelerFile.js";
 import { readFile } from "fs/promises";
-import { readSchemaFile } from "../../AI/ontologyFromDb/schemaFile.js";
+import { readSchemaFile } from "../../databases/schemaFile.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getSchemaDescription } from "../../databases/dbConnector.js";
-import { indexSchemaColumns } from "../../AI/ontologyFromDb/databaseReading.js";
-import { describeDatabase } from "../../AI/ontologyFromDb/databaseDescription.js";
+import { indexSchemaColumns } from "../../AI/databaseReading/databaseReading.js";
+import { describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 
 // per source, the SQL schema files its mapping reads in place of a database, as data/CSV holds its CSV files
 const schemaFileDirectory = join(dirname(fileURLToPath(import.meta.url)), "../../../data/schemaFile");

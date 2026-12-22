@@ -1,12 +1,13 @@
 import { join } from "path";
 import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
-import { getSampleTexts, describeDatabase } from "../../AI/ontologyFromDb/databaseDescription.js";
+import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readFileSync } from "fs";
 import { describeKeyedDatabase, readDatabaseSchema } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
-import { nonNameCharacterRegex, readDatabaseChecks } from "../../AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getOverlapsText } from "../../AI/ontologyFromDb/databaseReading.js";
+import { nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
+import { readDatabaseChecks } from "../../AI/databaseReading/databaseChecks.js";
+import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getOverlapsText } from "../../AI/databaseReading/databaseReading.js";
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 

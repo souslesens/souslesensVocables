@@ -1,4 +1,4 @@
-import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
 import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 

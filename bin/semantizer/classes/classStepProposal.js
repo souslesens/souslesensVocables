@@ -1,4 +1,4 @@
-import { readText } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerView.js";
 import { runEvidenceQuery, getEvidenceText } from "../evidence.js";
 import { getDefaultReading, hasClassPerReading } from "./classReadings.js";

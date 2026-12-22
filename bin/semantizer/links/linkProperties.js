@@ -1,8 +1,9 @@
 import { join } from "path";
-import { promptsDirectory, readText, askKeyModel } from "../semantizerModel.js";
+import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption } from "../semantizerView.js";
 import { readFittingPropertiesByClassPair } from "../../AI/aiMappingModeler/columnRestrictionSuggestion.js";
-import { getTermIri } from "../../AI/ontologyFromDb/mappings/mappingAnswer.js";
+import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { describeLinkEvidence } from "./linkComputation.js";
 import { readFileSync } from "fs";
 

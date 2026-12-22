@@ -1,7 +1,8 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { ontologyModelId, ontologyReasoningEffort, modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText, toJsonBlock } from "./ontologyAnswer.js";
+import { ontologyModelId, ontologyReasoningEffort, toJsonBlock } from "./ontologyAnswer.js";
+import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../llm/modelAnswer.js";
 import { getNotAllowedRestrictionText } from "./restrictionCheck.js";
 
 // the second turn of a generation: the model picks, for each refused restriction, a property among those that fit, or its removal

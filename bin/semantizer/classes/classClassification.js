@@ -1,5 +1,6 @@
 import { join } from "path";
-import { promptsDirectory, readText, askKeyModel } from "../semantizerModel.js";
+import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { readClassAnswer } from "../../AI/aiMappingModeler/columnClassSuggestion.js";
 import { findByLabel } from "../semantizerView.js";
 import { readFileSync } from "fs";

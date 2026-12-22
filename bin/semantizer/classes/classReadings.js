@@ -1,8 +1,9 @@
 import { join } from "path";
-import { promptsDirectory, readText, semantizerModelId, readJsonAnswer } from "../semantizerModel.js";
+import { promptsDirectory, semantizerModelId } from "../semantizerModel.js";
+import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
 import { readFileSync } from "fs";
 import { getEvidenceText, runEvidenceQuery, runSqlTool } from "../evidence.js";
-import { runAgentLoop } from "../../AI/ontologyFromDb/revision/revisionAgent.js";
+import { runAgentLoop } from "../../AI/agent/agentLoop.js";
 
 const maxReadings = 3;
 

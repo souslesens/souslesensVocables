@@ -1,8 +1,9 @@
 import { join } from "path";
-import { promptsDirectory, readText, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { getTableOfColumn, assignIds, getDecidedSemantizer, getClassStepViews, getMappedClasses, getClassIds } from "../semantizerView.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
-import { getSampleTexts } from "../../AI/ontologyFromDb/databaseDescription.js";
+import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { readFileSync } from "fs";
 import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";

@@ -1,4 +1,5 @@
-import { findUserSource, runningGenerations } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { findUserSource } from "../../../../../bin/user.js";
+import { runningGenerations } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 
 export default function () {
     let operations = {

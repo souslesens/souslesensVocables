@@ -1,4 +1,4 @@
-import { readSchemaFile } from "../../bin/AI/ontologyFromDb/schemaFile.js";
+import { readSchemaFile } from "../../bin/databases/schemaFile.js";
 
 const pgDumpSchema = `
 --

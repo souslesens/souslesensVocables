@@ -1,13 +1,11 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { join } from "path";
-import { llmAnswersDirectory, nonNameCharacterRegex } from "../ontology/ontologyRuns.js";
+import { llmAnswersDirectory, nonNameCharacterRegex } from "./llmAnswerFiles.js";
 
-// a conversation with a revision agent, kept with the names of every version it discussed or saved: it reopens from any of them
+// a conversation of a chat with an agent, of a kind each tool names, kept with the names of every version it discussed or saved: it reopens from any of them
 const conversationsDirectory = join(llmAnswersDirectory, "conversations");
 // chosen by the page that started it, the only part of a request that reaches a file name
 const conversationIdRegex = /^[a-z0-9-]{8,64}$/;
-// masterData: the conversations of Semantizer about the master data guess of a database, its id as version name
-const conversationKinds = ["ontology", "mapping", "masterData"];
 
 function getSourceConversationsDirectory(source) {
     return join(conversationsDirectory, source.replace(nonNameCharacterRegex, "_"));
@@ -66,4 +64,4 @@ async function deleteVersionConversations(source, kind, versionName) {
     }
 }
 
-export { conversationIdRegex, conversationKinds, listVersionConversations, saveConversation, deleteVersionConversations };
+export { conversationIdRegex, listVersionConversations, saveConversation, deleteVersionConversations };

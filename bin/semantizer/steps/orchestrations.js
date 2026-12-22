@@ -1,5 +1,6 @@
 import { join } from "path";
-import { promptsDirectory, readText, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, findByLabel, getDecidedSemantizer, getClassStepViews } from "../semantizerView.js";
 import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
 import { describeDecidedMasterData, getProposalPhaseStep, readProposedItems } from "../classes/classStepProposal.js";

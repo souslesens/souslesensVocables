@@ -81,7 +81,25 @@ function getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspecti
 // the database only, each measured as soon as it is known; reading.endStep(step, start, details) and reading.sendProgress
 // tell the progress, steps "profiles", "linkCandidates" and "pairs"
 async function measureLinkCandidates(reading) {
-    const { connection, clientDriver, columnsByTable, columnsByQualifiedName, tableInspections, databaseMeasures, isSchemaFile, stopSignal, sendProgress, endStep } = reading;
+    const profilesDone = profileTables(reading);
+    const pairMeasures = startPairMeasures(reading, profilesDone);
+    const candidatesReading = await readLinkCandidates(reading, pairMeasures);
+    await profilesDone;
+    await endPairMeasures(reading, pairMeasures);
+    const measuredLinkCandidates = {
+        linkCandidates: candidatesReading.linkCandidates,
+        linkCandidatesAnswer: candidatesReading.linkCandidatesAnswer,
+        linkCandidatesModel: candidatesReading.linkCandidatesModel,
+        linkCandidatesError: candidatesReading.linkCandidatesError,
+        linkCandidatesUsage: candidatesReading.linkCandidatesUsage,
+        measuredOverlaps: pairMeasures.measuredOverlaps,
+    };
+    return measuredLinkCandidates;
+}
+
+// the profile of each table not profiled by an earlier run, a few tables at once; resolves when every table is done
+function profileTables(reading) {
+    const { connection, clientDriver, columnsByTable, tableInspections, isSchemaFile, stopSignal, sendProgress, endStep } = reading;
     const tableNames = Object.keys(columnsByTable);
     let profiledTableCount = 0;
     let cachedProfileCount = 0;
@@ -105,79 +123,104 @@ async function measureLinkCandidates(reading) {
             sendProgress({ type: "progress", step: "profiles", done: profiledTableCount, total: tableNames.length, item: tableName });
         })
         .then(() => endStep("profiles", reading.preparationStart, { cachedTableCount: cachedProfileCount }));
+    return profilesDone;
+}
 
-    // a pair and its reverse are one measure; a pair is measured as soon as it is known, while the model still writes the next ones
-    const distinctCountOf = (column) => tableInspections[column.table_name].profile?.columnsByName[column.column_name]?.distinctCount;
-    const measuredPairKeys = new Set();
-    // indexed by the order the pairs were proposed in, so the prompt lists them the same way at every run
-    const measuredOverlaps = [];
-    let measuredPairCount = 0;
-    let cachedOverlapCount = 0;
-    const pairsStart = Date.now();
-    sendProgress({ type: "stepStart", step: "pairs" });
-    const pairMeasureQueue = async.queue(async function ({ pair, pairKey, pairIndex }) {
-        if (stopSignal.aborted) {
+// the queue measuring each pair as soon as it is queued, while the model still writes the next ones, paused until the
+// profiles are done: both at once saturate a postgres server
+function startPairMeasures(reading, profilesDone) {
+    const pairMeasures = {
+        measuredPairKeys: new Set(),
+        // indexed by the order the pairs were proposed in, so the prompt lists them the same way at every run
+        measuredOverlaps: [],
+        measuredPairCount: 0,
+        cachedOverlapCount: 0,
+        pairsStart: Date.now(),
+        queue: null,
+    };
+    reading.sendProgress({ type: "stepStart", step: "pairs" });
+    pairMeasures.queue = async.queue(async function ({ pair, pairKey, pairIndex }) {
+        if (reading.stopSignal.aborted) {
             return;
         }
-        const measuredOverlap = { left: pair.left, right: pair.right };
-        const leftColumn = columnsByQualifiedName.get(pair.left);
-        const rightColumn = columnsByQualifiedName.get(pair.right);
-        if (!leftColumn || !rightColumn) {
-            measuredOverlap.error = "unknown column";
-        } else {
-            // the distinct values of each column come from the profiles, one query per pair is left
-            measuredOverlap.leftDistinctValues = distinctCountOf(leftColumn);
-            measuredOverlap.rightDistinctValues = distinctCountOf(rightColumn);
-            const cachedSharedValues = databaseMeasures.overlapsByPairKey[pairKey];
-            if (cachedSharedValues !== undefined) {
-                measuredOverlap.sharedDistinctValues = cachedSharedValues;
-                cachedOverlapCount++;
-            } else {
-                try {
-                    measuredOverlap.sharedDistinctValues = await dbConnector.getSharedDistinctValueCount(
-                        connection,
-                        clientDriver,
-                        leftColumn.table_name,
-                        leftColumn.column_name,
-                        rightColumn.table_name,
-                        rightColumn.column_name,
-                    );
-                    databaseMeasures.overlapsByPairKey[pairKey] = measuredOverlap.sharedDistinctValues;
-                } catch (overlapError) {
-                    measuredOverlap.error = overlapError.message;
-                }
-            }
-        }
-        measuredOverlaps[pairIndex] = measuredOverlap;
-        measuredPairCount++;
-        sendProgress({ type: "progress", step: "pairs", done: measuredPairCount, total: measuredPairKeys.size, item: pair.left + " = " + pair.right });
+        pairMeasures.measuredOverlaps[pairIndex] = await measurePairOverlap(reading, pairMeasures, pair, pairKey);
+        pairMeasures.measuredPairCount++;
+        const pairText = pair.left + " = " + pair.right;
+        reading.sendProgress({ type: "progress", step: "pairs", done: pairMeasures.measuredPairCount, total: pairMeasures.measuredPairKeys.size, item: pairText });
     }, parallelCheckCount);
-    // the measures wait for the profiles: both at once saturate a postgres server
-    pairMeasureQueue.pause();
+    pairMeasures.queue.pause();
     // resumed on a failure too: the failure is met where profilesDone is awaited
-    const resumePairMeasures = () => pairMeasureQueue.resume();
-    profilesDone.then(resumePairMeasures, resumePairMeasures);
-    function queuePairMeasure(pair) {
-        // the answer of a model may hold a pair of another shape
-        if (!pair || typeof pair.left != "string" || typeof pair.right != "string") {
-            return;
-        }
-        const pairKey = getPairKey(pair.left, pair.right);
-        if (measuredPairKeys.has(pairKey) || measuredPairKeys.size >= maxMeasuredPairs) {
-            return;
-        }
-        measuredPairKeys.add(pairKey);
-        pairMeasureQueue.push({ pair: pair, pairKey: pairKey, pairIndex: measuredPairKeys.size - 1 });
-    }
+    profilesDone.then(
+        () => pairMeasures.queue.resume(),
+        () => pairMeasures.queue.resume(),
+    );
+    return pairMeasures;
+}
 
-    // no value to measure a pair on: the relations of a schema file are its declared keys
-    let linkCandidates = isSchemaFile ? { pairs: [] } : reading.givenLinkCandidates;
-    let linkCandidatesAnswer = null;
-    let linkCandidatesModel = null;
-    let linkCandidatesError = null;
-    const linkCandidatesUsage = { input_tokens: 0, output_tokens: 0 };
+// a pair and its reverse are one measure, at most maxMeasuredPairs of them
+function queuePairMeasure(pairMeasures, pair) {
+    // the answer of a model may hold a pair of another shape
+    if (!pair || typeof pair.left != "string" || typeof pair.right != "string") {
+        return;
+    }
+    const pairKey = getPairKey(pair.left, pair.right);
+    if (pairMeasures.measuredPairKeys.has(pairKey) || pairMeasures.measuredPairKeys.size >= maxMeasuredPairs) {
+        return;
+    }
+    pairMeasures.measuredPairKeys.add(pairKey);
+    pairMeasures.queue.push({ pair: pair, pairKey: pairKey, pairIndex: pairMeasures.measuredPairKeys.size - 1 });
+}
+
+// { left, right, leftDistinctValues, rightDistinctValues, sharedDistinctValues } or with an error; the distinct values of
+// each column come from the profiles, one query per pair is left, its count kept in the database measures
+async function measurePairOverlap(reading, pairMeasures, pair, pairKey) {
+    const { connection, clientDriver, columnsByQualifiedName, tableInspections, databaseMeasures } = reading;
+    const measuredOverlap = { left: pair.left, right: pair.right };
+    const leftColumn = columnsByQualifiedName.get(pair.left);
+    const rightColumn = columnsByQualifiedName.get(pair.right);
+    if (!leftColumn || !rightColumn) {
+        measuredOverlap.error = "unknown column";
+        return measuredOverlap;
+    }
+    measuredOverlap.leftDistinctValues = tableInspections[leftColumn.table_name].profile?.columnsByName[leftColumn.column_name]?.distinctCount;
+    measuredOverlap.rightDistinctValues = tableInspections[rightColumn.table_name].profile?.columnsByName[rightColumn.column_name]?.distinctCount;
+    const cachedSharedValues = databaseMeasures.overlapsByPairKey[pairKey];
+    if (cachedSharedValues !== undefined) {
+        measuredOverlap.sharedDistinctValues = cachedSharedValues;
+        pairMeasures.cachedOverlapCount++;
+        return measuredOverlap;
+    }
+    try {
+        measuredOverlap.sharedDistinctValues = await dbConnector.getSharedDistinctValueCount(
+            connection,
+            clientDriver,
+            leftColumn.table_name,
+            leftColumn.column_name,
+            rightColumn.table_name,
+            rightColumn.column_name,
+        );
+        databaseMeasures.overlapsByPairKey[pairKey] = measuredOverlap.sharedDistinctValues;
+    } catch (overlapError) {
+        measuredOverlap.error = overlapError.message;
+    }
+    return measuredOverlap;
+}
+
+// { linkCandidates, linkCandidatesAnswer, linkCandidatesModel, linkCandidatesError, linkCandidatesUsage }: the pairs given by
+// the caller, none for a schema file, otherwise those the model writes, each queued as soon as the stream holds it whole,
+// then those of the final answer the stream missed
+async function readLinkCandidates(reading, pairMeasures) {
+    const { isSchemaFile, stopSignal, sendProgress, endStep } = reading;
+    const candidatesReading = {
+        // no value to measure a pair on: the relations of a schema file are its declared keys
+        linkCandidates: isSchemaFile ? { pairs: [] } : reading.givenLinkCandidates,
+        linkCandidatesAnswer: null,
+        linkCandidatesModel: null,
+        linkCandidatesError: null,
+        linkCandidatesUsage: { input_tokens: 0, output_tokens: 0 },
+    };
     const linkCandidatesStart = Date.now();
-    if (!linkCandidates) {
+    if (!candidatesReading.linkCandidates) {
         sendProgress({ type: "stepStart", step: "linkCandidates", model: linkCandidatesModelId });
         let streamedCandidatesText = "";
         let pairScanPosition = 0;
@@ -194,53 +237,47 @@ async function measureLinkCandidates(reading) {
                     const unscannedText = streamedCandidatesText.slice(pairScanPosition);
                     let scannedLength = 0;
                     for (const pairMatch of unscannedText.matchAll(streamedPairRegex)) {
-                        queuePairMeasure({ left: pairMatch[1], right: pairMatch[2] });
+                        queuePairMeasure(pairMeasures, { left: pairMatch[1], right: pairMatch[2] });
                         scannedLength = pairMatch.index + pairMatch[0].length;
                     }
                     pairScanPosition += scannedLength;
                 },
             };
-            const candidatesCompletion = await createMessage(candidatesMessage, linkCandidatesUsage);
-            linkCandidatesModel = candidatesCompletion.model;
-            linkCandidatesAnswer = getAnswerText(candidatesCompletion);
-            linkCandidatesError = getCutAnswerError(candidatesCompletion, linkCandidatesAnswer);
-            if (!linkCandidatesError) {
-                const readCandidates = readJsonAnswer(linkCandidatesAnswer);
-                linkCandidates = readCandidates.answer;
-                linkCandidatesError = readCandidates.error || null;
+            const candidatesCompletion = await createMessage(candidatesMessage, candidatesReading.linkCandidatesUsage);
+            candidatesReading.linkCandidatesModel = candidatesCompletion.model;
+            candidatesReading.linkCandidatesAnswer = getAnswerText(candidatesCompletion);
+            candidatesReading.linkCandidatesError = getCutAnswerError(candidatesCompletion, candidatesReading.linkCandidatesAnswer);
+            if (!candidatesReading.linkCandidatesError) {
+                const readCandidates = readJsonAnswer(candidatesReading.linkCandidatesAnswer);
+                candidatesReading.linkCandidates = readCandidates.answer;
+                candidatesReading.linkCandidatesError = readCandidates.error || null;
             }
         } catch (candidatesError) {
-            linkCandidatesError = "the list of pairs could not be read: " + candidatesError.message;
+            candidatesReading.linkCandidatesError = "the list of pairs could not be read: " + candidatesError.message;
         }
     }
-    if (!linkCandidatesError && !Array.isArray(linkCandidates?.pairs)) {
-        linkCandidatesError = "the link candidates hold no pairs array";
+    if (!candidatesReading.linkCandidatesError && !Array.isArray(candidatesReading.linkCandidates?.pairs)) {
+        candidatesReading.linkCandidatesError = "the link candidates hold no pairs array";
     }
-    if (linkCandidatesError) {
-        console.warn("[ai/databaseReading] link candidates: " + linkCandidatesError);
+    if (candidatesReading.linkCandidatesError) {
+        console.warn("[ai/databaseReading] link candidates: " + candidatesReading.linkCandidatesError);
     }
-    endStep("linkCandidates", linkCandidatesStart, { pairCount: linkCandidates?.pairs?.length ?? measuredPairKeys.size, error: linkCandidatesError, isStopped: stopSignal.aborted });
-
+    const pairCount = candidatesReading.linkCandidates?.pairs?.length ?? pairMeasures.measuredPairKeys.size;
+    endStep("linkCandidates", linkCandidatesStart, { pairCount: pairCount, error: candidatesReading.linkCandidatesError, isStopped: stopSignal.aborted });
     // pairs given by the caller, or written in a shape the streamed reading missed
-    if (Array.isArray(linkCandidates?.pairs)) {
-        linkCandidates.pairs.forEach(queuePairMeasure);
+    if (Array.isArray(candidatesReading.linkCandidates?.pairs)) {
+        candidatesReading.linkCandidates.pairs.forEach((pair) => queuePairMeasure(pairMeasures, pair));
     }
-    await profilesDone;
+    return candidatesReading;
+}
+
+async function endPairMeasures(reading, pairMeasures) {
     // drain() never resolves on a queue that is already idle
-    if (!pairMeasureQueue.idle()) {
-        await pairMeasureQueue.drain();
+    if (!pairMeasures.queue.idle()) {
+        await pairMeasures.queue.drain();
     }
-    const sharingOverlaps = measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
-    endStep("pairs", pairsStart, { sharingCount: sharingOverlaps.length, cachedPairCount: cachedOverlapCount });
-    const measuredLinkCandidates = {
-        linkCandidates: linkCandidates,
-        linkCandidatesAnswer: linkCandidatesAnswer,
-        linkCandidatesModel: linkCandidatesModel,
-        linkCandidatesError: linkCandidatesError,
-        linkCandidatesUsage: linkCandidatesUsage,
-        measuredOverlaps: measuredOverlaps,
-    };
-    return measuredLinkCandidates;
+    const sharingOverlaps = pairMeasures.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
+    reading.endStep("pairs", pairMeasures.pairsStart, { sharingCount: sharingOverlaps.length, cachedPairCount: pairMeasures.cachedOverlapCount });
 }
 
 // only what was read without error is kept, a failed check is tried again at the next run

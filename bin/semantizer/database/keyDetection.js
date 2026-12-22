@@ -1,5 +1,5 @@
 import { join } from "path";
-import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readFileSync } from "fs";
@@ -130,7 +130,7 @@ async function readRepeatedIdentifiers(connection, clientDriver, primaryKeys, co
         return repeatTexts;
     }
     for (const [primaryKeyIndex, primaryKey] of primaryKeys.entries()) {
-        tellStep("AI keys 3/6: checking the repeated values of the identifiers, table " + (primaryKeyIndex + 1) + "/" + primaryKeys.length);
+        tellStep("Database analysis 3/6: checking the repeated values of the identifiers, table " + (primaryKeyIndex + 1) + "/" + primaryKeys.length);
         const identifierColumn = primaryKey.columns[0];
         const profile = tableInspections[primaryKey.table]?.profile;
         const columnProfile = profile?.columnsByName[identifierColumn];
@@ -196,10 +196,10 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
 // failed: the keys are kept without groups, asked again at the next server start
 async function suggestTableGroups(database, schema, columnsByTable, tableInspections, proposedKeys, tellStep) {
     const tableGroupsPrompt = readFileSync(tableGroupsPromptPath, "utf8") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
-    tellStep("AI keys 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
-    const groupsAnswer = await askKeyModel(tableGroupsPrompt);
+    tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
+    const groupsAnswer = await askSemantizerModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
-        console.warn("[aiMappingModeler/databaseAnalysis] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
+        console.warn("[semantizer/databaseAnalysis] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
         return null;
     }
     const answeredGroups = Array.isArray(groupsAnswer.answer?.tableGroups) ? groupsAnswer.answer.tableGroups : [];
@@ -221,7 +221,7 @@ async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const databaseFolder = database.database.replace(nonNameCharacterRegex, "_");
     const databaseChecks = await readDatabaseChecks(databaseFolder);
-    tellStep("AI keys 1/6: reading the samples of " + Object.keys(columnsByTable).length + " tables");
+    tellStep("Database analysis 1/6: reading the samples of " + Object.keys(columnsByTable).length + " tables");
     const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, !connection, neverStopped);
     const databaseSamples = { database, connection, schema, clientDriver, databaseFolder, databaseChecks, columnsByTable, columnsByQualifiedName, tableInspections };
     return databaseSamples;
@@ -244,7 +244,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         const modelText = readingProgress.isModelProposingLinks ? ", the model proposes links" : "";
         const tablesText = readingProgress.profiledTableCount + "/" + tableCount + " tables profiled";
         const pairsText = readingProgress.measuredPairCount + "/" + readingProgress.proposedPairCount + " pairs measured";
-        const readingText = "AI keys 1/6: reading the database, " + tablesText + ", " + pairsText + modelText;
+        const readingText = "Database analysis 1/6: reading the database, " + tablesText + ", " + pairsText + modelText;
         tellStep(readingText);
     };
     const tellReadingProgress = function (progressEvent) {
@@ -287,7 +287,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[aiMappingModeler/databaseAnalysis] database checks not saved: " + writeError.message);
+        console.warn("[semantizer/databaseAnalysis] database checks not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredLinks.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
@@ -299,8 +299,8 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));
-    tellStep("AI keys 2/6: the model decides the identifiers of " + tablesToDecide.length + " tables and " + pairsToDecide.length + " pairs, about a minute");
-    const keyAnswer = await askKeyModel(keyPrompt);
+    tellStep("Database analysis 2/6: the model decides the identifiers of " + tablesToDecide.length + " tables and " + pairsToDecide.length + " pairs, about a minute");
+    const keyAnswer = await askSemantizerModel(keyPrompt);
     if (keyAnswer.error) {
         return { error: keyAnswer.error };
     }
@@ -320,8 +320,8 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             "\nPairs:\n" +
             (undecidedPairLines.length > 0 ? undecidedPairLines.join("\n") : "none") +
             "\n";
-        tellStep("AI keys 2/6: asking the model again for " + firstUndecidedTables.length + " tables and " + firstUndecidedPairs.length + " pairs left out");
-        const missingAnswer = await askKeyModel(missingDecisionsPrompt);
+        tellStep("Database analysis 2/6: asking the model again for " + firstUndecidedTables.length + " tables and " + firstUndecidedPairs.length + " pairs left out");
+        const missingAnswer = await askSemantizerModel(missingDecisionsPrompt);
         missingDecisionsError = missingAnswer.error || null;
         keyDecisions = readKeyAnswers([keyAnswer.answer, missingAnswer.answer]);
     }
@@ -331,8 +331,8 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     if (repeatTexts.length > 0) {
         const repeatTableTexts = repeatTexts.map((repeatText) => repeatText.text);
         const judgementPrompt = readFileSync(repeatJudgementPromptPath, "utf8") + "\n\n# Tables\n\n" + repeatTableTexts.join("\n");
-        tellStep("AI keys 3/6: the model judges the repeated values of " + repeatTexts.length + " identifiers");
-        const judgementAnswer = await askKeyModel(judgementPrompt);
+        tellStep("Database analysis 3/6: the model judges the repeated values of " + repeatTexts.length + " identifiers");
+        const judgementAnswer = await askSemantizerModel(judgementPrompt);
         if (judgementAnswer.error) {
             const judgementError = "repeated identifiers not judged: " + judgementAnswer.error;
             return { error: judgementError };
@@ -363,7 +363,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (proposalError) {
-        console.warn("[aiMappingModeler/databaseAnalysis] " + database.database + ": master data not proposed: " + proposalError.message);
+        console.warn("[semantizer/databaseAnalysis] " + database.database + ": master data not proposed: " + proposalError.message);
     }
     return { semantizer: semantizer };
 }

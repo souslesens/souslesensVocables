@@ -61,13 +61,13 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
         try {
             completedSemantizer = await completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep);
         } catch (completionError) {
-            console.warn("[aiMappingModeler/databaseAnalysis] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
+            console.warn("[semantizer/databaseAnalysis] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
         }
         if (!completedSemantizer) {
             tellStep("Saved AI keys not completed: " + getAiStepsText(savedSemantizer));
             return { semantizer: savedSemantizer };
         }
-        tellStep("AI keys 6/6: saving in the mapping");
+        tellStep("Database analysis 6/6: saving in the mapping");
         // added to the semantizer read again: it holds the decisions taken while the steps ran, and a step proposed again meanwhile
         const completedChange = await changeMappingSemantizer(source, databaseId, function (semantizer) {
             semantizer.aiProposals.tableGroups = semantizer.aiProposals.tableGroups || completedSemantizer.aiProposals.tableGroups;
@@ -81,7 +81,7 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
     if (!detected.semantizer) {
         return detected;
     }
-    tellStep("AI keys 6/6: saving in the mapping");
+    tellStep("Database analysis 6/6: saving in the mapping");
     // null: written here, nothing to write after
     await changeMappingSemantizer(source, databaseId, async function () {
         await writeMappingSemantizer(source, databaseId, detected.semantizer);
@@ -116,7 +116,7 @@ function startDatabaseAnalysis(source, databaseId, userInfo) {
         .finally(function () {
             analysis.isRunning = false;
             if (analysis.error) {
-                console.warn("[aiMappingModeler/databaseAnalysis] " + databaseId + ": " + analysis.error);
+                console.warn("[semantizer/databaseAnalysis] " + databaseId + ": " + analysis.error);
             }
             // the pages read the keys once, instead of polling
             analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, isFinished: true }));
@@ -173,6 +173,13 @@ async function getDatabaseAnalysis(source, databaseId) {
     return { status: "done", semantizer: writtenSemantizer };
 }
 
+// the semantizer of the database with its decisions applied, null before its keys
+async function readDecidedSemantizer(source, databaseId) {
+    const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
+    const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
+    return decidedSemantizer;
+}
+
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the
 // server, so that the next opening of the database detects them again from scratch; the readings of the tables stay
 async function clearDatabaseAnalysis(source, databaseId) {
@@ -189,4 +196,4 @@ async function clearDatabaseAnalysis(source, databaseId) {
     return {};
 }
 
-export { databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis };
+export { databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, readDecidedSemantizer, clearDatabaseAnalysis };

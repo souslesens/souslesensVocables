@@ -1,14 +1,13 @@
-import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId } from "../semantizerView.js";
+import { runReadOnlyQuery } from "../../databases/dbConnector.js";
+import { getTermSource } from "../sourcePreparation.js";
+import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerView.js";
 import { databaseModel } from "../../../model/databases.js";
-import { runEvidenceQuery } from "../evidence.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./entryChanges.js";
 import { toStoredLink, getLinkIdentityKey, toStoredLinkOption } from "../links/linkComputation.js";
-import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, getPropertySource } from "../links/linkProperties.js";
+import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed } from "../links/linkProperties.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 
-// a double quote inside a quoted Postgres name is written twice
-const doubleQuoteRegex = /"/g;
 // the distinct key values a link added by the user is checked on, enough to tell a key from a coincidence within the
 // timeout of an evidence query
 const keyCheckSampleSize = 1000;
@@ -24,25 +23,22 @@ function getLinkClassLabels(decidedSemantizer) {
 // { matchedText } of the distinct values of a foreign key found in the referenced table, on a sample, or { error } when
 // none is; a query the database stops leaves the key unchecked rather than refused
 async function checkForeignKeyInData(databaseSchema, foreignKey) {
-    const quoteName = (name) => '"' + name.replace(doubleQuoteRegex, '""') + '"';
-    // one text value per key, a composite key joined by a separator no value is compared with
-    const getKeyValueSql = (columns) => columns.map((column) => quoteName(column) + "::text").join(" || '|' || ");
-    const sql =
+    // one text value per key, a composite key joined by a separator no value is compared with; ?? binds a quoted name
+    const keyValueSql = foreignKey.columns.map(() => "??::text").join(" || '|' || ");
+    const referencedKeyValueSql = foreignKey.referencedColumns.map(() => "??::text").join(" || '|' || ");
+    const keyCheckTemplate =
         "SELECT COUNT(*) AS sampled_values, COUNT(referenced.key_value) AS found_values FROM (SELECT DISTINCT " +
-        getKeyValueSql(foreignKey.columns) +
-        " AS key_value FROM " +
-        quoteName(foreignKey.table) +
-        " WHERE " +
-        quoteName(foreignKey.columns[0]) +
-        " IS NOT NULL ORDER BY key_value LIMIT " +
+        keyValueSql +
+        " AS key_value FROM ?? WHERE ?? IS NOT NULL ORDER BY key_value LIMIT " +
         keyCheckSampleSize +
         ") AS keyed LEFT JOIN (SELECT DISTINCT " +
-        getKeyValueSql(foreignKey.referencedColumns) +
-        " AS key_value FROM " +
-        quoteName(foreignKey.referencedTable) +
-        ") AS referenced ON keyed.key_value = referenced.key_value";
+        referencedKeyValueSql +
+        " AS key_value FROM ??) AS referenced ON keyed.key_value = referenced.key_value";
+    const keyCheckBindings = [...foreignKey.columns, foreignKey.table, foreignKey.columns[0], ...foreignKey.referencedColumns, foreignKey.referencedTable];
+    // a schema file has no connection, runReadOnlyQuery tells it
+    const sql = databaseSchema.connection ? databaseSchema.connection.raw(keyCheckTemplate, keyCheckBindings).toQuery() : "";
     const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
-    const evidence = await runEvidenceQuery(databaseSchema.connection, clientDriver, sql);
+    const evidence = await runReadOnlyQuery(databaseSchema.connection, clientDriver, sql);
     if (evidence.error) {
         return { matchedText: "not checked in the data: " + evidence.error };
     }
@@ -137,7 +133,7 @@ function findLinkOption(link, optionReference) {
 // upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
 async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInverse, preparedSource, source, userContext) {
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations].filter((classStepView) => classStepView);
+    const classStepViews = getClassStepViewList(decidedSemantizer);
     const classAnchors = describeClassAnchors(classStepViews);
     const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
     const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
@@ -175,7 +171,7 @@ function changeProposalLink(preparedSource, semantizer, decidedSemantizer, chang
         summary = "relation " + link.fromClass + " -> " + link.toClass + " not decided";
     } else if (changeName == "add_link_property_option") {
         const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-        const propertySource = propertyIri && getPropertySource(preparedSource, propertyIri);
+        const propertySource = propertyIri && getTermSource(preparedSource, "properties", propertyIri);
         if (!propertySource) {
             return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
         }

@@ -10,11 +10,11 @@ const semantizerModelId = "openai/gpt-6.1-sol";
 const semantizerReasoningEffort = "medium";
 
 // { answer } or { error }: the JSON answer of the model the analysis relies on
-async function askKeyModel(prompt) {
+async function askSemantizerModel(prompt) {
     const messageParams = { messages: [{ role: "user", content: prompt }], model: semantizerModelId, maxTokens: modelMaxOutputTokens, reasoningEffort: semantizerReasoningEffort };
     let completion;
     try {
-        completion = await createMessage(messageParams, { input_tokens: 0, output_tokens: 0 });
+        completion = await createMessage(messageParams);
     } catch (callError) {
         return { error: "the model could not be called: " + callError.message };
     }
@@ -27,4 +27,4 @@ async function askKeyModel(prompt) {
     return readAnswer;
 }
 
-export { semantizerModelId, semantizerReasoningEffort, askKeyModel, promptsDirectory };
+export { semantizerModelId, semantizerReasoningEffort, askSemantizerModel, promptsDirectory };

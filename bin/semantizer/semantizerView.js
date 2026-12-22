@@ -524,6 +524,13 @@ function getClassStepViews(decidedSemantizer) {
     return { masterData: decidedSemantizer.masterData, coreReferenceData: decidedSemantizer.coreReferenceData };
 }
 
+// the proposals of steps 1 to 3 made so far, the steps whose entries are classes
+function getClassStepViewList(decidedSemantizer) {
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations];
+    const classStepViewList = classStepViews.filter((classStepView) => classStepView);
+    return classStepViewList;
+}
+
 function findByLabel(labelledEntries, label) {
     const lowerCaseLabel = String(label).toLowerCase();
     const labelledEntry = labelledEntries.find((entry) => entry && String(entry.label).toLowerCase() == lowerCaseLabel);
@@ -539,7 +546,6 @@ function findParentOption(parentOptions, superClass) {
 export {
     proposalSteps,
     classSteps,
-    entryListNameByStep,
     classIdPrefixByStep,
     userIdPrefix,
     getEmptySemantizer,
@@ -560,6 +566,7 @@ export {
     getMappedClasses,
     getDecidedSemantizer,
     getClassStepViews,
+    getClassStepViewList,
     findByLabel,
     findParentOption,
 };

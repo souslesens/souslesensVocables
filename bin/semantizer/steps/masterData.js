@@ -1,7 +1,7 @@
 import { join } from "path";
-import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { readPromptWithSkillRules } from "../../AI/skills/skills.js";
 import { describeDatabaseForProposals } from "../database/databaseSchema.js";
 import { readProposedItems } from "../classes/classStepProposal.js";
@@ -19,22 +19,23 @@ const masterDataPromptPath = join(promptsDirectory, "master_data_proposal.md");
 // failed, asked again at the next server start
 async function generateMasterDataProposals(source, database, connection, schema, columnsByTable, decidedSemantizer, tellStep) {
     // checked first: the proposal alone would be thrown away
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed: " + getNotPreparedError(source));
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        console.warn("[semantizer/masterData] " + database.database + ": master data not proposed: " + prepared.error);
         return null;
     }
+    const preparedSource = prepared.preparedSource;
     const proposalPrompt = readPromptWithSkillRules(masterDataPromptPath);
     if (proposalPrompt.error) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed: " + proposalPrompt.error);
+        console.warn("[semantizer/masterData] " + database.database + ": master data not proposed: " + proposalPrompt.error);
         return null;
     }
-    const tellProposalStep = (stepText) => tellStep("AI keys 5/6: " + stepText);
+    const tellProposalStep = (stepText) => tellStep("Database analysis 5/6: " + stepText);
     const masterDataPrompt = proposalPrompt.prompt + "\n\n# Database\n\n" + describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
     tellProposalStep("the model proposes the master data of the domain, about a minute");
-    const masterDataAnswer = await askKeyModel(masterDataPrompt);
+    const masterDataAnswer = await askSemantizerModel(masterDataPrompt);
     if (masterDataAnswer.error) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not proposed by the AI: " + masterDataAnswer.error);
+        console.warn("[semantizer/masterData] " + database.database + ": master data not proposed by the AI: " + masterDataAnswer.error);
         return null;
     }
     const answer = masterDataAnswer.answer || {};
@@ -47,7 +48,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
     await layOutReadings(masterData, masterDataProposal.domain, connection, databaseModel.getClientDriver(database.driver), tellProposalStep);
     const classified = await classifyClasses(source, masterDataProposal.domain, masterData, [], preparedSource, tellProposalStep);
     if (classified.error) {
-        console.warn("[aiMappingModeler/masterData] " + database.database + ": master data not classified by the AI: " + classified.error);
+        console.warn("[semantizer/masterData] " + database.database + ": master data not classified by the AI: " + classified.error);
         return null;
     }
     masterDataProposal.classificationByClass = classified.classificationByLabel;

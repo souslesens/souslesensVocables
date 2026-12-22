@@ -454,7 +454,7 @@ var Semantizer = (function () {
     // the step drawn as the KG builder draws its triples: a bar beside the message line, full in the share of the steps
     // done when the step tells its number, running otherwise, with the elapsed time
     self.showAiWaitStep = function (stepText) {
-        // "AI keys 5/6: ..." or "Orchestration classes: 2/4 ...": the step reached out of the steps of the operation
+        // "Database analysis 5/6: ..." or "Orchestration classes: 2/4 ...": the step reached out of the steps of the operation
         var stepNumbersRegex = /(\d+)\/(\d+)/;
         if (!self.aiWaitMessage.startTime) {
             self.aiWaitMessage.startTime = Date.now();

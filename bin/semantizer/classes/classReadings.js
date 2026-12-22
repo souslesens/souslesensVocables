@@ -1,8 +1,9 @@
+import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { join } from "path";
 import { promptsDirectory, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
 import { readFileSync } from "fs";
-import { getEvidenceText, runEvidenceQuery, runSqlTool } from "../evidence.js";
+import { getEvidenceText, runSqlTool } from "../evidence.js";
 import { runAgentLoop } from "../../AI/agent/agentLoop.js";
 
 const maxReadings = 3;
@@ -95,25 +96,26 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
         keptReadingsText +
         "\n";
     const queries = [];
-    const runSql = async function (toolInput) {
-        if (queries.length >= maxReadingQueries) {
-            return { error: "no query left: answer now" };
-        }
-        const queryResult = await runEvidenceQuery(connection, clientDriver, String(toolInput.sql || ""));
-        if (queryResult.error) {
-            return queryResult;
-        }
-        queries.push({ purpose: readText(toolInput.purpose), columns: queryResult.columns, rows: queryResult.rows });
-        const numberedResult = { queryNumber: queries.length, columns: queryResult.columns, rows: queryResult.rows };
-        return numberedResult;
-    };
     let answerText = null;
     try {
         answerText = await runAgentLoop({
             system: system,
             conversation: [{ role: "user", content: "Test the readings of " + proposalItem.label + " in the data, then answer." }],
             tools: [runSqlTool],
-            toolFunctionsByName: { run_sql: runSql },
+            toolFunctionsByName: {
+                run_sql: async function (toolInput) {
+                    if (queries.length >= maxReadingQueries) {
+                        return { error: "no query left: answer now" };
+                    }
+                    const queryResult = await runReadOnlyQuery(connection, clientDriver, String(toolInput.sql || ""));
+                    if (queryResult.error) {
+                        return queryResult;
+                    }
+                    queries.push({ purpose: readText(toolInput.purpose), columns: queryResult.columns, rows: queryResult.rows });
+                    const numberedResult = { queryNumber: queries.length, columns: queryResult.columns, rows: queryResult.rows };
+                    return numberedResult;
+                },
+            },
             getToolOutcome: () => null,
             sendProgress: () => null,
             isRequestClosed: () => false,
@@ -121,11 +123,11 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
             reasoningEffort: semantizerReasoningEffort,
         });
     } catch (loopError) {
-        console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
+        console.warn("[semantizer/masterData] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
     }
     const readAnswer = answerText ? readJsonAnswer(answerText) : { error: "no answer" };
     if (readAnswer.error) {
-        console.warn("[aiMappingModeler/masterData] readings of " + proposalItem.label + " not read: " + readAnswer.error);
+        console.warn("[semantizer/masterData] readings of " + proposalItem.label + " not read: " + readAnswer.error);
     }
     const testedEntry = { answer: readAnswer.answer || null, queries: queries };
     return testedEntry;

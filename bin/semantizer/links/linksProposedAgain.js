@@ -1,9 +1,9 @@
 import { describeClassAnchors, proposeLinkProperties, getAllowedByAssumption, getLinkAlternatives, isLinkOptionAllowed } from "./linkProperties.js";
 import { describeExecutionError } from "../../errorText.js";
 import SocketManager from "../../socketManager.js";
-import { databaseAnalysisChannel, getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getDecidedSemantizer, getClassIds, getIds, assignIds } from "../semantizerView.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { databaseAnalysisChannel, readDecidedSemantizer } from "../database/databaseAnalysis.js";
+import { getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerView.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { toStoredLinkOption, getOptionAssumptions } from "./linkComputation.js";
 
@@ -13,7 +13,7 @@ function getLinksToProposeAgain(decidedSemantizer, classLabel) {
     if (!decidedSemantizer.links || !decidedSemantizer.orchestrations) {
         return [];
     }
-    const upperClassesByClass = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations]).upperClassesByClass;
+    const upperClassesByClass = describeClassAnchors(getClassStepViewList(decidedSemantizer)).upperClassesByClass;
     const upperClasses = upperClassesByClass[classLabel] || [];
     const isDecided = upperClasses.length == 1 && !upperClasses[0].superClass;
     if (!isDecided) {
@@ -54,13 +54,14 @@ async function proposeLinksAgain(source, databaseId, classLabel, linkIds, userCo
 // { summary } once written and logged in the changeLog, { error }, or null when every relation changed during the call to
 // the model: the change made then proposes them again if needed
 async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds, userContext) {
-    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
     const links = decidedSemantizer.links.links.filter((link) => linkIds.includes(link.id));
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        return { error: getNotPreparedError(source) };
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
     }
-    const classAnchors = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations]);
+    const preparedSource = prepared.preparedSource;
+    const classAnchors = describeClassAnchors(getClassStepViewList(decidedSemantizer));
     console.log("semantizer: relations of " + classLabel + " sent to the model again: " + linkIds.join(", "));
     // nothing waits on the progress lines of a change by hand
     const propertiesError = await proposeLinkProperties(links, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, function () {});

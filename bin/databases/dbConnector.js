@@ -236,7 +236,51 @@ async function getRowsHoldingTextValues(connection, clientDriver, tableName, col
     return rows;
 }
 
+// a read-only query is one statement reading the data, whatever its writer, often a model, wrote
+const readingStatementStartRegex = /^\s*(select|with)\b/i;
+const statementSeparatorRegex = /;/;
+// models often end a statement with one
+const trailingSemicolonRegex = /;\s*$/;
+const readOnlyQueryRowLimit = 20;
+const readOnlyQueryTimeoutMs = 10000;
+const readOnlyQueryValueMaxLength = 60;
+// the knex client of the databases these queries run on, as databaseModel.getClientDriver names it
+const readOnlyQueryClientDriver = "pg";
+
+// { columns, rows } of at most readOnlyQueryRowLimit rows, values as text, or { error }: the query runs in a read-only
+// transaction, on the public schema the tables are read in, and is stopped after readOnlyQueryTimeoutMs
+async function runReadOnlyQuery(connection, clientDriver, writtenSql) {
+    if (!connection) {
+        return { error: "the source is a SQL schema file, it holds no rows to query" };
+    }
+    if (clientDriver != readOnlyQueryClientDriver) {
+        return { error: "evidence queries run on Postgres databases only" };
+    }
+    const sql = writtenSql.replace(trailingSemicolonRegex, "");
+    if (!readingStatementStartRegex.test(sql) || statementSeparatorRegex.test(sql)) {
+        return { error: "the query is not one SELECT" };
+    }
+    let queryResult;
+    try {
+        queryResult = await connection.transaction(async function (transaction) {
+            await transaction.raw("set transaction read only");
+            await transaction.raw("set local statement_timeout = " + readOnlyQueryTimeoutMs);
+            await transaction.raw("set local search_path to public");
+            // on lines of their own: a comment ending the query cannot swallow the limit
+            // rows as arrays: two columns of the same name, as a.name and b.name, keep both values
+            const limitedResult = await transaction.raw("select * from (\n" + sql + "\n) as evidence limit " + readOnlyQueryRowLimit).options({ rowMode: "array" });
+            return limitedResult;
+        });
+    } catch (queryError) {
+        return { error: queryError.message };
+    }
+    const columns = queryResult.fields.map((field) => field.name);
+    const rows = queryResult.rows.map((resultRow) => resultRow.map((value) => String(value ?? "").slice(0, readOnlyQueryValueMaxLength)));
+    return { columns, rows };
+}
+
 export {
+    runReadOnlyQuery,
     getMissingTextValues,
     getDistinctTextValues,
     getRowsHoldingTextValues,

@@ -1,6 +1,6 @@
-import { getDecidedSemantizer, getClassStepViews, getClassIds, assignIds } from "../semantizerView.js";
-import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { getClassStepViews, getClassIds, assignIds, getClassStepViewList } from "../semantizerView.js";
+import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { computeLinks, toStoredLink } from "../links/linkComputation.js";
 import { proposeLinkProperties, describeClassAnchors } from "../links/linkProperties.js";
@@ -11,7 +11,7 @@ import { saveStepProposedAgain } from "./stepProposalSave.js";
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
 async function generateLinkProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
         return classStepViews;
@@ -20,12 +20,13 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
     if (!orchestrationsView) {
         return { error: "the associations of this database are not proposed" };
     }
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        return { error: getNotPreparedError(source) };
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
     }
+    const preparedSource = prepared.preparedSource;
     const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
-    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, orchestrationsView];
+    const classStepViewList = getClassStepViewList(decidedSemantizer);
     const links = computeLinks(schema, decidedSemantizer, orchestrationsView);
     const userContext = { user: userInfo, userSources: userSources };
     const propertiesError = await proposeLinkProperties(links, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);

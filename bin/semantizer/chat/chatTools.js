@@ -1,9 +1,15 @@
-import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getDecidedSemantizer } from "../semantizerView.js";
+import { changeNamesByKind } from "../changes/changeProposal.js";
+import { getTermSource } from "../sourcePreparation.js";
+import { getClassStepViewList } from "../semantizerView.js";
+import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { describeClassAnchors, readAllowedLinkProperties } from "../links/linkProperties.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
 
+const changeNameLists = Object.values(changeNamesByKind);
+const changeNames = changeNameLists.flat();
+// a split is asked on the card, the chat proposes a new entry instead
+const chatChangeNames = changeNames.filter((changeName) => changeName != "split_entry");
 const superClassOptionInputs = {
     superClassIri: { type: "string", description: "IRI of a class of the upper ontologies, found with search_upper_ontologies, or label of a local class added with add_local_class." },
     definition: { type: "string", description: "Definition of that superclass, from the upper ontology." },
@@ -47,27 +53,7 @@ const changeProposalTool = {
         properties: {
             change: {
                 type: "string",
-                enum: [
-                    "apply_decision",
-                    "undo_decision",
-                    "add_superclass_option",
-                    "remove_superclass_option",
-                    "update_class",
-                    "add_reading",
-                    "remove_reading",
-                    "remove_entry",
-                    "add_local_class",
-                    "apply_link_decision",
-                    "undo_link_decision",
-                    "add_link_property_option",
-                    "remove_link_property_option",
-                    "remove_link",
-                    "add_entry",
-                    "set_entry_tables",
-                    "add_link",
-                    "apply_class_mapping",
-                    "undo_class_mapping",
-                ],
+                enum: chatChangeNames,
             },
             rationale: {
                 type: "string",
@@ -146,9 +132,8 @@ const allowedPropertiesBetweenTool = {
 // combination of superclass options their undecided classes may take, or { error }
 async function readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, userContext) {
     // read again: a change made earlier in the answer may have decided a superclass
-    const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
-    const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations].filter((classStepView) => classStepView);
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const classStepViews = getClassStepViewList(decidedSemantizer);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
     const classLabels = Object.keys(upperClassesByClass);
     const linkUpperClassesByClass = {};
@@ -159,7 +144,7 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
         const linkClass = classLabel || classReference;
         const upperClasses = classLabel ? upperClassesByClass[classLabel] : [{ classIri: classReference, superClass: null }];
         for (const upperClass of upperClasses) {
-            const isUpperOntologyClass = preparedSource.checkedOntologies.some((ontology) => preparedSource.ontologyModels[ontology]?.classes?.[upperClass.classIri]);
+            const isUpperOntologyClass = getTermSource(preparedSource, "classes", upperClass.classIri) !== null;
             if (!isUpperOntologyClass) {
                 const superClassText = upperClass.superClass ? " under its superclass option " + upperClass.superClass : "";
                 const notUpperClassError =

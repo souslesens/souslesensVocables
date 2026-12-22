@@ -1,5 +1,6 @@
+import { getTermSource } from "../sourcePreparation.js";
 import { join } from "path";
-import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
+import { promptsDirectory, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readClassAnswer } from "./classAnswer.js";
 import { findByLabel } from "../semantizerView.js";
@@ -11,11 +12,6 @@ const answerHeadingRegex = /^Answer\r?$/m;
 const masterDataClassKinds = ["existingClass", "newClass"];
 
 // the upper ontology defining a class, the first checked ontology holding it; null for a class none of them holds
-function getClassSource(classIri, preparedSource) {
-    const classSource = preparedSource.checkedOntologies.find((ontology) => preparedSource.ontologyModels[ontology]?.classes?.[classIri]);
-    return classSource || null;
-}
-
 // { classification } or { error }, read as the column suggestions read a class: { classKind: "existingClass", classId,
 // classLabel, classSource } or { classKind: "newClass", classLabel, parentOptions: [{ parentId, parentLabel, parentSource,
 // definition, probability, impact }] }; a class the answer itself declares is read as a class of the source
@@ -39,11 +35,11 @@ function readClassClassification(answeredEntry, preparedSource, declaredClasses,
             classKind: "existingClass",
             classId: suggestion.classId,
             classLabel: suggestion.label,
-            classSource: getClassSource(suggestion.classId, preparedSource) || source,
+            classSource: getTermSource(preparedSource, "classes", suggestion.classId) || source,
         };
         return { classification: existingClassification };
     }
-    const parentOptions = suggestion.parentOptions.map((parentOption) => ({ ...parentOption, parentSource: getClassSource(parentOption.parentId, preparedSource) || source }));
+    const parentOptions = suggestion.parentOptions.map((parentOption) => ({ ...parentOption, parentSource: getTermSource(preparedSource, "classes", parentOption.parentId) || source }));
     const newClassification = { classKind: "newClass", classLabel: suggestion.label, parentOptions: parentOptions };
     const split = readSplit(answeredEntry.split, preparedSource, source, declaredClasses);
     if (split) {
@@ -140,7 +136,7 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
         "\n\n" +
         classificationPromptText.slice(answerSectionStart);
     tellStep("the model classifies " + classesToClassify.length + " classes under the upper ontologies, about a minute");
-    const classificationAnswer = await askKeyModel(classificationPrompt);
+    const classificationAnswer = await askSemantizerModel(classificationPrompt);
     if (classificationAnswer.error) {
         return { error: classificationAnswer.error };
     }
@@ -160,7 +156,7 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
             refusalTexts.join("; ") +
             ". Answer the same JSON for these classes only, each class written exactly as the upper ontologies write it.\n";
         tellStep("asking the model again for " + refusedLabels.length + " classes not classified");
-        const correctionAnswer = await askKeyModel(correctionPrompt);
+        const correctionAnswer = await askSemantizerModel(correctionPrompt);
         if (!correctionAnswer.error) {
             const correctionDeclaredClasses = declaredClasses.concat(getDeclaredClasses(correctionAnswer.answer));
             correctedReading = readClassClassifications(refusedLabels, correctionAnswer.answer, preparedSource, source, correctionDeclaredClasses);
@@ -172,4 +168,4 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
     return { classificationByLabel };
 }
 
-export { classifyClasses, getClassSource };
+export { classifyClasses };

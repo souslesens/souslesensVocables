@@ -1,7 +1,7 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerView.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getLinkClassLabels, addLink, findProposedLink, readAllowedAssumption, changeProposalLink } from "./linkChanges.js";
@@ -10,8 +10,25 @@ import { addLocalClass, addEntry, changeEntryTables, changeProposalEntry } from 
 import { getLinksToProposeAgain, proposeLinksAgain } from "../links/linksProposedAgain.js";
 import { recomputeLinks } from "../steps/stepProposalSave.js";
 
-// the links changes of the chat on the proposals of step 4, and the names of their inputs; an error names the link to act on
-const linkChangeNames = ["apply_link_decision", "undo_link_decision", "add_link_property_option", "remove_link_property_option", "remove_link", "add_link"];
+// the changes of each kind of proposal: the entries of steps 1 to 3, the links of step 4, the class mappings of step 6
+const changeNamesByKind = {
+    entries: [
+        "apply_decision",
+        "undo_decision",
+        "add_superclass_option",
+        "remove_superclass_option",
+        "update_class",
+        "add_reading",
+        "remove_reading",
+        "remove_entry",
+        "add_local_class",
+        "add_entry",
+        "set_entry_tables",
+        "split_entry",
+    ],
+    links: ["apply_link_decision", "undo_link_decision", "add_link_property_option", "remove_link_property_option", "remove_link", "add_link"],
+    mapping: mappingChangeNames,
+};
 // the changes reading the tables of the database
 const databaseChangeNames = ["add_entry", "set_entry_tables", "add_link"];
 
@@ -30,24 +47,20 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     if (!proposalSteps.includes(step)) {
         return { error: "name the step of the proposal to change, one of " + proposalSteps.join(", ") };
     }
-    // the links step holds links, the mapping step class mappings, the others entries
-    let changedProposalKind = "entries";
-    if (linkChangeNames.includes(changeName)) {
-        changedProposalKind = "links";
-    }
-    if (mappingChangeNames.includes(changeName)) {
-        changedProposalKind = "mapping";
-    }
+    // an unknown change is told by the entry changes
+    const proposalKinds = Object.keys(changeNamesByKind);
+    const changedProposalKind = proposalKinds.find((proposalKind) => changeNamesByKind[proposalKind].includes(changeName)) || "entries";
     const stepProposalKind = step == "links" || step == "mapping" ? step : "entries";
     if (changedProposalKind != stepProposalKind) {
         const changedTexts = { entries: "the entries of steps 1 to 3", links: "the relations of step 4", mapping: "the class mappings of step 6" };
         const wrongStepError = changeName + " changes " + changedTexts[changedProposalKind] + ", not the " + step;
         return { error: wrongStepError };
     }
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        return { error: getNotPreparedError(source) };
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
     }
+    const preparedSource = prepared.preparedSource;
     const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
     const appliedChange = await changeMappingSemantizer(source, databaseId, async function (semantizer) {
         const decidedSemantizer = getDecidedSemantizer(semantizer);
@@ -128,4 +141,4 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     return { summary: appliedChange.summary, step, decidedSemantizer: appliedChange.decidedSemantizer };
 }
 
-export { linkChangeNames, changeProposal };
+export { changeNamesByKind, changeProposal };

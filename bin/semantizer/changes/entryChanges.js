@@ -1,9 +1,10 @@
+import { getTermSource } from "../sourcePreparation.js";
 import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerView.js";
 import { hasClassPerReading, getDefaultReading } from "../classes/classReadings.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getClassSource } from "../classes/classClassification.js";
 
-const entryChangeNames = ["add_reading", "undo_decision", "remove_entry", "split_entry"];
+// the changes acting on the whole entry, naming none of its readings
+const wholeEntryChangeNames = ["add_reading", "undo_decision", "remove_entry", "split_entry"];
 
 // { proposalItem, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
 // what the step holds; an entry with a class per reading needs its reading named
@@ -35,7 +36,7 @@ function findProposalReading(stepView, entryLabel, readingLabel) {
 function getParentOption(preparedSource, stepView, source, optionInput) {
     const superClass = readText(optionInput.superClassIri);
     const localClass = findByLabel(stepView.localClasses || [], superClass);
-    const parentSource = localClass ? source : getClassSource(superClass, preparedSource);
+    const parentSource = localClass ? source : getTermSource(preparedSource, "classes", superClass);
     if (!parentSource) {
         return { error: JSON.stringify(superClass) + " is neither a class of the upper ontologies nor a local class added with add_local_class, search the upper ontologies for its IRI" };
     }
@@ -196,14 +197,13 @@ function removeSuperClassOption(storedEntry, isUserAddition, classKey, removedOp
 // entry is found in the step view, the change written on the stored item: in its decision for an item of the AI, in place
 // for a user addition
 function changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput) {
-    // these changes act on the whole entry, they name none of its readings
-    const isEntryChange = entryChangeNames.includes(changeName);
-    const found = findProposalReading(stepView, changeInput.entry, isEntryChange ? null : changeInput.reading);
+    const isWholeEntryChange = wholeEntryChangeNames.includes(changeName);
+    const found = findProposalReading(stepView, changeInput.entry, isWholeEntryChange ? null : changeInput.reading);
     if (!found.proposalItem) {
         return { error: found.error };
     }
     // the error of an entry with several readings, when the change names none
-    if (found.error && !isEntryChange) {
+    if (found.error && !isWholeEntryChange) {
         return { error: found.error };
     }
     const { proposalItem, reading, classification } = found;
@@ -314,7 +314,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         // a class taken instead of the one proposed, given back by undo_decision
         let replacingClassification = null;
         if (existingClassIri) {
-            const classSource = getClassSource(existingClassIri, preparedSource);
+            const classSource = getTermSource(preparedSource, "classes", existingClassIri);
             if (!classSource) {
                 return { error: JSON.stringify(existingClassIri) + " is no class of the upper ontologies, search them for its IRI" };
             }

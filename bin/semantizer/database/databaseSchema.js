@@ -69,8 +69,14 @@ function addProposedKeysToSchema(schema, proposedKeys) {
     return schemaAndProposedKeys;
 }
 
-// the database with the AI keys beside the declared ones, the tables pointing at each table and the tables without identifier
+// the database with the AI keys beside the declared ones, the tables pointing at each table and the tables without identifier;
+// the schema alone when tableInspections is null
 function describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys) {
+    // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
+    const describedInspections = tableInspections || {};
+    if (!tableInspections) {
+        Object.keys(columnsByTable).forEach((tableName) => (describedInspections[tableName] = {}));
+    }
     const { schema: schemaWithProposedKeys, proposedKeys: keptProposedKeys } = addProposedKeysToSchema(schema, proposedKeys);
     const referencingTablesByTable = {};
     schemaWithProposedKeys.foreignKeys.forEach(function (keyColumn) {
@@ -85,7 +91,7 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
     const referencingLines = Object.entries(referencingTablesByTable).map(([table, referencingTables]) => table + ": " + [...referencingTables].join(", "));
     const withoutIdentifierLines = keptProposedKeys.tablesWithoutIdentifier.map((tableWithoutIdentifier) => tableWithoutIdentifier.table + ": " + tableWithoutIdentifier.reason);
     const keyedDatabaseText =
-        describeDatabase(database, schemaWithProposedKeys, columnsByTable, tableInspections) +
+        describeDatabase(database, schemaWithProposedKeys, columnsByTable, describedInspections) +
         "\n## Tables pointing at each table\n\n" +
         (referencingLines.length > 0 ? referencingLines.join("\n") : "none") +
         "\n\n## Tables where no column identifies the object\n\n" +
@@ -96,12 +102,9 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
 
 // the schema with its AI keys, then the tables a first reading set apart, as the proposal prompts read them
 function describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer) {
-    // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
-    const schemaOnlyInspections = {};
-    Object.keys(columnsByTable).forEach((tableName) => (schemaOnlyInspections[tableName] = {}));
     const tableGroupLines = decidedSemantizer.tableGroups.map((tableGroup) => tableGroup.table + ": " + tableGroup.group + ", " + tableGroup.reason);
     const databaseText =
-        describeKeyedDatabase(database, schema, columnsByTable, schemaOnlyInspections, decidedSemantizer) +
+        describeKeyedDatabase(database, schema, columnsByTable, null, decidedSemantizer) +
         "\n## Definition and computed tables\n\n" +
         (tableGroupLines.length > 0 ? tableGroupLines.join("\n") : "none") +
         "\n";

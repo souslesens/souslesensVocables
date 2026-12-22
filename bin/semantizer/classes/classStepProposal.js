@@ -1,7 +1,12 @@
+import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerView.js";
-import { runEvidenceQuery, getEvidenceText } from "../evidence.js";
-import { getDefaultReading, hasClassPerReading } from "./classReadings.js";
+import { getEvidenceText } from "../evidence.js";
+import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
+import { classifyClasses } from "./classClassification.js";
+import { askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { saveStepProposedAgain } from "../steps/stepProposalSave.js";
+import { databaseModel } from "../../../model/databases.js";
 
 // the entries the model answered, one per label, with the data of their evidence query read
 // the tables of an entry are those the model named that exist, exactly as the description names them
@@ -22,7 +27,7 @@ async function readProposedItems(answeredEntries, connection, clientDriver, colu
         const evidenceSql = readText(answeredEntry.evidenceQuery?.sql);
         if (evidenceSql) {
             tellStep("reading the data showing what a row of " + proposalItem.label + " denotes");
-            const evidenceResult = await runEvidenceQuery(connection, clientDriver, evidenceSql);
+            const evidenceResult = await runReadOnlyQuery(connection, clientDriver, evidenceSql);
             proposalItem.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
         }
         stepItems.push(proposalItem);
@@ -57,7 +62,7 @@ function describeUndecidedEntry(stepView, masterDataEntry) {
 
 // { decidedLines, decidedClasses, changeLogLines } of the entries of a step: one line per entry, an undecided one with
 // its alternatives, and the local classes a class may take as superclass
-function describeDecidedMasterData(stepView) {
+function describeDecidedClassStep(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
     getStepItems(stepView).forEach(function (masterDataEntry) {
@@ -112,4 +117,35 @@ function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseC
     return tellPhaseStep;
 }
 
-export { readProposedItems, describeDecidedMasterData, getProposalPhaseStep };
+// { decidedSemantizer, droppedLinksText } or { error }: steps 2 and 3, the classes the model proposes from classStepRequest.prompt,
+// their data read, their readings laid out and their classes classified, written in the mapping in place of those proposed
+// before. classStepRequest { step, prompt, modelPhaseText, answeredListName, domain, decidedClasses, completeProposal },
+// completeProposal(answer, proposedClasses, stepProposal) adding what the step reads more in the answer
+async function proposeClassStep(classStepRequest, source, databaseId, databaseSchema, preparedSource, tellStep) {
+    const { database, connection, schema, columnsByTable } = databaseSchema;
+    const clientDriver = databaseModel.getClientDriver(database.driver);
+    getProposalPhaseStep(tellStep, 1)(classStepRequest.modelPhaseText);
+    const stepAnswer = await askSemantizerModel(classStepRequest.prompt);
+    if (stepAnswer.error) {
+        return { error: stepAnswer.error };
+    }
+    const answeredList = stepAnswer.answer?.[classStepRequest.answeredListName];
+    const answeredClasses = Array.isArray(answeredList) ? answeredList : [];
+    const proposedClasses = await readProposedItems(answeredClasses, connection, clientDriver, columnsByTable, getProposalPhaseStep(tellStep, 2));
+    const stepProposal = { items: proposedClasses, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
+    if (classStepRequest.completeProposal) {
+        classStepRequest.completeProposal(stepAnswer.answer, proposedClasses, stepProposal);
+    }
+    if (proposedClasses.length > 0) {
+        await layOutReadings(proposedClasses, classStepRequest.domain, connection, clientDriver, getProposalPhaseStep(tellStep, 3));
+        const classified = await classifyClasses(source, classStepRequest.domain, proposedClasses, classStepRequest.decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
+        if (classified.error) {
+            return { error: classified.error };
+        }
+        stepProposal.classificationByClass = classified.classificationByLabel;
+    }
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, classStepRequest.step, stepProposal, schema);
+    return proposedAgain;
+}
+
+export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, proposeClassStep };

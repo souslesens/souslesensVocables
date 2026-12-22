@@ -1,6 +1,6 @@
 import { findUserSource } from "../../../../../bin/user.js";
 import { readAvailableProperties } from "../../../../../bin/semantizer/steps/mapping.js";
-import { getPreparedSource, getNotPreparedError } from "../../../../../bin/semantizer/sourcePreparation.js";
+import { getPreparedSource } from "../../../../../bin/semantizer/sourcePreparation.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {
@@ -16,11 +16,11 @@ export default function () {
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
-            const preparedSource = await getPreparedSource(source);
-            if (!preparedSource) {
-                return res.status(409).json({ error: getNotPreparedError(source) });
+            const prepared = await getPreparedSource(source);
+            if (prepared.error) {
+                return res.status(409).json({ error: prepared.error });
             }
-            const propertyByIri = await readAvailableProperties(preparedSource, { user: found.userInfo, userSources: found.userSources });
+            const propertyByIri = await readAvailableProperties(prepared.preparedSource, { user: found.userInfo, userSources: found.userSources });
             res.status(200).json({ propertyByIri: propertyByIri });
         } catch (error) {
             console.error("semantizer/mappingProperties route error:", error);

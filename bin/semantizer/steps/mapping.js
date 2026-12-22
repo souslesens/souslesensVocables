@@ -1,13 +1,13 @@
 import { join } from "path";
-import { promptsDirectory, askKeyModel, semantizerModelId } from "../semantizerModel.js";
+import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getTableOfColumn, assignIds, getDecidedSemantizer, getClassStepViews, getMappedClasses, getClassIds } from "../semantizerView.js";
+import { getTableOfColumn, assignIds, getClassStepViews, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerView.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { readFileSync } from "fs";
-import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
@@ -256,7 +256,7 @@ async function proposeClassMapping(classMapping, classAnchorText, domain, column
         "\n\n# Properties available\n\n" +
         propertiesText +
         "\n";
-    const answer = await askKeyModel(mappingPrompt);
+    const answer = await askSemantizerModel(mappingPrompt);
     if (answer.error) {
         classMapping.error = answer.error;
         return;
@@ -297,7 +297,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 // row of its table gives one instance, then what each column becomes, among the kinds of mapping_proposal.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
         return classStepViews;
@@ -306,13 +306,14 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     if (!orchestrationsView) {
         return { error: "the associations of this database are not proposed" };
     }
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        return { error: getNotPreparedError(source) };
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
     }
+    const preparedSource = prepared.preparedSource;
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, orchestrationsView];
+    const classStepViewList = getClassStepViewList(decidedSemantizer);
     const { mappedClasses } = getMappedClasses(classStepViews, orchestrationsView);
     const links = decidedSemantizer.links?.links || [];
     const classMappings = mappedClasses.map(function (mappedClass) {

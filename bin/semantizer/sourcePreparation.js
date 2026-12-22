@@ -54,15 +54,21 @@ function prepareSource(source, upperOntologies, databaseIds, userContext) {
     return preparedSource;
 }
 
-function getNotPreparedError(source) {
-    const notPreparedError = "the ontologies of " + source + " are not prepared, open the tool again";
-    return notPreparedError;
-}
-
-// null when the source was never prepared, or its preparation failed
+// { preparedSource }, or { error } when the source was never prepared, or its preparation failed
 async function getPreparedSource(source) {
     const preparedSource = await preparedSources[source];
-    return preparedSource || null;
+    if (!preparedSource) {
+        const notPreparedError = "the ontologies of " + source + " are not prepared, open the tool again";
+        return { error: notPreparedError };
+    }
+    return { preparedSource: preparedSource };
 }
 
-export { prepareSource, getPreparedSource, getNotPreparedError };
+// the first upper ontology of the source holding the term, null when none does; termKind "classes" or "properties", as the
+// ontology models key their terms
+function getTermSource(preparedSource, termKind, termIri) {
+    const termSource = preparedSource.checkedOntologies.find((ontology) => preparedSource.ontologyModels[ontology]?.[termKind]?.[termIri]);
+    return termSource || null;
+}
+
+export { prepareSource, getPreparedSource, getTermSource };

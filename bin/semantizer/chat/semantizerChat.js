@@ -1,13 +1,13 @@
+import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { databaseModel } from "../../../model/databases.js";
-import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
+import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { describeKeyedDatabase, readDatabaseSchema } from "../database/databaseSchema.js";
 import { promptsDirectory, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
-import { getDecidedSemantizer } from "../semantizerView.js";
-import { runEvidenceQuery, runSqlTool } from "../evidence.js";
+import { runSqlTool } from "../evidence.js";
 import { changeProposal } from "../changes/changeProposal.js";
-import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { runAgentLoop, getConversationWithRecentToolResults } from "../../AI/agent/agentLoop.js";
 import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders } from "../../AI/agent/readingTools.js";
 import { changeProposalTool, allowedPropertiesBetweenTool, readAllowedPropertiesBetween, getToolOutcome } from "./chatTools.js";
@@ -23,20 +23,18 @@ const loggedRowCount = 5;
 // chatRequest { source, databaseId, screen, messages, clientSocketId }, userContext { user, userSources }
 async function answerChat(chatRequest, userContext, sendProgress, isRequestClosed, abortSignal) {
     const { source, databaseId, screen, messages, clientSocketId } = chatRequest;
-    const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
     if (!decidedSemantizer?.masterData) {
         return { status: 409, error: "the master data of this database are not proposed yet" };
     }
     // the superclasses the chat proposes are searched in the upper ontologies the proposals were classified in, which a
     // restart of the server forgets
-    const preparedSource = await getPreparedSource(source);
-    if (!preparedSource) {
-        return { status: 409, error: getNotPreparedError(source), isSourceNotPrepared: true };
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { status: 409, error: prepared.error, isSourceNotPrepared: true };
     }
+    const preparedSource = prepared.preparedSource;
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userContext.user);
-    // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
-    const schemaOnlyInspections = {};
-    Object.keys(columnsByTable).forEach((tableName) => (schemaOnlyInspections[tableName] = {}));
     const system =
         readFileSync(semantizerChatPromptPath, "utf8") +
         "\n# Master data proposals, step 1\n\n" +
@@ -52,7 +50,7 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
         "\n\n# What the user has open\n\n" +
         JSON.stringify(screen || {}) +
         "\n\n# Database\n\n" +
-        describeKeyedDatabase(database, schema, columnsByTable, schemaOnlyInspections, decidedSemantizer);
+        describeKeyedDatabase(database, schema, columnsByTable, null, decidedSemantizer);
 
     const clientDriver = databaseModel.getClientDriver(database.driver);
     // the queries read while answering this question, logged with the changes it makes: the server keeps them, the
@@ -63,7 +61,7 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
     const upperOntologyReaders = getUpperOntologyReaders(preparedSource.checkedOntologies, userContext, {});
     const toolFunctionsByName = {
         run_sql: async function (toolInput) {
-            const queryResult = await runEvidenceQuery(connection, clientDriver, String(toolInput.sql || ""));
+            const queryResult = await runReadOnlyQuery(connection, clientDriver, String(toolInput.sql || ""));
             if (!queryResult.error) {
                 sendProgress({ type: "resultTable", purpose: toolInput.purpose, sql: toolInput.sql, columns: queryResult.columns, rows: queryResult.rows });
                 answerQueries.push({ purpose: toolInput.purpose, sql: toolInput.sql, columns: queryResult.columns, rows: queryResult.rows.slice(0, loggedRowCount) });

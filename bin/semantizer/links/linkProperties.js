@@ -1,5 +1,6 @@
+import { getTermSource } from "../sourcePreparation.js";
 import { join } from "path";
-import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
+import { promptsDirectory, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption } from "../semantizerView.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
@@ -254,7 +255,7 @@ function readPropertyOptions(links, answeredLinks, preparedSource, linkAlternati
         const optionCountByAssumption = {};
         (Array.isArray(answeredLink.options) ? answeredLink.options : []).forEach(function (option) {
             const propertyIri = getTermIri(readText(option.property), preparedSource.modelPrefixes);
-            const propertySource = propertyIri ? getPropertySource(preparedSource, propertyIri) : null;
+            const propertySource = propertyIri ? getTermSource(preparedSource, "properties", propertyIri) : null;
             const property = propertySource ? preparedSource.ontologyModels[propertySource].properties[propertyIri] : null;
             if (!propertySource || !property) {
                 return;
@@ -343,7 +344,7 @@ async function proposeLinkProperties(links, classAnchors, domain, preparedSource
     const { linkAlternatives, allowedByLink, fittingByLink } = await readAllowedLinkProperties(links, classAnchors.upperClassesByClass, preparedSource, source, userContext);
     links.forEach((link, linkIndex) => (link.fittingPropertiesByClassPair = fittingByLink[linkIndex]));
     const getPropertyText = function (propertyIri) {
-        const propertySource = getPropertySource(preparedSource, propertyIri);
+        const propertySource = getTermSource(preparedSource, "properties", propertyIri);
         const property = propertySource ? preparedSource.ontologyModels[propertySource].properties[propertyIri] : null;
         const propertyText = (property?.label || propertyIri) + " <" + propertyIri + ">";
         return propertyText;
@@ -389,7 +390,7 @@ async function proposeLinkProperties(links, classAnchors, domain, preparedSource
         linkLines.join("\n\n") +
         "\n";
     tellStep("the model proposes the properties of the upper ontologies for the links, about a minute");
-    const answer = await askKeyModel(linkPropertiesPrompt);
+    const answer = await askSemantizerModel(linkPropertiesPrompt);
     if (answer.error) {
         return { error: answer.error };
     }
@@ -398,10 +399,4 @@ async function proposeLinkProperties(links, classAnchors, domain, preparedSource
     return null;
 }
 
-// { propertySource } of a property of the upper ontologies of the source, the first ontology holding it; null when no one does
-function getPropertySource(preparedSource, propertyIri) {
-    const propertySource = preparedSource.checkedOntologies.find((ontology) => preparedSource.ontologyModels[ontology]?.properties?.[propertyIri]);
-    return propertySource || null;
-}
-
-export { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, getPropertySource, proposeLinkProperties, getAllowedByAssumption, getLinkAlternatives };
+export { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed, proposeLinkProperties, getAllowedByAssumption, getLinkAlternatives };

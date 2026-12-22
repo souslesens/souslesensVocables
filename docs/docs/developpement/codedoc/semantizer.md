@@ -291,7 +291,7 @@ flowchart TD
 | Structure | Fields |
 |---|---|
 | `links` | `links`, `model`, `proposedAt`, `changeLog` |
-| link | `id` (kept when the links are computed again), `fromClass`, `toClass`, `viaEvent` (the association it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
+| link | `id` (kept when the links are computed again), `fromClass`, `toClass`, `viaOrchestration` (the orchestration class it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
 | `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `foundInData` (AI key), `multiplicities` (declared key only) |
 | property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
 | decision | `status`, `propertyIri` |
@@ -466,7 +466,7 @@ flowchart TD
 ```
 
 Steps 1 to 3 differ by their first prompt only (`master_data_proposal.md`, `core_reference_data_proposal.md`,
-`events_proposal.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
+`orchestrations_proposal.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
 nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
 of each link. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
 from a card or the chat is kept.
@@ -505,7 +505,7 @@ Everything the AI proposed and the user decided is stored in the mapping file of
 ```mermaid
 flowchart LR
     semantizer[semantizer] --> computed[computed<br/>facts read by the code:<br/>rejectedPairs, repeatedValueChecks,<br/>columnEvidences]
-    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, events,<br/>links, mapping]
+    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, orchestrations,<br/>links, mapping]
     semantizer --> userAdditions[userAdditions<br/>classes, links and local classes<br/>the user added]
     semantizer --> changeLog[changeLog<br/>every change, with its step]
 ```
@@ -521,7 +521,7 @@ flowchart LR
   whose class is gone, which is dropped and said.
 - **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
   chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterData`, `coreReferenceData`,
-  `events`, `links`, `mapping`, with the items deleted left out and the additions of the user after
+  `orchestrations`, `links`, `mapping`, with the items deleted left out and the additions of the user after
   those of the AI.
 - **Only the server writes it.** The file is read again right before each write and written whole, through a temporary
   file renamed in place; the save of MappingModeler copies the semantizer of the file, never the one the page loaded.

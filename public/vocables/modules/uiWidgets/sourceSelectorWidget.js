@@ -340,7 +340,7 @@ var SourceSelectorWidget = (function () {
     };
 
     /**
-     * Mapping Modeler only writes triples, so a source declared read only in sources.json,
+     * A tool of sourceWritingTools only writes triples, so a source declared read only in sources.json,
      * or one the current user may only read, has nothing it can do there.
      * Alerts and returns true when the source must be refused, so the caller stops.
      * @param {string} source - the source the user picked
@@ -354,7 +354,7 @@ var SourceSelectorWidget = (function () {
         if (Lineage_sources.isSourceEditableForUser(source)) {
             return false;
         }
-        alert("Source " + source + " is read only: Mapping Modeler cannot write into it. Choose an editable source.");
+        alert("Source " + source + " is read only: " + tool + " cannot write into it. Choose an editable source.");
         return true;
     };
 

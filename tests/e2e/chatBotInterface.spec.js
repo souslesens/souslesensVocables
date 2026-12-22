@@ -1,17 +1,17 @@
-// The chat UI of the sls-chatbot plugin
-// (public/vocables/modules/shared/chatBotInterface.js): the chat opens styled, sends through its route,
-// stops, resets, lists its history and folds, full and reduced in Lineage.
+// The chat UI shared by the sls-virtual-db-creator plugin and the sls-chatbot plugin
+// (public/vocables/modules/shared/chatBotInterface.js): each chat opens styled, sends through its own route,
+// stops, resets, lists its history, folds, and only one chat panel is on screen after a tool switch.
 // Runs against a local server: SLS_URL (default http://localhost:3100), the MCP server of the chat bot at
 // SLS_MCP_URL (default http://localhost:3111/mcp), the chat bot reaching for <host>:3011/mcp otherwise.
 
-/* global window, document, navigator, Config */
+/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion */
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 
 const baseUrl = process.env.SLS_URL || "http://localhost:3100";
 const mcpUrl = process.env.SLS_MCP_URL || "http://localhost:3111/mcp";
 const screenshotDir = process.env.CHAT_SCREENSHOT_DIR || path.resolve("test-results", "chat-e2e");
-// a source to open Lineage on, where the chat shows reduced
+// a source with a database: the virtual db creator chat opens on it, the chat bot shows reduced in Lineage on it
 const mappedSource = "ADVENTUREWORKS_AI_TEST";
 const toolLoadTimeoutMs = 150000;
 // an answer of the LLM behind the chat routes takes tens of seconds
@@ -19,8 +19,8 @@ const answerTimeoutMs = 240000;
 const staticFileRegex = /\.(js|html|css)(\?|$)/;
 const defaultMcpUrlRegex = /^http:\/\/localhost:3011\/mcp/;
 const elapsedSecondsRegex = /^(\d+) s$/;
-// the files of the chat; index.html also asks for files of other tools, reported apart
-const chatFileRegex = /chatBotInterface|renderMarkdown|\/plugins\/sls-chatbot\//i;
+// the files of the two chats; index.html also asks for files of other tools, reported apart
+const chatFileRegex = /chatBotInterface|renderMarkdown|\/plugins\/sls-(chatbot|virtual-db-creator)\//i;
 
 test.use({ baseURL: baseUrl, permissions: ["clipboard-read", "clipboard-write"] });
 test.describe.configure({ timeout: 600000 });
@@ -206,10 +206,46 @@ async function checkFold(page) {
     await expect(page.locator("#chatBotInterface-transcript")).toBeVisible();
 }
 
+// no ontology was ever generated on this server: the chat shows for the run name the plugin gives the source
+async function openVirtualDbCreator(page) {
+    await page.goto("/vocables/?tool=sls-virtual-db-creator&source=" + mappedSource);
+    await page.waitForFunction(() => window.VirtualDbCreator_discussion && document.getElementById("chatBotInterface-panel") && document.getElementById("virtualDbCreator_runsDiv"), null, {
+        timeout: toolLoadTimeoutMs,
+    });
+    await page.evaluate((source) => VirtualDbCreator_discussion.showForRun(source + "_ontology"), mappedSource);
+    await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible();
+}
+
 async function openChatbot(page) {
     await page.goto("/vocables/?tool=sls-chatbot");
     await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
 }
+
+test("sls-virtual-db-creator chat", async ({ page }) => {
+    const pageProblems = watchPage(page);
+    await openVirtualDbCreator(page);
+    await page.waitForTimeout(1000);
+    expectNoLoadProblem(pageProblems);
+    await checkStyled(page);
+    await checkInputGrows(page);
+    await screenshot(page, "vdb-1-opened");
+
+    const turnCounts = await countTurns(page);
+    // the plugin has no stop: its send button is disabled while the agent answers
+    await askQuestion(page, "In one short sentence, what does this ontology model?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
+    const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
+    console.log("VDB outcome:", JSON.stringify(outcome));
+    await screenshot(page, "vdb-2-answer");
+    await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled();
+    if (!outcome.errorText) {
+        await checkCopyButton(page);
+    }
+    await checkFold(page);
+    await checkReset(page);
+    console.log("VDB history:", JSON.stringify(await checkHistory(page)));
+    console.log("VDB console errors:", JSON.stringify(pageProblems.consoleErrors));
+    expect(pageProblems.pageErrors).toEqual([]);
+});
 
 test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     const pageProblems = watchPage(page);
@@ -251,4 +287,27 @@ test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     await screenshot(page, "chatbot-4-reduced-lineage");
     console.log("Chatbot console errors:", JSON.stringify(pageProblems.consoleErrors));
     expect(pageProblems.pageErrors).toEqual([]);
+});
+
+// MainController.onToolSelect is what a click in the tools menu runs
+test("tool switch keeps one chat panel, each sending through its own route", async ({ page }) => {
+    const pageProblems = watchPage(page);
+    await routeMcpToTestServer(page);
+    await openVirtualDbCreator(page);
+    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
+    await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(1);
+    await askQuestion(page, "One word: what is this?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
+    await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled({ timeout: answerTimeoutMs });
+    await screenshot(page, "switch-1-vdb");
+
+    await page.evaluate(() => MainController.onToolSelect("sls-chatbot"));
+    await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
+    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
+    await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(0);
+    const chatbotRequests = await askQuestion(page, "Answer with the single word yes.", "/api/v1/ai/complete", pageProblems, true);
+    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/ontologyFromDb/revise"))).toBe(false);
+    await page.locator("#chatBotInterface-sendButton").click();
+    await screenshot(page, "switch-2-chatbot");
+    console.log("Switch console errors:", JSON.stringify(pageProblems.consoleErrors));
+    expectNoLoadProblem(pageProblems);
 });

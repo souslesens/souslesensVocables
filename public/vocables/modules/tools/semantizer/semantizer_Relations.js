@@ -41,8 +41,8 @@ var Semantizer_Relations = (function () {
     self.drawRelationsGraph = function () {
         var stepClasses = self.readStepClasses();
         var relations = self.getStepClassRelations(stepClasses);
-        var ringPositionByClassLabel = self.placeClassesOnRings(stepClasses, relations);
-        var classGraphNodes = self.buildClassGraphNodes(stepClasses, ringPositionByClassLabel);
+        var layerPositionByClassLabel = self.placeClassesOnLayers(stepClasses, relations);
+        var classGraphNodes = self.buildClassGraphNodes(stepClasses, layerPositionByClassLabel);
         var relationCombinations = self.getRelationCombinations(stepClasses, relations);
         var relationGraphEdges = self.buildRelationGraphEdges(relationCombinations, relations);
         self.drawRelationsStepGraph(classGraphNodes, relationGraphEdges);
@@ -93,13 +93,13 @@ var Semantizer_Relations = (function () {
         return graphClassRelations;
     };
 
-    self.buildClassGraphNodes = function (stepClasses, ringPositionByClassLabel) {
+    self.buildClassGraphNodes = function (stepClasses, layerPositionByClassLabel) {
         var classLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Class");
         var classNodes = stepClasses.map(function (stepClass) {
             var classNodeId = self.getClassNodeId(stepClass.classLabel);
             var isOrchestrationClass = stepClass.stepName == "orchestrations";
             var stepKind = isOrchestrationClass ? "orchestrationClass" : stepClass.stepName;
-            var classPosition = ringPositionByClassLabel[stepClass.classLabel];
+            var classPosition = layerPositionByClassLabel[stepClass.classLabel];
             var classNode = {
                 id: classNodeId,
                 label: stepClass.nodeLabel,
@@ -113,7 +113,7 @@ var Semantizer_Relations = (function () {
                     ? { minimum: self.getLabelWidth(stepClass.nodeLabel, self.nodeLabelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
                     : undefined,
                 shapeProperties: { borderDashes: stepClass.isDecided ? false : [4, 4] },
-                // the ring position stays in data: x and y follow the focus
+                // the layout position stays in data: x and y follow the focus
                 data: {
                     id: classNodeId,
                     label: stepClass.nodeLabel,
@@ -121,7 +121,7 @@ var Semantizer_Relations = (function () {
                     type: "Class",
                     stepKind: stepKind,
                     isDecided: stepClass.isDecided,
-                    ringPosition: classPosition,
+                    layoutPosition: classPosition,
                     tooltip: stepClass.definition,
                     decidedSuperClass: stepClass.decidedSuperClass,
                     parentOptions: stepClass.parentOptions,
@@ -452,14 +452,14 @@ var Semantizer_Relations = (function () {
         });
     };
 
-    // calculate rings to have a good spatial distribution of the classes
+    // calculate layers to have a good spatial distribution of the classes
     // orchestration classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
-    self.placeClassesOnRings = function (stepClasses, relations) {
-        // in canvas pixels, the distance between two rings of classes around the center, and the classes a ring holds per
-        // ring of distance
-        var ringSpacing = 500;
-        var ringCapacityStep = 6;
-        var ringOrderByStepName = ["orchestrations", "masterData", "coreReferenceData"];
+    self.placeClassesOnLayers = function (stepClasses, relations) {
+        // in canvas pixels, the distance between two layers of classes around the center, and the classes a layer holds per
+        // layer of distance
+        var layerSpacing = 500;
+        var layerCapacityStep = 6;
+        var layerOrderByStepName = ["orchestrations", "masterData", "coreReferenceData"];
         var neighbourClassLabelsByClassLabel = {};
         stepClasses.forEach((stepClass) => (neighbourClassLabelsByClassLabel[stepClass.classLabel] = []));
         relations.forEach(function (relation) {
@@ -473,55 +473,57 @@ var Semantizer_Relations = (function () {
             neighbourClassLabelsByClassLabel[relation.fromClass].push(relation.toClass);
             neighbourClassLabelsByClassLabel[relation.toClass].push(relation.fromClass);
         });
-        var ringRankByClass = {};
-        stepClasses.forEach((stepClass) => (ringRankByClass[stepClass.classLabel] = ringOrderByStepName.indexOf(stepClass.stepName)));
-        var classesInRingOrder = Object.keys(neighbourClassLabelsByClassLabel);
-        classesInRingOrder.sort(
+        var layerRankByClass = {};
+        stepClasses.forEach((stepClass) => (layerRankByClass[stepClass.classLabel] = layerOrderByStepName.indexOf(stepClass.stepName)));
+        var classesInLayerOrder = Object.keys(neighbourClassLabelsByClassLabel);
+        classesInLayerOrder.sort(
             (classA, classB) =>
-                ringRankByClass[classA] - ringRankByClass[classB] || neighbourClassLabelsByClassLabel[classB].length - neighbourClassLabelsByClassLabel[classA].length || classA.localeCompare(classB),
+                layerRankByClass[classA] - layerRankByClass[classB] ||
+                neighbourClassLabelsByClassLabel[classB].length - neighbourClassLabelsByClassLabel[classA].length ||
+                classA.localeCompare(classB),
         );
-        // a ring closes when full or when the step changes
-        var classRings = [];
-        classesInRingOrder.forEach(function (classLabel) {
-            var lastRing = classRings[classRings.length - 1];
-            var ringCapacity = Math.max(1, (classRings.length - 1) * ringCapacityStep);
-            var isNewRing = !lastRing || lastRing.length >= ringCapacity || ringRankByClass[lastRing[0]] != ringRankByClass[classLabel];
-            if (isNewRing) {
-                classRings.push([classLabel]);
+        // a layer closes when full or when the step changes
+        var classLayers = [];
+        classesInLayerOrder.forEach(function (classLabel) {
+            var lastLayer = classLayers[classLayers.length - 1];
+            var layerCapacity = Math.max(1, (classLayers.length - 1) * layerCapacityStep);
+            var isNewLayer = !lastLayer || lastLayer.length >= layerCapacity || layerRankByClass[lastLayer[0]] != layerRankByClass[classLabel];
+            if (isNewLayer) {
+                classLayers.push([classLabel]);
                 return;
             }
-            lastRing.push(classLabel);
+            lastLayer.push(classLabel);
         });
         var angleByClass = {};
-        var ringPositionByClassLabel = {};
-        classRings.forEach(function (ringClasses, ringIndex) {
-            var ringRadius = ringIndex * ringSpacing;
+        var layerPositionByClassLabel = {};
+        classLayers.forEach(function (layerClasses, layerIndex) {
+            var layerRadius = layerIndex * layerSpacing;
             var preferredAngleByClass = {};
-            ringClasses.forEach(function (classLabel, classIndex) {
+            layerClasses.forEach(function (classLabel, classIndex) {
                 var placedNeighbours = neighbourClassLabelsByClassLabel[classLabel].filter((neighbour) => angleByClass[neighbour] != null);
                 var neighbourAngles = placedNeighbours.map((neighbour) => angleByClass[neighbour]);
                 var sumX = neighbourAngles.reduce((sum, angle) => sum + Math.cos(angle), 0);
                 var sumY = neighbourAngles.reduce((sum, angle) => sum + Math.sin(angle), 0);
-                preferredAngleByClass[classLabel] = neighbourAngles.length > 0 ? Math.atan2(sumY, sumX) : (2 * Math.PI * classIndex) / ringClasses.length;
+                preferredAngleByClass[classLabel] = neighbourAngles.length > 0 ? Math.atan2(sumY, sumX) : (2 * Math.PI * classIndex) / layerClasses.length;
             });
-            ringClasses.sort((classA, classB) => preferredAngleByClass[classA] - preferredAngleByClass[classB]);
-            ringClasses.forEach(function (classLabel, classIndex) {
-                var angle = preferredAngleByClass[ringClasses[0]] + (2 * Math.PI * classIndex) / ringClasses.length;
-                // the center holds no angle: its neighbours on the first ring keep their own order
-                if (ringRadius > 0) {
+            layerClasses.sort((classA, classB) => preferredAngleByClass[classA] - preferredAngleByClass[classB]);
+            layerClasses.forEach(function (classLabel, classIndex) {
+                var angle = preferredAngleByClass[layerClasses[0]] + (2 * Math.PI * classIndex) / layerClasses.length;
+                // the center holds no angle: its neighbours on the first layer keep their own order
+                if (layerRadius > 0) {
                     angleByClass[classLabel] = angle;
                 }
-                ringPositionByClassLabel[classLabel] = { x: ringRadius * Math.cos(angle), y: ringRadius * Math.sin(angle) };
+                layerPositionByClassLabel[classLabel] = { x: layerRadius * Math.cos(angle), y: layerRadius * Math.sin(angle) };
             });
         });
-        return ringPositionByClassLabel;
+        return layerPositionByClassLabel;
     };
 
     // one class alone with its edges, labelled, and the classes they reach, zoomed on; no class shows every
     // edge faded and unlabelled; a graph drawn again is zoomed on at once
     self.focusClassRelations = function (classNodeId, isWithoutAnimation) {
         var focusAnimation = { duration: 400 };
-        // a clicked class gathers the classes its relations reach on a circle around it, at least this far, back to their ring after
+        // a clicked class gathers the classes its relations reach on a circle around it, at least this far, back to their layer after
         var minimumFocusRadius = 400;
         // the classes reached move away until no labels overlap, the circle growing by a factor a few times at most
         var focusRadiusGrowthFactor = 1.3;
@@ -582,13 +584,13 @@ var Semantizer_Relations = (function () {
             };
             return edgeUpdate;
         });
-        // the classes reached, by their angle on the rings, spread evenly on the circle of the class
-        var focusedClassCenter = classNodeId ? self.getRingPosition(classNodeId) : null;
+        // the classes reached, by their angle on the layers, spread evenly on the circle of the class
+        var focusedClassCenter = classNodeId ? self.getLayoutPosition(classNodeId) : null;
         var reachedClassNodeIds = shownClassNodeIds
             ? shownClassNodeIds.filter((shownClassNodeId, shownClassIndex) => shownClassNodeId != classNodeId && shownClassNodeIds.indexOf(shownClassNodeId) == shownClassIndex)
             : [];
         reachedClassNodeIds.sort(
-            (classNodeIdA, classNodeIdB) => self.getRingAngleFromFocusedClass(classNodeIdA, focusedClassCenter) - self.getRingAngleFromFocusedClass(classNodeIdB, focusedClassCenter),
+            (classNodeIdA, classNodeIdB) => self.getLayoutAngleFromFocusedClass(classNodeIdA, focusedClassCenter) - self.getLayoutAngleFromFocusedClass(classNodeIdB, focusedClassCenter),
         );
         var drawnClassNodeIds = Semantizer.stepGraph.data.nodes.getIds();
         var shownNodeIds = shownClassNodeIds ? drawnClassNodeIds.filter((drawnClassNodeId) => shownClassNodeIds.indexOf(drawnClassNodeId) > -1) : drawnClassNodeIds;
@@ -620,16 +622,16 @@ var Semantizer_Relations = (function () {
         return isEdgeOfClass;
     };
 
-    self.getRingPosition = function (classNodeId) {
+    self.getLayoutPosition = function (classNodeId) {
         var classNode = Semantizer.stepGraph.data.nodes.get(classNodeId);
-        var ringPosition = classNode.data.ringPosition;
-        return ringPosition;
+        var layoutPosition = classNode.data.layoutPosition;
+        return layoutPosition;
     };
 
-    self.getRingAngleFromFocusedClass = function (reachedClassNodeId, focusedClassCenter) {
-        var ringPosition = self.getRingPosition(reachedClassNodeId);
-        var ringAngle = Math.atan2(ringPosition.y - focusedClassCenter.y, ringPosition.x - focusedClassCenter.x);
-        return ringAngle;
+    self.getLayoutAngleFromFocusedClass = function (reachedClassNodeId, focusedClassCenter) {
+        var layoutPosition = self.getLayoutPosition(reachedClassNodeId);
+        var layoutAngle = Math.atan2(layoutPosition.y - focusedClassCenter.y, layoutPosition.x - focusedClassCenter.x);
+        return layoutAngle;
     };
 
     self.placeClassNodesForFocus = function (focusCircle, focusRadius) {
@@ -637,17 +639,17 @@ var Semantizer_Relations = (function () {
         var focusCircleSector = { start: -Math.PI / 2, span: 2 * Math.PI };
         var shiftByClassNodeId = {};
         focusCircle.reachedClassNodeIds.forEach(function (reachedClassNodeId, reachedClassIndex) {
-            var ringPosition = self.getRingPosition(reachedClassNodeId);
+            var layoutPosition = self.getLayoutPosition(reachedClassNodeId);
             var angle = focusCircleSector.start + (focusCircleSector.span * (reachedClassIndex + 0.5)) / focusCircle.reachedClassNodeIds.length;
             shiftByClassNodeId[reachedClassNodeId] = {
-                x: focusCircle.focusedClassCenter.x + focusRadius * Math.cos(angle) - ringPosition.x,
-                y: focusCircle.focusedClassCenter.y + focusRadius * Math.sin(angle) - ringPosition.y,
+                x: focusCircle.focusedClassCenter.x + focusRadius * Math.cos(angle) - layoutPosition.x,
+                y: focusCircle.focusedClassCenter.y + focusRadius * Math.sin(angle) - layoutPosition.y,
             };
         });
         var nodeUpdates = focusCircle.drawnClassNodeIds.map(function (classNodeId) {
-            var ringPosition = self.getRingPosition(classNodeId);
+            var layoutPosition = self.getLayoutPosition(classNodeId);
             var classShift = shiftByClassNodeId[classNodeId] || { x: 0, y: 0 };
-            var nodeUpdate = { id: classNodeId, hidden: focusCircle.shownNodeIds.indexOf(classNodeId) < 0, x: ringPosition.x + classShift.x, y: ringPosition.y + classShift.y };
+            var nodeUpdate = { id: classNodeId, hidden: focusCircle.shownNodeIds.indexOf(classNodeId) < 0, x: layoutPosition.x + classShift.x, y: layoutPosition.y + classShift.y };
             return nodeUpdate;
         });
         Semantizer.stepGraph.data.nodes.update(nodeUpdates);

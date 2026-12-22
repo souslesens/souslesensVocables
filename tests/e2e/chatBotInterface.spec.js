@@ -222,7 +222,7 @@ test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     await screenshot(page, "chatbot-1-opened");
 
     const turnCounts = await countTurns(page);
-    await askQuestion(page, "Answer with the single word hello, in bold, without calling any tool.", "/api/v1/ai/complete", pageProblems, true);
+    await askQuestion(page, "Answer with the single word hello, in bold, without calling any tool.", "/api/v1/ai/modelAnswer", pageProblems, true);
     console.log("Chatbot elapsed:", await readElapsedSeconds(page));
     const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     console.log("Chatbot outcome:", JSON.stringify(outcome));

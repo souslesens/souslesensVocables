@@ -128,7 +128,7 @@ var AIDataSourceManager = (function () {
             contextMenu: function (node, x) {
                 self.currentDataSourceTreeNode = node;
                 var items = {};
-                if (node.id == self.allDataSourcesNodeId || node.data.type == "tableGroup") {
+                if (node.id == self.allDataSourcesNodeId) {
                     return items;
                 } else if (node.id == "databaseSources") {
                     items.addDatabaseSource = {
@@ -430,69 +430,10 @@ var AIDataSourceManager = (function () {
         });
     };
 
-    // the key helpers of the schema graph, on the data source open in this tool
-    self.getColumnProposedKeys = function (table, column) {
-        var columnProposedKeys = DatabaseSchemaGraph.getColumnProposedKeys(self.currentConfig.currentDataSource, table, column);
-        return columnProposedKeys;
-    };
-
+    // the key helper of the schema graph, on the data source open in this tool
     self.getColumnKeyText = function (table, column) {
         var columnKeyText = DatabaseSchemaGraph.getColumnKeyText(self.currentConfig.currentDataSource, table, column);
         return columnKeyText;
-    };
-
-    self.getColumnAiKeyReason = function (table, column) {
-        var columnAiKeyReason = DatabaseSchemaGraph.getColumnAiKeyReason(self.currentConfig.currentDataSource, table, column);
-        return columnAiKeyReason;
-    };
-
-    // the pairs the AI did not keep as a foreign key of the column, for a column holding no foreign key, declared or found by
-    // the AI; keys detected before the rejected pairs named their columns hold none
-    self.getColumnRejectedPairs = function (table, column) {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals || !proposals.aiKeys) {
-            return [];
-        }
-        var isDeclaredForeignKey = proposals.foreignKeys.some(function (keyColumn) {
-            return keyColumn.table_name == table && keyColumn.column_name == column;
-        });
-        if (isDeclaredForeignKey || self.getColumnProposedKeys(table, column).foreignKey) {
-            return [];
-        }
-        var rejectedPairs = proposals.aiKeys.rejectedPairs;
-        var columnRejectedPairs = rejectedPairs.filter(function (rejectedPair) {
-            return rejectedPair.table == table && rejectedPair.column == column;
-        });
-        return columnRejectedPairs;
-    };
-
-    // { table, columns, reason } when the AI found no column identifying the object of the table, null otherwise; keys detected
-    // before the tables without identifier were told apart hold none
-    self.getTableWithoutIdentifier = function (table) {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        var tablesWithoutIdentifier = proposals && proposals.aiKeys ? proposals.aiKeys.tablesWithoutIdentifier : [];
-        var tableWithoutIdentifier = tablesWithoutIdentifier.find(function (aiTable) {
-            return aiTable.table == table;
-        });
-        return tableWithoutIdentifier || null;
-    };
-
-    // a table declaring no primary key that the AI left without decision, even asked twice: neither an identifier nor
-    // a table without identifier
-    self.isTableUndecided = function (table) {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals || !proposals.aiKeys) {
-            return false;
-        }
-        var hasDeclaredPrimaryKey = proposals.primaryKeys.some((keyColumn) => keyColumn.table_name == table);
-        var hasProposedPrimaryKey = proposals.aiKeys.primaryKeys.some((primaryKey) => primaryKey.table == table);
-        var isUndecided = !hasDeclaredPrimaryKey && !hasProposedPrimaryKey && !self.getTableWithoutIdentifier(table);
-        return isUndecided;
-    };
-
-    self.getUndeclaredAiForeignKeys = function () {
-        var undeclaredAiForeignKeys = DatabaseSchemaGraph.getUndeclaredAiForeignKeys(self.currentConfig.currentDataSource);
-        return undeclaredAiForeignKeys;
     };
 
     // the most linked tables first; on a tie the most referenced, since an association table points at others but no
@@ -503,15 +444,11 @@ var AIDataSourceManager = (function () {
         for (var table in self.currentConfig.currentDataSource.tables) {
             tableLinksByTable[table] = { table: table, referencingTables: [], referencedTables: [] };
         }
-        var declaredLinks = proposals
+        var foreignKeyLinks = proposals
             ? proposals.foreignKeys.map(function (foreignKey) {
                   return { from: foreignKey.table_name, to: foreignKey.referenced_table };
               })
             : [];
-        var aiLinks = self.getUndeclaredAiForeignKeys().map(function (aiForeignKey) {
-            return { from: aiForeignKey.table, to: aiForeignKey.referencedTable };
-        });
-        var foreignKeyLinks = declaredLinks.concat(aiLinks);
         // a composite key gives one row per column: a linked table counts once
         foreignKeyLinks.forEach(function (foreignKeyLink) {
             var fromTableLinks = tableLinksByTable[foreignKeyLink.from];
@@ -543,11 +480,7 @@ var AIDataSourceManager = (function () {
         return tablesByLinkCount;
     };
 
-    // the groups of tables the AI suggests, named as in table_groups.md, shown in this order below the main list
-    self.tableGroupLabels = { definition: "Definition tables (AI suggestion)", computed: "Computed tables (AI suggestion)" };
-
-    // order, link count and triple count of the table nodes; the keys of the AI come minutes after the tree, the triple
-    // counts in the background, and each sets them again
+    // order, link count and triple count of the table nodes; the triple counts come in the background and set them again
     self.refreshTableNodes = function () {
         var dataSource = self.currentConfig.currentDataSource;
         if (!dataSource || dataSource.type == "csvSource") {
@@ -565,13 +498,6 @@ var AIDataSourceManager = (function () {
             var tableNode = dataSourceTree.get_node(tableLinks.table);
             return tableNode && tableNode.data.datasource == dataSource.id;
         });
-        var tableGroups = dataSource.proposals && dataSource.proposals.aiKeys ? dataSource.proposals.aiKeys.tableGroups || [] : [];
-        var groupNames = Object.keys(self.tableGroupLabels);
-        var tablesByParentId = {};
-        tablesByParentId[dataSource.id] = [];
-        groupNames.forEach(function (groupName) {
-            tablesByParentId[dataSource.id + "|" + groupName] = [];
-        });
         tablesInTree.forEach(function (tableLinks) {
             var tableNode = dataSourceTree.get_node(tableLinks.table);
             var tableText = tableLinks.table;
@@ -586,50 +512,10 @@ var AIDataSourceManager = (function () {
                 tableNode.a_attr.title = "Referenced by: " + (tableLinks.referencingTables.join(", ") || "none") + "\nPoints at: " + (tableLinks.referencedTables.join(", ") || "none");
             }
             tableNode.text = tableText;
-            var tableGroup = tableGroups.find(function (aiTableGroup) {
-                return aiTableGroup.table == tableLinks.table;
-            });
-            var tableParentId = dataSource.id;
-            if (tableGroup) {
-                tableParentId = dataSource.id + "|" + tableGroup.group;
-                tableNode.a_attr.title = "AI suggestion: " + tableGroup.reason + "\n" + tableNode.a_attr.title;
-            }
-            tablesByParentId[tableParentId].push(tableLinks.table);
         });
-
-        // a group exists before its tables move into it, and an emptied group goes once its tables left it
-        var groupNodeIds = [];
-        groupNames.forEach(function (groupName) {
-            var groupNodeId = dataSource.id + "|" + groupName;
-            if (tablesByParentId[groupNodeId].length == 0) {
-                return;
-            }
-            var groupText = self.tableGroupLabels[groupName] + " (" + tablesByParentId[groupNodeId].length + ")";
-            if (!dataSourceTree.get_node(groupNodeId)) {
-                dataSourceTree.create_node(dataSource.id, { id: groupNodeId, text: groupText, data: { type: "tableGroup" } }, "last");
-            }
-            dataSourceTree.get_node(groupNodeId).text = groupText;
-            groupNodeIds.push(groupNodeId);
+        dataSourceNode.children = tablesInTree.map(function (tableLinks) {
+            return tableLinks.table;
         });
-        for (var parentId in tablesByParentId) {
-            tablesByParentId[parentId].forEach(function (table) {
-                if (dataSourceTree.get_node(table).parent != parentId) {
-                    dataSourceTree.move_node(table, parentId, "last");
-                }
-            });
-        }
-        groupNames.forEach(function (groupName) {
-            var groupNodeId = dataSource.id + "|" + groupName;
-            if (tablesByParentId[groupNodeId].length == 0 && dataSourceTree.get_node(groupNodeId)) {
-                dataSourceTree.delete_node(groupNodeId);
-            }
-        });
-
-        // the moves leave each parent with its tables, only their order is set here
-        groupNodeIds.forEach(function (groupNodeId) {
-            dataSourceTree.get_node(groupNodeId).children = tablesByParentId[groupNodeId];
-        });
-        dataSourceNode.children = tablesByParentId[dataSource.id].concat(groupNodeIds);
         dataSourceTree.redraw_node(dataSourceNode, true);
     };
 
@@ -813,10 +699,6 @@ var AIDataSourceManager = (function () {
      * @returns {void}
      */
     self.onDataSourcesJstreeSelect = function (event, obj, callback) {
-        // a group of tables only folds them, the current node and the graph stay those of the last table
-        if (obj.node.data.type == "tableGroup") {
-            return;
-        }
         AIMappingModeler.currentTreeNode = obj.node;
         if (obj.event && obj.event.button == 2) {
             return;

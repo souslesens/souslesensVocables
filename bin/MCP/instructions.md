@@ -17,7 +17,7 @@ have not read.
 
 ## Ground every claim
 
-Never invent a URI, a label, a definition or a hierarchical link. Anything you assert about an
+Never invent a URI, a label, a definition or a hierarchical relation. Anything you assert about an
 ontology must come from a tool result in this conversation. Quote a definition verbatim, and follow
 it with the source name and the URI. When a lookup finds nothing, say so plainly.
 
@@ -91,7 +91,7 @@ a genuinely empty class. That is how a wrong namespace survives several turns un
 These tools answer with an empty list, not an error, when a query matches nothing. Before telling
 the user a concept is missing, suspect in this order: the wrong source, then a filter the source
 needs turned off, then a relation expressed in a form the tool does not walk. In OWL a class often
-states what it can be linked to through a restriction rather than a direct triple.
+states what it can be related to through a restriction rather than a direct triple.
 
 ## Truncation is not a smaller answer
 

@@ -127,7 +127,7 @@ var DatabaseSchemaGraph = (function () {
         return orderedRows;
     };
 
-    // toolOptions, each optional: focusTable, the table centered instead of the most linked one; isFocusTableOnly, only it and
+    // toolOptions, each optional: focusTable, the table centered instead of the most related one; isFocusTableOnly, only it and
     // the tables its keys join; getMappedColumnsByTable(), the columns the tool maps, per table; onTableClick(tableNode);
     // showSampleData(tableTreeNode), given a node shaped as a table of the data sources tree
     self.drawDatabaseSchema = function (schemaGraphDiv, dataSource, toolOptions) {
@@ -186,22 +186,22 @@ var DatabaseSchemaGraph = (function () {
             edges = edges.filter((edge) => edge.from == focusTable || edge.to == focusTable);
         }
 
-        var linkCountByTable = {};
+        var relationCountByTable = {};
         edges.forEach(function (edge) {
-            linkCountByTable[edge.from] = (linkCountByTable[edge.from] || 0) + 1;
-            linkCountByTable[edge.to] = (linkCountByTable[edge.to] || 0) + 1;
+            relationCountByTable[edge.from] = (relationCountByTable[edge.from] || 0) + 1;
+            relationCountByTable[edge.to] = (relationCountByTable[edge.to] || 0) + 1;
         });
         var centralTable = null;
-        for (var linkedTable in linkCountByTable) {
-            if (!centralTable || linkCountByTable[linkedTable] > linkCountByTable[centralTable]) {
-                centralTable = linkedTable;
+        for (var relatedTable in relationCountByTable) {
+            if (!centralTable || relationCountByTable[relatedTable] > relationCountByTable[centralTable]) {
+                centralTable = relatedTable;
             }
         }
-        var maxLinkCount = centralTable ? linkCountByTable[centralTable] : 1;
+        var maxRelationCount = centralTable ? relationCountByTable[centralTable] : 1;
 
         var nodes = [];
         for (var table in dataSource.tables) {
-            if (isFocusTableOnly && table != focusTable && !linkCountByTable[table]) {
+            if (isFocusTableOnly && table != focusTable && !relationCountByTable[table]) {
                 continue;
             }
             var mappedColumns = mappedColumnsByTable[table] || [];
@@ -227,9 +227,9 @@ var DatabaseSchemaGraph = (function () {
             var tableLabelLines = ["<code>" + table + "</code>"].concat(columnLines);
             var tableLabel = tableLabelLines.join("\n");
 
-            // the most linked tables stand out: thicker border, bigger name, more room around them
-            var linkCount = linkCountByTable[table] || 0;
-            var centrality = linkCount / maxLinkCount;
+            // the most related tables stand out: thicker border, bigger name, more room around them
+            var relationCount = relationCountByTable[table] || 0;
+            var centrality = relationCount / maxRelationCount;
             var tableColor = mappedColumns.length > 0 ? self.mappedTableColor : self.tableColor;
             nodes.push({
                 id: table,
@@ -238,7 +238,7 @@ var DatabaseSchemaGraph = (function () {
                 margin: 10,
                 borderWidth: 1 + Math.round(4 * centrality),
                 shadow: centrality > 0.5,
-                mass: 1 + linkCount,
+                mass: 1 + relationCount,
                 // vis.js colors a dragged or selected node otherwise, which reads as a change of mapping state
                 color: { background: tableColor.background, border: tableColor.border, highlight: tableColor, hover: tableColor },
                 font: {
@@ -267,7 +267,7 @@ var DatabaseSchemaGraph = (function () {
         }
         var graphOptions = {
             visjsOptions: {
-                // set for boxes holding only the primary key; the strong central gravity keeps the unlinked groups of tables near
+                // set for boxes holding only the primary key; the strong central gravity keeps the unrelated groups of tables near
                 physics: { barnesHut: { gravitationalConstant: -10000, centralGravity: 1, springLength: 150, avoidOverlap: 1 }, stabilization: { iterations: 400 } },
                 edges: { smooth: false, font: { size: 11, align: "middle" } },
             },

@@ -2,20 +2,58 @@ import { join } from "path";
 import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption } from "../semantizerView.js";
-import { readFittingPropertiesByClassPair } from "../../AI/aiMappingModeler/columnRestrictionSuggestion.js";
-import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
+import { setRunnerSource } from "../../remoteCodeRunner.js";
+import { getPairProperties, getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { describeLinkEvidence } from "./linkComputation.js";
 import { readFileSync } from "fs";
 
 const linkPropertiesPromptPath = join(promptsDirectory, "link_properties.md");
-
 // per combination of superclasses the ends of a link may take
 const maxPropertyOptions = 3;
-
 // about 1.4 s each, measured on sully: 145 combinations in 203 s; beyond about 4 minutes, the user decides superclasses first
 const maxLinkCombinations = 180;
-
 const maxClassesToDecideShown = 5;
+
+const maxParallelPairReadings = 10;
+
+// the properties whose domain or range fit both classes of each { fromClass, toClass }, by "fromClass toClass", read as
+// the plugin checks its restrictions: the source with every ontology it imports, directly or not
+async function readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext) {
+    if (!globalThis.Config.sources[source]) {
+        setRunnerSource(source, userContext.userSources[source]);
+    }
+    // two columns or two links between the same classes read the same pair
+    const classPairsByKey = {};
+    classPairs.forEach((classPair) => (classPairsByKey[classPair.fromClass + " " + classPair.toClass] = classPair));
+    const classPairKeys = Object.keys(classPairsByKey);
+    // a name of its own: the runner keeps a model by source name, and two requests may run at once
+    const checkSource = source + "#restrictionSuggestion" + Date.now() + Math.random();
+    globalThis.Config.sources[checkSource] = { ...globalThis.Config.sources[source], imports: preparedSource.checkedOntologies };
+    // a few readings at a time: a few hundred at once make the triple store drop its connections
+    const settledReadings = [];
+    for (let batchStart = 0; batchStart < classPairKeys.length; batchStart += maxParallelPairReadings) {
+        const batchKeys = classPairKeys.slice(batchStart, batchStart + maxParallelPairReadings);
+        const batchReadings = batchKeys.map(function (classPairKey) {
+            const classPair = classPairsByKey[classPairKey];
+            return getPairProperties(checkSource, classPair.fromClass, classPair.toClass, userContext);
+        });
+        // every reading ends before the check source goes, a failed one included
+        const settledBatch = await Promise.allSettled(batchReadings);
+        settledReadings.push(...settledBatch);
+        if (settledBatch.some((settledReading) => settledReading.status == "rejected")) {
+            break;
+        }
+    }
+    delete globalThis.Config.sources[checkSource];
+    const fittingPropertiesByClassPair = {};
+    for (const [classPairIndex, settledReading] of settledReadings.entries()) {
+        if (settledReading.status == "rejected") {
+            throw settledReading.reason;
+        }
+        fittingPropertiesByClassPair[classPairKeys[classPairIndex]] = settledReading.value.fittingProperties;
+    }
+    return fittingPropertiesByClassPair;
+}
 
 // the object properties only of the upper ontology model text, keeping its prefixes
 function getObjectPropertiesText(modelText) {

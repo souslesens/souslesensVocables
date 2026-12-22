@@ -6,13 +6,10 @@ import { getEvidenceText, runEvidenceQuery, runSqlTool } from "../evidence.js";
 import { runAgentLoop } from "../../AI/agent/agentLoop.js";
 
 const maxReadings = 3;
-
 // the rows a reading shows as its example: a few, read by a person at a glance
 const exampleRowLimit = 3;
-
 // the queries the model runs to test the readings of one class, more cost time, fewer leave a reading untested
 const maxReadingQueries = 6;
-
 const masterDataReadingsPromptPath = join(promptsDirectory, "master_data_readings.md");
 
 // the one reading of a master data whose data leave nothing open: its class keeps its label and definition

@@ -9,7 +9,7 @@ import { semantizerModelId } from "../../../../../bin/semantizer/semantizerModel
 import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
 import { runEvidenceQuery, runSqlTool } from "../../../../../bin/semantizer/evidence.js";
 import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
-import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../../../../../bin/semantizer/sourcePreparation.js";
 import { runAgentLoop } from "../../../../../bin/AI/agent/agentLoop.js";
 import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/agent/readingTools.js";
 import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/semantizer/links/linkProperties.js";

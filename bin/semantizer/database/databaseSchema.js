@@ -10,9 +10,7 @@ import { describeDatabase } from "../../AI/databaseReading/databaseDescription.j
 
 // per source, the SQL schema files its mapping reads in place of a database, as data/CSV holds its CSV files
 const schemaFileDirectory = join(dirname(fileURLToPath(import.meta.url)), "../../../data/schemaFile");
-
 const aiForeignKeyPrefix = "found_in_the_data_";
-
 // readSchemaFile reads the plain dumps of Postgres only
 const schemaFileDriver = "postgres";
 

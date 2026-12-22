@@ -7,7 +7,21 @@ When an imported class already denotes the object of a class exactly and the bus
 An imported class is answered only when it covers the business term without losing its nuance. A more generic class, whose instances are only partly the business object, is a superclass of a new local class, never the answer: a customer is a person, but person drops what makes it a customer.
 A class whose definition says its individuals are kinds of objects, as the references of a catalog, and not the physical objects themselves, is no material entity: give it a superclass that classifies kinds, specifications or information when the upper ontologies write one, beside any physical one a careful modeler could defend.
 
-{newClassRules}
+Otherwise declare a new local class
+This is an application ontology: a business object that the business gives a narrower meaning than any imported class gets its own local class.
+Assign exactly one named direct superclass, an imported class or a local class that the new class narrows.
+When several classes fit, choose the deepest one whose definition holds for every instance. Walk down from the most abstract ontology to the most specific one, whatever order they are given in, and stop at the last class whose definition still fits. Illustrative examples with IOF Core and BFO:
+• A bike frame production run: not BFO process, not IOF Core PlannedProcess, but IOF Core ManufacturingProcess, or AssemblyProcess if it joins components.
+• A manufactured bike: not BFO material entity or BFO object, but IOF Core MaterialArtifact, or Assembly if it is made of components.
+• A vendor company: not IOF Core Organization but BusinessOrganization.
+Never choose a more specific class that the evidence does not support.
+Follow the upper ontologies when they state how to model a notion, in their definitions, their examples or their axioms. When using BFO, determine whether the object belongs to the continuant or the occurrent branch: a plan is not its execution, a record is not the occurrence it describes, an event is not a process unless its ancestry supports it.
+Name the class this way:
+• The label keeps the business vocabulary: the words of the table names, column names and values, and the terms of the imported domain ontologies, written out in full. Never replace them with a synonym or a more general wording: a library table of loans gives "Loan", not "Borrowing".
+• The label is a business noun in English, singular and starting with a capital letter: "Purchase order", not "purchase_orders" nor "PurchaseOrders". No word naming the database structure, such as table, record or data, unless the class is an information content entity such as a record.
+• No two local classes share a label, and no local class shares the label of an imported class.
+The definition is written in English, names the superclass and states what sets the class apart from it.
+
 A new local class declared by one entry may be the superclass of another: write it by its label, exactly as the entry that declares it writes it.
 
 Superclass alternatives and what they imply

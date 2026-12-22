@@ -4,7 +4,7 @@ import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, findByLabel, getDecidedSemantizer, getClassStepViews } from "../semantizerView.js";
 import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
 import { describeDecidedMasterData, getProposalPhaseStep, readProposedItems } from "../classes/classStepProposal.js";
-import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
 import { readDatabaseSchema, describeDatabaseForProposals } from "../database/databaseSchema.js";
 import { readFileSync } from "fs";
 import { databaseModel } from "../../../model/databases.js";

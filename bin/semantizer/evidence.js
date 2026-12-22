@@ -1,13 +1,9 @@
 // an evidence query is one statement reading the data, whatever the model writes
 const readingStatementStartRegex = /^\s*(select|with)\b/i;
-
 const statementSeparatorRegex = /;/;
-
 // models often end a statement with one
 const trailingSemicolonRegex = /;\s*$/;
-
 const evidenceRowLimit = 20;
-
 const runSqlTool = {
     name: "run_sql",
     description: "Run one read-only SELECT on the database the user opened. At most 20 rows come back, the user sees them as a table under the answer.",
@@ -22,9 +18,7 @@ const runSqlTool = {
 };
 
 const evidenceQueryTimeoutMs = 10000;
-
 const evidenceValueMaxLength = 60;
-
 // the knex client of the databases the evidence queries run on, as databaseModel.getClientDriver names it
 const evidenceClientDriver = "pg";
 

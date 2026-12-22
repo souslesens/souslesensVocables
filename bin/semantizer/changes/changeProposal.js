@@ -1,7 +1,7 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerView.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
-import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getLinkClassLabels, addLink, findProposedLink, readAllowedAssumption, changeProposalLink } from "./linkChanges.js";
@@ -12,7 +12,6 @@ import { recomputeLinks } from "../steps/stepProposalSave.js";
 
 // the links changes of the chat on the proposals of step 4, and the names of their inputs; an error names the link to act on
 const linkChangeNames = ["apply_link_decision", "undo_link_decision", "add_link_property_option", "remove_link_property_option", "remove_link", "add_link"];
-
 // the changes reading the tables of the database
 const databaseChangeNames = ["add_entry", "set_entry_tables", "add_link"];
 

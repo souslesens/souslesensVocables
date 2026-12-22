@@ -3,7 +3,7 @@ import { describeExecutionError } from "../../errorText.js";
 import SocketManager from "../../socketManager.js";
 import { databaseAnalysisChannel, getDatabaseAnalysis } from "../database/databaseAnalysis.js";
 import { getDecidedSemantizer, getClassIds, getIds, assignIds } from "../semantizerView.js";
-import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { toStoredLinkOption, getOptionAssumptions } from "./linkComputation.js";
 

@@ -12,20 +12,14 @@ import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
 const keyDetectionPromptPath = join(promptsDirectory, "key_detection_from_db.md");
-
 const repeatJudgementPromptPath = join(promptsDirectory, "key_repeat_judgement.md");
-
 const tableGroupsPromptPath = join(promptsDirectory, "table_groups.md");
-
 // the groups the tree shows apart from the main list of tables, named as in table_groups.md
 const tableGroupNames = ["definition", "computed"];
-
 // the analysis reads the database to the end
 const neverStopped = new AbortController().signal;
-
 // per identifier whose values repeat, the values held by the most rows and the rows read for each
 const repeatedValueLimit = 3;
-
 const repeatedRowLimit = 5;
 
 // the decisions of the answers, the first answer before the one completing it, entries that are not objects left out

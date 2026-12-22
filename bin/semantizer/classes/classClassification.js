@@ -1,19 +1,13 @@
 import { join } from "path";
 import { promptsDirectory, askKeyModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { readClassAnswer } from "../../AI/aiMappingModeler/columnClassSuggestion.js";
+import { readClassAnswer } from "./classAnswer.js";
 import { findByLabel } from "../semantizerView.js";
 import { readFileSync } from "fs";
 
 const masterDataClassificationPromptPath = join(promptsDirectory, "master_data_classification.md");
 
-const columnClassPromptPath = join(promptsDirectory, "../../AI/aiMappingModeler/prompts/column_class_suggestion.md");
-
-// the rules of a new local class are written once, in section 3 of the column prompt, taken here without their number
-const newClassSectionRegex = /^3\. (Otherwise declare a new local class[\s\S]*?)^4\. Answer/m;
-
 const answerHeadingRegex = /^Answer\r?$/m;
-
 const masterDataClassKinds = ["existingClass", "newClass"];
 
 // the upper ontology defining a class, the first checked ontology holding it; null for a class none of them holds
@@ -115,11 +109,7 @@ function getDeclaredClasses(answer) {
 // classKey, or { error }; decidedClasses [{ label, definition }] are local classes a class may take as superclass; a label
 // the model could not classify after a second turn gets { classKind: "unclassified", reason }
 async function classifyClasses(source, domain, stepItems, decidedClasses, preparedSource, tellStep) {
-    const newClassRulesMatch = readFileSync(columnClassPromptPath, "utf8").match(newClassSectionRegex);
-    if (!newClassRulesMatch) {
-        return { error: "the rules of a new local class are missing from column_class_suggestion.md" };
-    }
-    const classificationPromptText = readFileSync(masterDataClassificationPromptPath, "utf8").replace("{newClassRules}", newClassRulesMatch[1]);
+    const classificationPromptText = readFileSync(masterDataClassificationPromptPath, "utf8");
     // the answer section is moved after the ontologies and the classes, which would stand between it and the question
     const answerSectionStart = classificationPromptText.search(answerHeadingRegex);
     if (answerSectionStart == -1) {

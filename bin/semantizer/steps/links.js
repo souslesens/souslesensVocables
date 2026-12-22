@@ -1,6 +1,6 @@
 import { getDecidedSemantizer, getClassStepViews, getClassIds, assignIds } from "../semantizerView.js";
 import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { computeLinks, toStoredLink } from "../links/linkComputation.js";
 import { proposeLinkProperties, describeClassAnchors } from "../links/linkProperties.js";

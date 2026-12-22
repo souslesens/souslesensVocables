@@ -3,14 +3,10 @@
 
 // the steps by their key in aiProposals, userAdditions and the decided view, in their order
 const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"];
-
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
-
 const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", orchestrations: "orchestrationClasses" };
-
 const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
-
 // what the user made, in a list of the AI or of his own
 const userIdPrefix = "u";
 

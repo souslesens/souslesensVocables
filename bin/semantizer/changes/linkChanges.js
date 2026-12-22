@@ -9,7 +9,6 @@ import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 
 // a double quote inside a quoted Postgres name is written twice
 const doubleQuoteRegex = /"/g;
-
 // the distinct key values a link added by the user is checked on, enough to tell a key from a coincidence within the
 // timeout of an evidence query
 const keyCheckSampleSize = 1000;

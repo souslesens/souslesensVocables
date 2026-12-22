@@ -7,7 +7,7 @@ import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js"
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { readFileSync } from "fs";
 import { getDatabaseAnalysis } from "../database/databaseAnalysis.js";
-import { getPreparedSource, getNotPreparedError } from "../../AI/aiMappingModeler/sourcePreparation.js";
+import { getPreparedSource, getNotPreparedError } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../database/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
@@ -16,29 +16,18 @@ import async from "async";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
 const mappingPromptPath = join(promptsDirectory, "mapping_proposal.md");
-
 // a column holding at most this many distinct values shows its most frequent ones: a code list is read on them
 const codeListValueLimit = 50;
-
 const frequentValueCount = 6;
-
 const sampleRowCount = 5;
-
 const parallelModelCallCount = 3;
-
 // the kinds of mapping a column may take, as prompts/mapping_proposal.md lists them
 const mappingKinds = ["existingProperty", "newProperty", "subclassPerValue", "individualPerValue", "implicitClass", "unmapped", "other"];
-
 const uriTypes = ["fromLabel", "blankNode", "randomIdentifier"];
-
 const dateRanges = ["xsd:date", "xsd:dateTime"];
-
 const sqlDateTypeRegex = /date|timestamp/;
-
 const uriSchemeRegex = /^https?:\/\//;
-
 const trailingUriSeparatorRegex = /[#/]$/;
-
 // the phases of the progress bar: the properties, the columns, the model
 const mappingPhaseCount = 3;
 

@@ -357,7 +357,7 @@ var Semantizer = (function () {
         var payload = { source: self.currentSource, upperOntologies: Semantizer_GraphPopupMenu.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/aiMappingModeler/preparation",
+            url: Config.apiUrl + "/ai/semantizer/preparation",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",

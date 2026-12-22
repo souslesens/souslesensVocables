@@ -1,7 +1,4 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
-import OntologyModels from "../../shared/ontologyModels.js";
-import Sparql_common from "../../sparqlProxies/sparql_common.js";
-import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
 import Sparql_OWL from "../../sparqlProxies/sparql_OWL.js";
 import Lineage_createRelation from "../lineage/lineage_createRelation.js";
 import Lineage_decoration from "../lineage/lineage_decoration.js";
@@ -239,7 +236,7 @@ var Semantizer_OntologyBuild = (function () {
         });
     };
 
-    // one restriction per relation edge of the ontology graph, written and cached as Lineage does without its dialog; a
+    // one restriction per relation edge of the ontology graph, written and cached by Lineage without its dialog; a
     // restriction the source or its imports hold on the same classes and property is reused, so a write run again creates
     // none twice
     // writeReport: { createdResourceLabels, createdRestrictionTexts } of the write button
@@ -270,59 +267,35 @@ var Semantizer_OntologyBuild = (function () {
             sourceRestrictions.forEach(function (sourceRestriction) {
                 knownRestrictionSignatures[self.getRestrictionSignature(sourceRestriction.subject.value, sourceRestriction.prop.value, sourceRestriction.value.value)] = true;
             });
-            var newRestrictionTriples = [];
-            var addedModelRestrictions = { restrictions: {} };
+            var newRestrictions = [];
             var createdRestrictionTexts = [];
             plannedRestrictions.forEach(function (plannedRestriction) {
                 var edge = plannedRestriction.edge;
-                var propertyIri = plannedRestriction.propertyIri;
-                var restrictionSignature = self.getRestrictionSignature(plannedRestriction.subjectClassIri, propertyIri, plannedRestriction.targetClassIri);
+                var restrictionSignature = self.getRestrictionSignature(plannedRestriction.subjectClassIri, plannedRestriction.propertyIri, plannedRestriction.targetClassIri);
                 if (knownRestrictionSignatures[restrictionSignature]) {
                     return;
                 }
                 knownRestrictionSignatures[restrictionSignature] = true;
-                var restrictionTriples = Lineage_createRelation.getRestrictionTriples(
-                    plannedRestriction.subjectClassIri,
-                    plannedRestriction.targetClassIri,
-                    restrictionConstraintType,
-                    null,
-                    propertyIri,
-                );
                 var domainNode = ontologyGraph.nodes.find((node) => node.id == edge.from);
                 var rangeNode = ontologyGraph.nodes.find((node) => node.id == edge.to);
-                var metaDataOptions = { domainSourceLabel: domainNode.data.source, rangeSourceLabel: rangeNode.data.source };
-                var metaDataTriples = Lineage_createRelation.getCommonMetaDataTriples(restrictionTriples.blankNode, "Semantizer", "candidate", metaDataOptions);
-                newRestrictionTriples = newRestrictionTriples.concat(restrictionTriples, metaDataTriples);
-                if (!addedModelRestrictions.restrictions[propertyIri]) {
-                    addedModelRestrictions.restrictions[propertyIri] = [];
-                }
-                addedModelRestrictions.restrictions[propertyIri].push({
-                    domain: plannedRestriction.subjectClassIri,
-                    range: plannedRestriction.targetClassIri,
-                    domainLabel: edge.from,
-                    rangeLabel: edge.to,
+                newRestrictions.push({
+                    propertyIri: plannedRestriction.propertyIri,
+                    domain: { id: plannedRestriction.subjectClassIri, label: edge.from, source: domainNode.data.source },
+                    range: { id: plannedRestriction.targetClassIri, label: edge.to, source: rangeNode.data.source },
                     constraintType: restrictionConstraintType,
-                    constraintTypeLabel: Sparql_common.getLabelFromURI(restrictionConstraintType),
-                    blankNodeId: restrictionTriples.blankNode,
+                    cardinality: null,
                 });
                 createdRestrictionTexts.push(edge.from + " " + edge.label + " " + edge.to);
             });
-            if (newRestrictionTriples.length == 0) {
+            if (newRestrictions.length == 0) {
                 return callback();
             }
-            Sparql_generic.insertTriples(source, newRestrictionTriples, null, function (error) {
+            Lineage_createRelation.createRestrictions(source, newRestrictions, { origin: "Semantizer", status: "candidate" }, function (error) {
                 if (error) {
                     return callback(error);
                 }
                 writeReport.createdRestrictionTexts = createdRestrictionTexts;
-                // updateModel appends only to a property the model already lists
-                var modelRestrictions = Config.ontologiesVocabularyModels[source].restrictions;
-                Object.keys(addedModelRestrictions.restrictions).forEach(function (propertyIri) {
-                    if (!modelRestrictions[propertyIri]) {
-                        modelRestrictions[propertyIri] = [];
-                    }
-                });
-                OntologyModels.updateModel(source, addedModelRestrictions, {}, callback);
+                callback();
             });
         });
     };

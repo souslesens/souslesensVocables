@@ -1,0 +1,115 @@
+import { readText } from "../semantizerModel.js";
+import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerView.js";
+import { runEvidenceQuery, getEvidenceText } from "../evidence.js";
+import { getDefaultReading, hasClassPerReading } from "./classReadings.js";
+
+// the entries the model answered, one per label, with the data of their evidence query read
+// the tables of an entry are those the model named that exist, exactly as the description names them
+async function readProposedItems(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
+    const stepItems = [];
+    for (const answeredEntry of answeredEntries) {
+        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(stepItems, answeredEntry.label)) {
+            continue;
+        }
+        const answeredTables = Array.isArray(answeredEntry.tables) ? answeredEntry.tables : [];
+        const trimmedTables = answeredTables.map(readText);
+        const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
+        const proposalItem = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
+        // a core reference data names the master data it is about
+        if (answeredEntry.aboutMasterData) {
+            proposalItem.aboutMasterData = readText(answeredEntry.aboutMasterData);
+        }
+        const evidenceSql = readText(answeredEntry.evidenceQuery?.sql);
+        if (evidenceSql) {
+            tellStep("reading the data showing what a row of " + proposalItem.label + " denotes");
+            const evidenceResult = await runEvidenceQuery(connection, clientDriver, evidenceSql);
+            proposalItem.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
+        }
+        stepItems.push(proposalItem);
+    }
+    return stepItems;
+}
+
+// the text of what an entry may still be: each reading with its class and every superclass option, the next steps keep
+// them all as alternatives
+function describeUndecidedEntry(stepView, masterDataEntry) {
+    const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
+    const readingClassKeys = readings.map((reading) => reading.classKey);
+    const classKeys = [...new Set(readingClassKeys)];
+    const classTexts = classKeys.map(function (classKey) {
+        const classification = stepView.classificationByClass?.[classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        let classText = "not classified";
+        if (classification.classKind == "existingClass") {
+            classText = "the upper class " + classification.classLabel;
+        } else if (classification.classKind == "newClass") {
+            const optionTexts = classification.parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
+            classText = "class " + classification.classLabel + (optionTexts.length > 0 ? ", subClassOf one of " + optionTexts.join(", ") : "");
+        }
+        // the rows each class reads: all of them when the readings share the class
+        const classReadings = readings.filter((reading) => reading.classKey == classKey && reading.rowIs);
+        const rowTexts = classReadings.map((reading) => reading.rowIs);
+        const rowsText = rowTexts.length > 0 ? " (a row is " + rowTexts.join(" Or ") + ")" : "";
+        return classText + rowsText;
+    });
+    const undecidedLine = "- " + masterDataEntry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (masterDataEntry.definition || readings[0].definition || "");
+    return undecidedLine;
+}
+
+// { decidedLines, decidedClasses, changeLogLines } of the entries of a step: one line per entry, an undecided one with
+// its alternatives, and the local classes a class may take as superclass
+function describeDecidedMasterData(stepView) {
+    const decidedLines = [];
+    const decidedClasses = [];
+    getStepItems(stepView).forEach(function (masterDataEntry) {
+        // left open by the user: the links settle its superclass
+        if (!masterDataEntry.decision || masterDataEntry.decision.isLeftToLinks) {
+            decidedLines.push(describeUndecidedEntry(stepView, masterDataEntry));
+            return;
+        }
+        const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
+        const reading = getDecidedReading(masterDataEntry) || readings[0];
+        const classification = stepView.classificationByClass?.[reading.classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
+        const isClassPerReading = hasClassPerReading(readings);
+        let definition = isClassPerReading ? reading.definition : masterDataEntry.definition || reading.definition;
+        // a decided entry while unclassified has no class yet
+        let classText = "not classified";
+        if (classification.classKind == "existingClass") {
+            classText = "the upper class " + classification.classLabel;
+        } else if (classification.classKind == "newClass") {
+            const chosenParent = findParentOption(classification.parentOptions, masterDataEntry.decision.superClassId);
+            classText = "class " + classification.classLabel + (chosenParent ? ", subClassOf " + chosenParent.parentLabel : "");
+            if (chosenParent && !isClassPerReading) {
+                definition = chosenParent.definition;
+            }
+            decidedClasses.push({ label: classification.classLabel, definition: definition });
+        }
+        const rowText = isClassPerReading && reading.rowIs ? " A row is " + reading.rowIs : "";
+        decidedLines.push("- " + masterDataEntry.label + ": " + classText + ". " + definition + rowText);
+    });
+    (stepView.localClasses || []).forEach(function (localClass) {
+        decidedClasses.push({ label: localClass.label, definition: localClass.definition });
+        decidedLines.push("- local class " + localClass.label + ", subClassOf " + localClass.superClassLabel + ". " + localClass.definition);
+    });
+    // why the user took each decision, as the change log keeps it: the request, the rationale and the data read
+    const changeLogLines = (stepView.changeLog || []).map(function (logLine) {
+        const requestText = logLine.userRequest ? " The user asked: " + JSON.stringify(logLine.userRequest) + "." : "";
+        const rationaleText = logLine.rationale ? " " + logLine.rationale : "";
+        const queryTexts = logLine.queries.map(getEvidenceText);
+        const queriesText = queryTexts.length > 0 ? "\n" + queryTexts.join("\n") : "";
+        const changeLogLine = "- " + logLine.summary + "." + requestText + rationaleText + queriesText;
+        return changeLogLine;
+    });
+    return { decidedLines, decidedClasses, changeLogLines };
+}
+
+// the step function of one phase of the proposals of steps 2 and 3, out of its phases: the model answer, the data read, the
+// readings, the classes; the page draws its progress bar from "phase/phases"
+const proposalPhaseCount = 4;
+
+function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseCount) {
+    const tellPhaseStep = (stepText) => tellStep(phaseNumber + "/" + phaseCount + " " + stepText);
+    return tellPhaseStep;
+}
+
+export { readProposedItems, describeDecidedMasterData, getProposalPhaseStep };

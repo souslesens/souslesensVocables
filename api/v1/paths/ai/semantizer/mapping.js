@@ -1,5 +1,5 @@
-import { generateMappingProposals } from "../../../../../bin/AI/aiMappingModeler/mappingProposal.js";
-import { getSemantizerStepOperations } from "../../../../../bin/AI/aiMappingModeler/semantizerStepRoute.js";
+import { generateMappingProposals } from "../../../../../bin/semantizer/steps/mapping.js";
+import { getSemantizerStepOperations } from "../../../../../bin/semantizer/stepRoute.js";
 
 export default function () {
     return getSemantizerStepOperations({

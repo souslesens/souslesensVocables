@@ -1,6 +1,6 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { prepareSource } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
-import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
+import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

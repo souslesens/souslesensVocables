@@ -1,6 +1,7 @@
 import userManager from "../../../../../bin/user.js";
-import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis, readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
-import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
+import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
+import { readDatabaseSchema, getDeclaredKeyMultiplicities } from "../../../../../bin/semantizer/database/databaseSchema.js";
+import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
 import { deleteVersionConversations } from "../../../../../bin/AI/ontologyFromDb/revision/revisionConversations.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
@@ -50,7 +51,13 @@ export default function () {
         parameters: [
             { name: "databaseId", in: "query", type: "string", required: true },
             { name: "source", in: "query", type: "string", required: false, description: "the source whose mapping holds the detected keys" },
-            { name: "clientSocketId", in: "query", type: "string", required: false, description: "the socket of the page, told each step of a running database analysis on the aiDatabaseAnalysis channel" },
+            {
+                name: "clientSocketId",
+                in: "query",
+                type: "string",
+                required: false,
+                description: "the socket of the page, told each step of a running database analysis on the aiDatabaseAnalysis channel",
+            },
         ],
         responses: {
             200: {

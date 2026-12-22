@@ -1,7 +1,7 @@
-import SocketManager from "../../socketManager.js";
-import { findUserSource } from "../ontologyFromDb/ontology/ontologyRuns.js";
-import { databaseAnalysisChannel } from "./databaseAnalysis.js";
-import { describeExecutionError } from "../../errorText.js";
+import SocketManager from "../socketManager.js";
+import { findUserSource } from "../AI/ontologyFromDb/ontology/ontologyRuns.js";
+import { databaseAnalysisChannel } from "./database/databaseAnalysis.js";
+import { describeExecutionError } from "../errorText.js";
 
 // the POST operation of a step route of Semantizer, the routes differing only by the step proposed and their doc:
 // stepRoute: {

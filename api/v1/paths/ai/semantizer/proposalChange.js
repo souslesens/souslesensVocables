@@ -1,5 +1,5 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { changeProposal } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

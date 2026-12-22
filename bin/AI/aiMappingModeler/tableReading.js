@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 import { readMappingModelerFile, updateMappingModelerFile } from "../ontologyFromDb/mappings/mappingRuns.js";
 import { createMessage, getAnswerText, getCutAnswerError } from "../ontologyFromDb/ontology/ontologyAnswer.js";
 import { getPreparedSource, getNotPreparedError, getTableDescription } from "./sourcePreparation.js";
-import { getEmptySemantizer } from "./semantizerView.js";
+import { getEmptySemantizer } from "../../semantizer/semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const promptPath = join(currentDirectory, "prompts/table_reading.md");

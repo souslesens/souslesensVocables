@@ -3,17 +3,20 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { databaseModel } from "../../../../../model/databases.js";
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { getDatabaseAnalysis, describeKeyedDatabase, semantizerModelId, readDatabaseSchema } from "../../../../../bin/AI/aiMappingModeler/databaseAnalysis.js";
-import { getDecidedSemantizer } from "../../../../../bin/AI/aiMappingModeler/semantizerView.js";
-import { runEvidenceQuery, changeProposal, runSqlTool } from "../../../../../bin/AI/aiMappingModeler/masterData.js";
+import { getDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
+import { describeKeyedDatabase, readDatabaseSchema } from "../../../../../bin/semantizer/database/databaseSchema.js";
+import { semantizerModelId } from "../../../../../bin/semantizer/semantizerModel.js";
+import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
+import { runEvidenceQuery, runSqlTool } from "../../../../../bin/semantizer/evidence.js";
+import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { runAgentLoop, searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders, getReadingToolOutcome } from "../../../../../bin/AI/ontologyFromDb/revision/revisionAgent.js";
-import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/AI/aiMappingModeler/linksProposal.js";
+import { describeClassAnchors, readAllowedLinkProperties } from "../../../../../bin/semantizer/links/linkProperties.js";
 import { getModelLabel } from "../../../../../bin/AI/ontologyFromDb/ontology/restrictionCheck.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const workflowChatPromptPath = join(currentDirectory, "../../../../../bin/AI/aiMappingModeler/prompts/workflow_chat.md");
+const workflowChatPromptPath = join(currentDirectory, "../../../../../bin/semantizer/prompts/workflow_chat.md");
 
 const superClassOptionInputs = {
     superClassIri: { type: "string", description: "IRI of a class of the upper ontologies, found with search_upper_ontologies, or label of a local class added with add_local_class." },

@@ -1,5 +1,5 @@
 import { findUserSource } from "../../../../../bin/AI/ontologyFromDb/ontology/ontologyRuns.js";
-import { readAvailableProperties } from "../../../../../bin/AI/aiMappingModeler/mappingProposal.js";
+import { readAvailableProperties } from "../../../../../bin/semantizer/steps/mapping.js";
 import { getPreparedSource, getNotPreparedError } from "../../../../../bin/AI/aiMappingModeler/sourcePreparation.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 

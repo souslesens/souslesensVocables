@@ -3,10 +3,14 @@
 
 // the steps by their key in aiProposals, userAdditions and the decided view, in their order
 const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"];
+
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
+
 const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", orchestrations: "orchestrationClasses" };
+
 const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
+
 // what the user made, in a list of the AI or of his own
 const userIdPrefix = "u";
 
@@ -513,6 +517,29 @@ function getDecidedSemantizer(storedSemantizer) {
     return decidedSemantizer;
 }
 
+// { masterData, coreReferenceData } or { error }: the views of steps 1 and 2 the next steps are built from
+function getClassStepViews(decidedSemantizer) {
+    if (!decidedSemantizer?.masterData) {
+        return { error: "the master data of this database are not proposed" };
+    }
+    if (!decidedSemantizer.coreReferenceData) {
+        return { error: "the core reference data of this database are not proposed" };
+    }
+    return { masterData: decidedSemantizer.masterData, coreReferenceData: decidedSemantizer.coreReferenceData };
+}
+
+function findByLabel(labelledEntries, label) {
+    const lowerCaseLabel = String(label).toLowerCase();
+    const labelledEntry = labelledEntries.find((entry) => entry && String(entry.label).toLowerCase() == lowerCaseLabel);
+    return labelledEntry;
+}
+
+function findParentOption(parentOptions, superClass) {
+    const lowerCaseSuperClass = String(superClass).toLowerCase();
+    const parentOption = parentOptions.find((option) => option.parentId == superClass || String(option.parentLabel).toLowerCase() == lowerCaseSuperClass);
+    return parentOption;
+}
+
 export {
     proposalSteps,
     classSteps,
@@ -525,15 +552,18 @@ export {
     getIds,
     assignIds,
     assignClassProposalIds,
-    getUserId,
     isUserMade,
+    getUserId,
     isKept,
     getStepItems,
     getDecidedReading,
     getDecidedClassLabel,
     getClassLabels,
     getClassIds,
-    getMappedClasses,
     getTableOfColumn,
+    getMappedClasses,
     getDecidedSemantizer,
+    getClassStepViews,
+    findByLabel,
+    findParentOption,
 };

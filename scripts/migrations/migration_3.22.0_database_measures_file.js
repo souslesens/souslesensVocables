@@ -15,7 +15,7 @@ const renameMeasuresFiles = (semanticVirtualDBDirectory, writeMode) => {
         console.info(`No ${semanticVirtualDBDirectory}, nothing to migrate`);
         return;
     }
-    const legacyPaths = [];
+    const renamedPaths = [];
     for (const databaseFolder of fs.readdirSync(semanticVirtualDBDirectory)) {
         const legacyPath = path.join(semanticVirtualDBDirectory, databaseFolder, legacyFileName);
         if (!fs.existsSync(legacyPath)) {
@@ -27,19 +27,19 @@ const renameMeasuresFiles = (semanticVirtualDBDirectory, writeMode) => {
             console.warn(`${measuresPath} already exists, ${legacyPath} left as is`);
             continue;
         }
-        legacyPaths.push({ legacyPath, measuresPath });
+        renamedPaths.push({ legacyPath, measuresPath });
     }
-    if (legacyPaths.length === 0) {
+    if (renamedPaths.length === 0) {
         console.info(`No ${legacyFileName} to rename, the database measures are already up to date`);
         return;
     }
-    legacyPaths.forEach(({ legacyPath, measuresPath }) => console.info(`${legacyPath} -> ${measuresPath}`));
+    renamedPaths.forEach(({ legacyPath, measuresPath }) => console.info(`${legacyPath} -> ${measuresPath}`));
     if (!writeMode) {
         console.info("Dry run, nothing renamed. Re-run with -w to apply.");
         return;
     }
-    legacyPaths.forEach(({ legacyPath, measuresPath }) => fs.renameSync(legacyPath, measuresPath));
-    console.info(`${legacyPaths.length} files renamed`);
+    renamedPaths.forEach(({ legacyPath, measuresPath }) => fs.renameSync(legacyPath, measuresPath));
+    console.info(`${renamedPaths.length} files renamed`);
 };
 
 const argv = yargs(hideBin(process.argv))

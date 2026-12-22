@@ -232,7 +232,7 @@ async function measureLinkCandidates(reading) {
     }
     const sharingOverlaps = measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     endStep("pairs", pairsStart, { sharingCount: sharingOverlaps.length, cachedPairCount: cachedOverlapCount });
-    const measuredRelations = {
+    const measuredLinkCandidates = {
         linkCandidates: linkCandidates,
         linkCandidatesAnswer: linkCandidatesAnswer,
         linkCandidatesModel: linkCandidatesModel,
@@ -240,7 +240,7 @@ async function measureLinkCandidates(reading) {
         linkCandidatesUsage: linkCandidatesUsage,
         measuredOverlaps: measuredOverlaps,
     };
-    return measuredRelations;
+    return measuredLinkCandidates;
 }
 
 // only what was read without error is kept, a failed check is tried again at the next run
@@ -255,8 +255,8 @@ async function saveTableInspections(databaseFolder, databaseMeasures, tableInspe
 
 // the measured overlaps as the prompts read them; given pairs to decide ({ id, left, right }), each sharing line starts with
 // the id of its pair
-function getColumnMeasuresPromptText(measuredRelations, isSchemaFile, pairsToDecide) {
-    const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredRelations;
+function getColumnMeasuresPromptText(measuredLinkCandidates, isSchemaFile, pairsToDecide) {
+    const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredLinkCandidates;
     const pairIdText = pairsToDecide ? "id of the pair to decide then " : "";
     let overlapsText = "\n## Overlaps measured between candidate columns\n\n";
     if (isSchemaFile) {

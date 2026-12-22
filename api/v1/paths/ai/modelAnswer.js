@@ -1,5 +1,5 @@
 import { readMainConfig } from "../../../../model/config.js";
-import llmClient from "../../../../bin/AI/llm/llmClient.js";
+import { createMessage } from "../../../../bin/AI/llm/modelAnswer.js";
 import { normalizeCompletion, normalizersByProvider } from "../../../../bin/AI/llm/normalizeCompletion.js";
 
 export default function () {
@@ -83,11 +83,33 @@ export default function () {
                 };
             }
 
-            return llmClient.createMessage(messageParams, function (error, completion) {
-                if (modelAbortController.signal.aborted) {
-                    return;
-                }
-                if (error) {
+            return createMessage(messageParams).then(
+                function (completion) {
+                    if (modelAbortController.signal.aborted) {
+                        return;
+                    }
+                    // Guarded rather than left to throw: normalising a completion whose shape the
+                    // adapter did not guarantee must answer the request, not reject a promise with the
+                    // HTTP call still open.
+                    try {
+                        // The ceiling travels with the answer: `stopReason: "max_tokens"` alone tells the
+                        // caller the text is cut without telling it at what, and the caller cannot read
+                        // the server configuration to find out.
+                        const modelTurn = { ...normalizeCompletion(provider, completion), model: completion.model, maxTokens: maxTokens };
+                        if (isStreamed) {
+                            sendProgress({ type: "completion", completion: modelTurn });
+                            return res.end();
+                        }
+                        return res.status(200).json(modelTurn);
+                    } catch (normalizationError) {
+                        console.error(`[ai/modelAnswer] could not normalize the ${provider} completion:`, normalizationError.message);
+                        return sendModelError(502, { error: `The ${provider} answer could not be read: ${normalizationError.message}` });
+                    }
+                },
+                function (error) {
+                    if (modelAbortController.signal.aborted) {
+                        return;
+                    }
                     // The upstream status is reported in the body rather than as the response
                     // status: a 401 from the provider means the platform's API key is wrong, and
                     // returning it as-is would tell the browser its own session expired. The two
@@ -97,28 +119,10 @@ export default function () {
                     const upstreamStatus = error.status ?? null;
                     const isCallerActionable = upstreamStatus === 429 || upstreamStatus === 413;
                     const status = isCallerActionable ? upstreamStatus : 502;
-                    console.warn(`[ai/complete] ${status}: ${error.message}`);
+                    console.warn(`[ai/modelAnswer] ${status}: ${error.message}`);
                     return sendModelError(status, { error: error.message, upstreamStatus: upstreamStatus });
-                }
-
-                // Guarded rather than left to throw into the callback: normalising a completion whose
-                // shape the adapter did not guarantee must answer the request, not reject a promise
-                // inside llmClient with the HTTP call still open.
-                try {
-                    // The ceiling travels with the answer: `stopReason: "max_tokens"` alone tells the
-                    // caller the text is cut without telling it at what, and the caller cannot read
-                    // the server configuration to find out.
-                    const modelTurn = { ...normalizeCompletion(provider, completion), model: completion.model, maxTokens: maxTokens };
-                    if (isStreamed) {
-                        sendProgress({ type: "completion", completion: modelTurn });
-                        return res.end();
-                    }
-                    return res.status(200).json(modelTurn);
-                } catch (normalizationError) {
-                    console.error(`[ai/complete] could not normalize the ${provider} completion:`, normalizationError.message);
-                    return sendModelError(502, { error: `The ${provider} answer could not be read: ${normalizationError.message}` });
-                }
-            });
+                },
+            );
         } catch (error) {
             res.status(500).json({ error: error.message });
             return next(error);
@@ -133,7 +137,7 @@ export default function () {
         security: [{ restrictQuota: [], restrictAdmin: [] }],
         summary: "Run one LLM turn, with optional tool calling",
         description:
-            "Forwards `{system, messages, tools}` to the configured LLM provider through `bin/AI/llm/llmClient.js`, which applies the shared rate limiter and " +
+            "Forwards `{system, messages, tools}` to the configured LLM provider through `bin/AI/llm/modelAnswer.js` and `llmClient.js`, which applies the shared rate limiter and " +
             "decrypts the API key. Exists so that an agent loop can run in the browser without the API key ever leaving the server: the caller drives the " +
             "conversation and executes the tools, this route only produces the model's next turn. " +
             'The wire format is Anthropic content blocks whatever the provider: `llm.provider` may be "anthropic", "openrouter" (which fronts any tool-calling ' +
@@ -144,7 +148,7 @@ export default function () {
             "With `stream`, the answer is one JSON event per line: `textDelta { text }` while the model writes, then `completion { completion }`, the same object as without it, " +
             "or `error { error, upstreamStatus }`. An error met before the first event keeps its status and its JSON body. " +
             "Closing the request stops the model.",
-        operationId: "aiComplete",
+        operationId: "aiModelAnswer",
         // Deliberately no `x-mcp`: this route is what *drives* an MCP client, exposing it as an MCP
         // tool would let an agent spend the platform's LLM budget on its own initiative.
         parameters: [

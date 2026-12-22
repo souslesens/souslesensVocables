@@ -5,7 +5,7 @@ description: What is master data and what is not, and how to find the master dat
 
 # Master data
 
-These are the rules Semantizer applies to propose the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
+These are the rules that tell the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
 
 ## How to use them
 
@@ -13,7 +13,7 @@ These are the rules Semantizer applies to propose the master data of a database.
 - "Is X master data?": name the rule that settles it. When it depends on the business, say on what, and ask the user that question.
 - The master data of a source: take the source the user has open when you can see it, else ask which one. Say in one sentence which business it serves, then keep the classes that pass the rules. The abstract classes of an upper ontology, as material entity or process, are never candidates.
 - Give each one with its URI and its reason in a few words, then the closest candidates you left out, each with the rule that excludes it.
-- No tool here reads the tables of a database, nor the choices already made in Semantizer. When the user asks for the master data of a database, say so and send them to step 1 of Semantizer, which reads the keys and tests in the data what a row denotes. What you give is advice, not its result.
+- No tool here reads the tables of a database. When the user asks for the master data of a database, say so: what you give is advice from the rules, not a reading of its data.
 - To describe classes: `sls_uri_infos` gives label, superclasses, predicates and restrictions of up to 50 classes; `sls_source_taxonomy` gives every class of the source with its label and its parents.
 - Read a source model only when the question needs what it holds:
     - `sls_ontology_model`: the ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples.

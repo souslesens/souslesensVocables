@@ -46,11 +46,6 @@
     background-repeat: no-repeat;
     height: 30px;
 }
-.Semantizer-logo {
-    background-image: url(@Semantizer-logo);
-    background-repeat: no-repeat;
-    height: 30px;
-}
 .SPARQL-logo {
     background-image: url(@SPARQL-logo);
     background-repeat: no-repeat;

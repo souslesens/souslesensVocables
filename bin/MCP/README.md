@@ -219,7 +219,7 @@ needs it. The list sits at the top because a client may cut long instructions. A
 folder and a restart of this server.
 
 The `Rules` section of a guide is also what the AI step it comes from reads: `{skillRules:<topic>}` in a
-prompt is replaced by it, so a rule is written once for Semantizer and for the agents.
+prompt is replaced by it, so a rule is written once for the AI steps and for the agents.
 
 MCP leaves to each client how the model opens a resource. The chat bot plugin offers a `read_resource`
 tool and Claude Code has its own; a client that only lets the user attach one never opens a guide by

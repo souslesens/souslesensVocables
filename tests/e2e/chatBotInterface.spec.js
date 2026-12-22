@@ -1,17 +1,17 @@
-// The chat UI shared by Semantizer and the sls-chatbot plugin
+// The chat UI of the sls-chatbot plugin
 // (public/vocables/modules/shared/chatBotInterface.js): each chat opens styled, sends through its own route,
-// stops, resets, lists its history, folds, and only one chat panel is on screen after a tool switch.
+// stops, resets, lists its history, folds, and shows reduced in Lineage.
 // Runs against a local server: SLS_URL (default http://localhost:3100), the MCP server of the chat bot at
 // SLS_MCP_URL (default http://localhost:3111/mcp), the chat bot reaching for <host>:3011/mcp otherwise.
 
-/* global window, document, navigator, Config, MainController, SemantizerChat */
+/* global document, navigator, Config */
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 
 const baseUrl = process.env.SLS_URL || "http://localhost:3100";
 const mcpUrl = process.env.SLS_MCP_URL || "http://localhost:3111/mcp";
 const screenshotDir = process.env.CHAT_SCREENSHOT_DIR || path.resolve("test-results", "chat-e2e");
-// one database, its proposals saved in the mapping: the chat shows under the master data graph
+// a source Lineage opens with the reduced chat
 const mappedSource = "ADVENTUREWORKS_AI_TEST";
 const toolLoadTimeoutMs = 150000;
 // an answer of the LLM behind the chat routes takes tens of seconds
@@ -19,8 +19,8 @@ const answerTimeoutMs = 240000;
 const staticFileRegex = /\.(js|html|css)(\?|$)/;
 const defaultMcpUrlRegex = /^http:\/\/localhost:3011\/mcp/;
 const elapsedSecondsRegex = /^(\d+) s$/;
-// the files of the three chats; index.html also asks for files of other tools, reported apart
-const chatFileRegex = /chatBotInterface|renderMarkdown|semantizer|\/plugins\/sls-chatbot\//i;
+// the files of the chat; index.html also asks for files of other tools, reported apart
+const chatFileRegex = /chatBotInterface|renderMarkdown|\/plugins\/sls-chatbot\//i;
 
 test.use({ baseURL: baseUrl, permissions: ["clipboard-read", "clipboard-write"] });
 test.describe.configure({ timeout: 600000 });
@@ -206,95 +206,10 @@ async function checkFold(page) {
     await expect(page.locator("#chatBotInterface-transcript")).toBeVisible();
 }
 
-async function openSemantizer(page) {
-    await page.goto("/vocables/?tool=Semantizer&source=" + mappedSource);
-    await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
-}
-
 async function openChatbot(page) {
     await page.goto("/vocables/?tool=sls-chatbot");
     await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
 }
-
-test("Semantizer chat", async ({ page }) => {
-    const pageProblems = watchPage(page);
-    await openSemantizer(page);
-    await page.waitForTimeout(1000);
-    expectNoLoadProblem(pageProblems);
-    await checkStyled(page);
-    await checkInputGrows(page);
-    await screenshot(page, "mmp-1-opened");
-
-    const turnCounts = await countTurns(page);
-    await askQuestion(page, "In one short sentence, what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
-    console.log("MMP elapsed:", await readElapsedSeconds(page));
-    await screenshot(page, "mmp-2-working");
-    const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
-    console.log("MMP outcome:", JSON.stringify(outcome));
-    await screenshot(page, "mmp-3-answer");
-    expect(outcome.sendButtonTitle).toBe("Send");
-    if (!outcome.errorText) {
-        await checkCopyButton(page);
-    }
-
-    console.log(
-        "MMP elapsed before stop:",
-        await checkStop(page, "Read the database: for each of its tables, count its rows with a query, then list them all with their columns.", ".chatBotInterface-turn-error"),
-    );
-    await screenshot(page, "mmp-4-stopped");
-    await checkFold(page);
-    await checkReset(page);
-    console.log("MMP history:", JSON.stringify(await checkHistory(page)));
-    await screenshot(page, "mmp-5-reset");
-    console.log("MMP console errors:", JSON.stringify(pageProblems.consoleErrors));
-    expect(pageProblems.pageErrors).toEqual([]);
-});
-
-// the tool calls of an answer go back to the model: a follow-up question about a query is answered without running it again
-test("Semantizer chat keeps the tool results for the next question", async ({ page }) => {
-    const pageProblems = watchPage(page);
-    const chatRequestBodies = [];
-    page.on("request", (request) => {
-        if (request.url().includes("/api/v1/ai/semantizer/chat")) {
-            chatRequestBodies.push(request.postDataJSON());
-        }
-    });
-    await openSemantizer(page);
-
-    let turnCounts = await countTurns(page);
-    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/ai/semantizer/chat", pageProblems, true);
-    let outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
-    expect(outcome.errorText).toBeNull();
-    const keptToolResultCount = await page.evaluate(() => {
-        var toolResultBlocks = [];
-        SemantizerChat.messages.forEach(function (message) {
-            if (Array.isArray(message.content)) {
-                message.content.forEach(function (block) {
-                    if (block.type == "tool_result") {
-                        toolResultBlocks.push(block);
-                    }
-                });
-            }
-        });
-        return toolResultBlocks.length;
-    });
-    expect(keptToolResultCount).toBeGreaterThan(0);
-    const queryTableCount = await page.locator("#chatBotInterface-thread .masterData-evidenceTable").count();
-    await screenshot(page, "mmp-memory-1-first-answer");
-
-    turnCounts = await countTurns(page);
-    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/ai/semantizer/chat", pageProblems, true);
-    outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
-    await screenshot(page, "mmp-memory-2-follow-up");
-    expect(outcome.errorText).toBeNull();
-    const followUpBody = chatRequestBodies[chatRequestBodies.length - 1];
-    const sentToolTurns = followUpBody.messages.filter((message) => Array.isArray(message.content));
-    expect(sentToolTurns.length).toBeGreaterThan(0);
-    // no query ran again: the tables of the thread are the ones of the first answer
-    await expect(page.locator("#chatBotInterface-thread .masterData-evidenceTable")).toHaveCount(queryTableCount);
-    console.log("MMP follow-up answer:", outcome.answerHtml);
-    expect(pageProblems.pageErrors).toEqual([]);
-});
 
 test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     const pageProblems = watchPage(page);
@@ -336,33 +251,4 @@ test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     await screenshot(page, "chatbot-4-reduced-lineage");
     console.log("Chatbot console errors:", JSON.stringify(pageProblems.consoleErrors));
     expect(pageProblems.pageErrors).toEqual([]);
-});
-
-// MainController.onToolSelect is what a click in the tools menu runs
-test("tool switch keeps one chat panel, each sending through its own route", async ({ page }) => {
-    const pageProblems = watchPage(page);
-    await routeMcpToTestServer(page);
-    await openSemantizer(page);
-    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-
-    await page.evaluate(() => MainController.onToolSelect("sls-chatbot"));
-    await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
-    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-    await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(0);
-    const chatbotRequests = await askQuestion(page, "Answer with the single word yes.", "/api/v1/ai/complete", pageProblems, true);
-    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/semantizer/chat"))).toBe(false);
-    await page.locator("#chatBotInterface-sendButton").click();
-    await screenshot(page, "switch-1-chatbot");
-
-    // the chat bot needs no source: the next tool asks for one
-    await page.evaluate(() => MainController.onToolSelect("Semantizer"));
-    await page.getByRole("treeitem", { name: mappedSource, exact: true }).first().click();
-    await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
-    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-    const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
-    expect(mmpRequests.some((requestUrl) => requestUrl.includes("/ai/complete"))).toBe(false);
-    await page.locator("#chatBotInterface-sendButton").click();
-    await screenshot(page, "switch-2-mmp");
-    console.log("Switch console errors:", JSON.stringify(pageProblems.consoleErrors));
-    expectNoLoadProblem(pageProblems);
 });

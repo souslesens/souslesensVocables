@@ -2,7 +2,7 @@ import VisjsGraphClass from "./VisjsGraphClass.js";
 import LegendOverlayWidget from "../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Schema of a database: its tables, the keys it declares and the keys the AI found. Semantizer draws it in a dialog.
+ * Schema of a database: its tables, the keys it declares and the keys the AI found.
  * @module DatabaseSchemaGraph
  */
 var DatabaseSchemaGraph = (function () {
@@ -438,7 +438,7 @@ var DatabaseSchemaGraph = (function () {
         }
         self.currentTableNode = node;
         var html = '    <span class="popupMenuItem" onclick="DatabaseSchemaGraph.showTableDetails()">table details</span>';
-        // a SQL schema file of Semantizer holds no row
+        // a SQL schema file holds no row
         if (self.currentToolOptions.showSampleData && !self.currentDataSource.schemaFile) {
             html += '    <span class="popupMenuItem" onclick="DatabaseSchemaGraph.showSampleData()">show sample data</span>';
         }

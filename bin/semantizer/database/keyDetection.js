@@ -267,7 +267,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             tellReading();
         }
     };
-    const measuredRelations = await measureLinkCandidates({
+    const measuredLinkCandidates = await measureLinkCandidates({
         connection: connection,
         clientDriver: clientDriver,
         columnsByTable: columnsByTable,
@@ -289,13 +289,13 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     } catch (writeError) {
         console.warn("[semantizer/keyDetection] database measures not saved: " + writeError.message);
     }
-    const sharingOverlaps = measuredRelations.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
+    const sharingOverlaps = measuredLinkCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
     const keyPrompt =
         readFileSync(keyDetectionPromptPath, "utf8") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
-        getColumnMeasuresPromptText(measuredRelations, !connection, pairsToDecide);
+        getColumnMeasuresPromptText(measuredLinkCandidates, !connection, pairsToDecide);
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));

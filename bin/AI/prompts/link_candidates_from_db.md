@@ -7,7 +7,7 @@ What to list
 • Two columns that hold the same codes or identifiers under different names or spellings, in different tables.
 • A column that refers to another row of its own table: a parent, a superior, a leading or replaced row. Check every table for such columns.
 • A code shared by several tables even when no table lists its values: a team, a site, a category. Pair each column holding it with the one holding the most distinct values.
-• Relations that no declared foreign key gives. Skip the pairs a declared foreign key already relates.
+• Relations that no declared foreign key gives. Skip the pairs a declared foreign key already joins.
 
 How to read the description
 • A table or column may carry a comment saying what it holds: it is a hint, as a name is.

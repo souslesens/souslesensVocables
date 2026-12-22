@@ -1,7 +1,6 @@
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { nonNameCharacterRegex } from "../../../../bin/AI/llmAnswerFiles.js";
 import {
     runningGenerations,
     lastGenerationEnds,
@@ -13,7 +12,7 @@ import {
     saveRun,
     saveFailedGeneration,
 } from "../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDatabaseChecks } from "../../../../bin/AI/databaseReading/databaseChecks.js";
+import { nonNameCharacterRegex, readDatabaseMeasures } from "../../../../bin/AI/databaseReading/databaseMeasures.js";
 import { fixNotAllowedRestrictions } from "../../../../bin/ontologyFromDb/ontology/restrictionFix.js";
 import { ontologyModelId, ontologyReasoningEffort, toJsonBlock, getTermNamespace, getAnswerTurtle } from "../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
 import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../bin/AI/llm/modelAnswer.js";
@@ -23,7 +22,14 @@ import { sourceModel } from "../../../../model/sources.js";
 import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyModelText.js";
 import { checkRunRestrictions } from "../../../../bin/ontologyFromDb/ontology/restrictionCheck.js";
 import { describeDatabase } from "../../../../bin/AI/databaseReading/databaseDescription.js";
-import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../../../../bin/AI/databaseReading/databaseReading.js";
+import {
+    indexSchemaColumns,
+    readTableSamples,
+    getLinkCandidatesPrompt,
+    measureLinkCandidates,
+    saveTableInspections,
+    getColumnMeasuresPromptText,
+} from "../../../../bin/AI/databaseReading/databaseReading.js";
 import { readSchemaFile } from "../../../../bin/databases/schemaFile.js";
 import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
 import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
@@ -35,7 +41,7 @@ const schemaOnlyPromptPath = join(currentDirectory, "../../../../bin/ontologyFro
 const sqlFileExtensionRegex = /\.sql$/i;
 // the steps that read the data of a database, which a schema file does not hold
 const databaseReadingSteps = ["profiles", "linkCandidates", "pairs"];
-// keeps the runs of a schema file apart from those of a database of the same name, and from its databaseChecks.json
+// keeps the runs of a schema file apart from those of a database of the same name, and from its databaseMeasures.json
 const schemaFileFolderSuffix = "_schemaFile";
 const answerLabelRegex = /"label"\s*:\s*"([^"]+)"/g;
 // the page is told what the model writes at most once a second
@@ -139,7 +145,7 @@ export default function () {
                 runningGeneration.database = database.database;
             }
             // the samples, profiles and overlaps of the previous runs on the database, unless the caller asks to count again
-            const databaseChecks = req.body.refreshDatabaseChecks ? { inspectionsByTable: {}, overlapsByPairKey: {} } : await readDatabaseChecks(databaseFolder);
+            const databaseMeasures = req.body.refreshDatabaseMeasures ? { inspectionsByTable: {}, overlapsByPairKey: {} } : await readDatabaseMeasures(databaseFolder);
 
             const preparationStart = Date.now();
             const { columnsByTable, columnsByQualifiedName } = indexSchemaColumns(schema);
@@ -155,7 +161,7 @@ export default function () {
             }
             sendProgress({ type: "stepStart", step: "profiles", tableCount: tableNames.length, columnCount: schema.columns.length });
             // the samples first: the link candidates step reads the schema and the samples while the profiles are counted
-            const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, Boolean(schemaFile), stopSignal);
+            const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseMeasures, Boolean(schemaFile), stopSignal);
             const linkCandidatesPrompt = getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspections);
             if (req.body.linkCandidatesPromptOnly) {
                 return res.status(200).json({ prompt: linkCandidatesPrompt, promptCharacters: linkCandidatesPrompt.length });
@@ -166,7 +172,7 @@ export default function () {
                 columnsByTable: columnsByTable,
                 columnsByQualifiedName: columnsByQualifiedName,
                 tableInspections: tableInspections,
-                databaseChecks: databaseChecks,
+                databaseMeasures: databaseMeasures,
                 isSchemaFile: Boolean(schemaFile),
                 stopSignal: stopSignal,
                 sendProgress: sendProgress,
@@ -180,16 +186,16 @@ export default function () {
             const databaseText = describeDatabase(database, schema, columnsByTable, tableInspections);
             try {
                 if (!schemaFile) {
-                    await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
+                    await saveTableInspections(databaseFolder, databaseMeasures, tableInspections);
                 }
             } catch (writeError) {
-                console.warn("[ai/ontologyFromDb] database checks not saved: " + writeError.message);
+                console.warn("[ai/ontologyFromDb] database measures not saved: " + writeError.message);
             }
             // after the save: what was measured before the stop serves the next run
             if (stopSignal.aborted) {
                 return endStoppedPreparation();
             }
-            const overlapsText = getOverlapsText(measuredLinks, Boolean(schemaFile));
+            const overlapsText = getColumnMeasuresPromptText(measuredLinks, Boolean(schemaFile));
 
             const upperOntologiesStart = Date.now();
             sendProgress({ type: "stepStart", step: "upperOntologies", sources: upperOntologies });
@@ -532,7 +538,7 @@ export default function () {
             "the Turtle is written again, loaded and checked once more, and the run file keeps that turn under restrictionFix, the generated answer included. " +
             "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, link candidate nor overlap is read, and the `bin/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
             "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, linkCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix) with their seconds, " +
-            "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseChecks.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +
+            "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseMeasures.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +
             "POST /ai/ontologyFromDb/stop stops it: before the answer of the model is whole, the draft stays and what the model wrote is kept as a failed generation; once its load has started, the load ends and the steps after it are skipped; isStopped is set on the result event.",
         operationId: "postOntologyFromDb",
         parameters: [
@@ -565,10 +571,10 @@ export default function () {
                                 "Pairs of columns to measure, as the link candidates step returns them: { pairs: [{ left: table.column, right: table.column }], repeatingTables: [[table, table]] }. Skips that step.",
                         },
                         answer: { type: "string", description: "Answer of an earlier call to turn into Turtle and load in the draft, without calling the LLM." },
-                        refreshDatabaseChecks: {
+                        refreshDatabaseMeasures: {
                             type: "boolean",
                             description:
-                                "Read the samples, profiles and overlaps from the database again instead of the ones the earlier runs saved in `data/semanticVirtualDB/<database>/databaseChecks.json`.",
+                                "Read the samples, profiles and overlaps from the database again instead of the ones the earlier runs saved in `data/semanticVirtualDB/<database>/databaseMeasures.json`.",
                         },
                     },
                 },

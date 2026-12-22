@@ -5,7 +5,7 @@ import httpProxy from "../../httpProxy.js";
 import { rdfDataModel } from "../../../model/rdfData.js";
 import { mainConfigModel } from "../../../model/mainConfig.js";
 import { findUserSource } from "../../user.js";
-import { llmAnswersDirectory, nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
+import { semanticVirtualDBDirectory, nonNameCharacterRegex } from "../../AI/databaseReading/databaseMeasures.js";
 import { tryCheckRunRestrictions, getNotAllowedRestrictionText } from "./restrictionCheck.js";
 
 const timestampSeparatorRegex = /[:.]/g;
@@ -59,7 +59,7 @@ async function readSourceRun(source) {
     const runName = getRunName(source);
     let databaseFolders = [];
     try {
-        databaseFolders = await readdir(llmAnswersDirectory, { withFileTypes: true });
+        databaseFolders = await readdir(semanticVirtualDBDirectory, { withFileTypes: true });
     } catch (readError) {
         // nothing saved yet on this server
         if (readError.code == "ENOENT") {
@@ -71,11 +71,11 @@ async function readSourceRun(source) {
         if (!databaseFolder.isDirectory()) {
             continue;
         }
-        const fileNames = await readdir(join(llmAnswersDirectory, databaseFolder.name));
+        const fileNames = await readdir(join(semanticVirtualDBDirectory, databaseFolder.name));
         if (!fileNames.includes(runName + ".json")) {
             continue;
         }
-        const runPath = join(llmAnswersDirectory, databaseFolder.name, runName);
+        const runPath = join(semanticVirtualDBDirectory, databaseFolder.name, runName);
         const savedRun = JSON.parse(await readFile(runPath + ".json", "utf8"));
         // two source names differing only by characters a file name replaces share the file name
         if (savedRun.source != source) {
@@ -183,7 +183,7 @@ async function loadAndCheckTurtle(turtle, graphUri, source, upperOntologies, use
 async function saveRun(databaseFolder, savedRun, turtle) {
     const runName = getRunName(savedRun.source);
     const previousRun = await readSourceRun(savedRun.source);
-    const databaseAnswersDirectory = join(llmAnswersDirectory, databaseFolder);
+    const databaseAnswersDirectory = join(semanticVirtualDBDirectory, databaseFolder);
     await mkdir(databaseAnswersDirectory, { recursive: true });
     await writeFile(join(databaseAnswersDirectory, runName + ".json"), JSON.stringify(savedRun, null, 2));
     if (turtle) {
@@ -199,7 +199,7 @@ async function saveRun(databaseFolder, savedRun, turtle) {
 
 // a generation that produced no Turtle leaves the ontology as it is, and is kept aside: a paid answer is never lost
 async function saveFailedGeneration(databaseFolder, savedRun) {
-    const databaseAnswersDirectory = join(llmAnswersDirectory, databaseFolder);
+    const databaseAnswersDirectory = join(semanticVirtualDBDirectory, databaseFolder);
     await mkdir(databaseAnswersDirectory, { recursive: true });
     const failedRunName = (savedRun.source + "_" + failedGenerationSuffix + "_" + getNewRunTimestamp()).replace(nonNameCharacterRegex, "_");
     await writeFile(join(databaseAnswersDirectory, failedRunName + ".json"), JSON.stringify(savedRun, null, 2));
@@ -207,7 +207,7 @@ async function saveFailedGeneration(databaseFolder, savedRun) {
 
 // what the last validation wrote in the graph of the source, whose other triples are not ours: outside the database folders, a generation may change of database
 function getValidatedTriplesPath(source) {
-    return join(llmAnswersDirectory, (source + "_" + validatedTriplesSuffix).replace(nonNameCharacterRegex, "_") + ".nt");
+    return join(semanticVirtualDBDirectory, (source + "_" + validatedTriplesSuffix).replace(nonNameCharacterRegex, "_") + ".nt");
 }
 
 export {

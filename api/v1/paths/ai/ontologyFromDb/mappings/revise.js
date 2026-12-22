@@ -285,7 +285,7 @@ export default function () {
             const upperOntologies = (inputs.validatedRun.savedRun.upperOntologies || []).filter((upperOntology) => inputs.found.userSources[upperOntology]);
             const toolFunctionsByName = {
                 ...getUpperOntologyReaders(upperOntologies, inputs.userContext, inputs.validatedModel.prefixes),
-                describe_database_tables: getDatabaseTablesDescriber(inputs.found.userInfo, inputs.validatedRun.savedRun, inputs.databaseChecks, {
+                describe_database_tables: getDatabaseTablesDescriber(inputs.found.userInfo, inputs.validatedRun.savedRun, inputs.databaseMeasures, {
                     database: inputs.database,
                     schema: inputs.schema,
                 }),

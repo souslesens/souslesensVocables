@@ -3,7 +3,7 @@ import { writeFile } from "fs/promises";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { findSourceRun, readSourceRun, getDraftGraphUri, runningGenerations, updateGraphTriples } from "../../../../../bin/ontologyFromDb/ontology/ontologyRuns.js";
-import { readDatabaseChecks } from "../../../../../bin/AI/databaseReading/databaseChecks.js";
+import { readDatabaseMeasures } from "../../../../../bin/AI/databaseReading/databaseMeasures.js";
 import { getTermNamespace, getAnswerTurtle, ontologyModelId, ontologyReasoningEffort } from "../../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
 import {
     searchUpperOntologiesTool,
@@ -188,12 +188,12 @@ export default function () {
             const notCarried = graphAnswer.notCarried;
             const userContext = { user: runContext.userInfo, userSources: runContext.userSources };
             // the samples and profiles the runs counted on the database, the schema read when a table is asked for
-            const databaseChecks = await readDatabaseChecks(runContext.run.database);
+            const databaseMeasures = await readDatabaseMeasures(runContext.run.database);
             const schemaFileColumns = baseRun.schemaFile?.schema.columns ?? [];
             const schemaFileTableNames = schemaFileColumns.map((column) => column.table_name);
-            const inspectedTableNames = [...new Set([...Object.keys(databaseChecks.inspectionsByTable), ...schemaFileTableNames])].sort();
+            const inspectedTableNames = [...new Set([...Object.keys(databaseMeasures.inspectionsByTable), ...schemaFileTableNames])].sort();
             const tableListLines = inspectedTableNames.map(function (tableName) {
-                const tableProfile = databaseChecks.inspectionsByTable[tableName]?.profile;
+                const tableProfile = databaseMeasures.inspectionsByTable[tableName]?.profile;
                 return tableName + (tableProfile ? " (" + tableProfile.rowCount + " rows)" : "");
             });
 
@@ -302,7 +302,7 @@ export default function () {
 
             const toolFunctionsByName = {
                 ...getUpperOntologyReaders(upperOntologies, userContext, {}),
-                describe_database_tables: getDatabaseTablesDescriber(runContext.userInfo, baseRun, databaseChecks),
+                describe_database_tables: getDatabaseTablesDescriber(runContext.userInfo, baseRun, databaseMeasures),
                 apply_change: applyChange,
             };
             const answerText = await runAgentLoop({
@@ -338,7 +338,7 @@ export default function () {
         description:
             "Runs Claude Opus 5.5, at medium reasoning effort, through OpenRouter, on the conversation of an ontologist about the draft `<source graphUri>/semanticvirtualdb/`. " +
             "The model reads the `bin/ontologyFromDb/prompts/ontology_revision.md` prompt, the building rules, the draft read back in the answer format with the edits made in the whiteboard, the report and the measured overlaps of the run file, and the statements the answer format cannot hold, listed to the model and in a notCarried event, " +
-            "and through tools the enriched model of the upper ontologies and the tables of the database (schema read live, samples and profiles from the `databaseChecks.json` the generations saved). " +
+            "and through tools the enriched model of the upper ontologies and the tables of the database (schema read live, samples and profiles from the `databaseMeasures.json` the generations saved). " +
             "A change is set, remove and rename operations on the answer: only the triples they touch are deleted and inserted in the draft, what the answer format cannot hold stays unless its term goes. A change the checks refuse is taken back. " +
             "Each change keeps its triples in the run file, for POST /ai/ontologyFromDb/undo. Answers in NDJSON: a notCarried event first when the graph holds such statements, toolCall and toolResult events, a version event per change applied, then an answer event with the reply, or an error event.",
         operationId: "reviseOntologyFromDbRun",

@@ -1,5 +1,5 @@
 import { findSourceOntology, getValidatedSource } from "../ontology/ontologyRuns.js";
-import { readDatabaseChecks } from "../../AI/databaseReading/databaseChecks.js";
+import { readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { getTermNamespace } from "../ontology/ontologyAnswer.js";
 import { getMappingDocument, getLiteralRangeWarnings, checkMappingRelations } from "./mappingAnswer.js";
 import { getImportedOntologies } from "../../AI/ontologyText/ontologyModelReading.js";
@@ -53,10 +53,10 @@ async function getMappingInputs(req, source, chosenDatabaseId) {
         return { status: 409, error: "the database " + savedRun.database + " of the validated version is no longer configured" };
     }
     const { schema, columnsByTable } = await readDatabaseSchema(null, database.id, found.userInfo);
-    const databaseChecks = await readDatabaseChecks(validatedRun.database);
+    const databaseMeasures = await readDatabaseMeasures(validatedRun.database);
     const tableInspections = {};
     for (const tableName of Object.keys(columnsByTable)) {
-        tableInspections[tableName] = databaseChecks.inspectionsByTable[tableName] || { sampleError: "not read by the generation" };
+        tableInspections[tableName] = databaseMeasures.inspectionsByTable[tableName] || { sampleError: "not read by the generation" };
     }
     return {
         found: found,
@@ -69,7 +69,7 @@ async function getMappingInputs(req, source, chosenDatabaseId) {
         database: database,
         schema: schema,
         columnsByTable: columnsByTable,
-        databaseChecks: databaseChecks,
+        databaseMeasures: databaseMeasures,
         databaseText: describeDatabase(database, schema, columnsByTable, tableInspections),
         userContext: userContext,
     };

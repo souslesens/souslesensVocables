@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "fs/promises";
 import { join } from "path";
-import { llmAnswersDirectory, nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
+import { semanticVirtualDBDirectory, nonNameCharacterRegex } from "../../AI/databaseReading/databaseMeasures.js";
 
 // the mapping versions of a source sit in the mappings folder of their database, next to its ontology runs
 const mappingsFolderName = "mappings";
@@ -14,7 +14,7 @@ async function listSourceMappings(source) {
     const mappingNamePrefix = (source + mappingNameInfix).replace(nonNameCharacterRegex, "_");
     let databaseFolders = [];
     try {
-        databaseFolders = await readdir(llmAnswersDirectory, { withFileTypes: true });
+        databaseFolders = await readdir(semanticVirtualDBDirectory, { withFileTypes: true });
     } catch (readError) {
         if (readError.code == "ENOENT") {
             return [];
@@ -26,7 +26,7 @@ async function listSourceMappings(source) {
         if (!databaseFolder.isDirectory()) {
             continue;
         }
-        const mappingsDirectory = join(llmAnswersDirectory, databaseFolder.name, mappingsFolderName);
+        const mappingsDirectory = join(semanticVirtualDBDirectory, databaseFolder.name, mappingsFolderName);
         let mappingFileNames = [];
         try {
             mappingFileNames = await readdir(mappingsDirectory);
@@ -47,7 +47,7 @@ async function listSourceMappings(source) {
 }
 
 async function saveMappingVersion(databaseFolder, mappingName, savedMapping) {
-    const mappingsDirectory = join(llmAnswersDirectory, databaseFolder, mappingsFolderName);
+    const mappingsDirectory = join(semanticVirtualDBDirectory, databaseFolder, mappingsFolderName);
     await mkdir(mappingsDirectory, { recursive: true });
     await writeFile(join(mappingsDirectory, mappingName + ".json"), JSON.stringify(savedMapping, null, 2));
 }

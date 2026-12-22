@@ -6,7 +6,7 @@ import { readFileSync } from "fs";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
-import { nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
+import { nonNameCharacterRegex } from "../../AI/aiDatabaseDirectory.js";
 import { readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getOverlapsText } from "../../AI/databaseReading/databaseReading.js";
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";

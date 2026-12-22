@@ -5,7 +5,6 @@ import AIMappingColumnsGraph from "./aiMappingColumnsGraph.js";
 import AIDatabaseSchemaGraph from "./aiDatabaseSchemaGraph.js";
 import DatabaseSchemaGraph from "../../graph/databaseSchemaGraph.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
-import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 
 /**
  * AIDataSourceManager module
@@ -431,9 +430,6 @@ var AIDataSourceManager = (function () {
         });
     };
 
-    // between two readings of the keys while the AI detects the ones the schema does not declare
-    self.keyDetectionPollDelay = 15000;
-
     // the key helpers of the schema graph, on the data source open in this tool
     self.getColumnProposedKeys = function (table, column) {
         var columnProposedKeys = DatabaseSchemaGraph.getColumnProposedKeys(self.currentConfig.currentDataSource, table, column);
@@ -637,70 +633,6 @@ var AIDataSourceManager = (function () {
         dataSourceTree.redraw_node(dataSourceNode, true);
     };
 
-    // one reading of the keys waits at a time, whatever the data sources opened meanwhile
-    self.keyDetectionPollTimer = null;
-
-    // proposals: { primaryKeys, foreignKeys, decidedSemantizer, keyDetectionStatus, keyDetectionError }
-    self.setTableKeys = function (dataSource, proposals) {
-        if (!self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != dataSource) {
-            return;
-        }
-        self.currentConfig.currentDataSource.proposals = proposals;
-        if (proposals.keyDetectionStatus == "failed") {
-            UI.message("keys of the database not found by the AI: " + proposals.keyDetectionError);
-        }
-        clearTimeout(self.keyDetectionPollTimer);
-        if (proposals.keyDetectionStatus == "running") {
-            self.keyDetectionPollTimer = setTimeout(function () {
-                self.readTableKeysAgain(dataSource);
-            }, self.keyDetectionPollDelay);
-        }
-    };
-
-    // the socket of the page follows the steps of a running detection
-    self.getTableKeysUrl = function (dataSource) {
-        var tableKeysParams = new URLSearchParams({ databaseId: dataSource, source: AIMappingModeler.currentSLSsource, clientSocketId: Config.clientSocketId || "" });
-        var tableKeysUrl = Config.apiUrl + "/ai/aiMappingModeler/tableKeys?" + tableKeysParams.toString();
-        return tableKeysUrl;
-    };
-
-    // keyDetectionStep: { databaseId, message }
-    self.showKeyDetectionStep = function (keyDetectionStep) {
-        if (MainController.currentTool != "AIMappingModeler" || !self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != keyDetectionStep.databaseId) {
-            return;
-        }
-        UI.message(CommonBotFunctions.escapeHtml(keyDetectionStep.message));
-    };
-
-    // the column tree is updated where it stands, no page or tree is reloaded
-    self.readTableKeysAgain = function (dataSource) {
-        if (!self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != dataSource) {
-            return;
-        }
-        $.ajax({
-            type: "GET",
-            url: self.getTableKeysUrl(dataSource),
-            dataType: "json",
-            success: function (proposals) {
-                // another data source was opened while the keys were read
-                if (!self.currentConfig.currentDataSource || self.currentConfig.currentDataSource.id != dataSource) {
-                    return;
-                }
-                self.setTableKeys(dataSource, proposals);
-                if (proposals.keyDetectionStatus == "done") {
-                    AIMappingModeler.updateColumnNodeTexts();
-                    self.refreshTableNodes();
-                    if ($("#" + AIDatabaseSchemaGraph.graphDiv).css("display") != "none") {
-                        AIDatabaseSchemaGraph.drawDatabaseSchema();
-                    }
-                }
-            },
-            error: function (err) {
-                UI.message("keys found by the AI not read: " + (err.responseJSON ? err.responseJSON.error : err.statusText));
-            },
-        });
-    };
-
     /**
      * Loads the tables of a database source into the current configuration and adds them to the Jstree.
      * @function
@@ -738,24 +670,6 @@ var AIDataSourceManager = (function () {
                         },
                         error: function (err) {
                             return callbackSeries(err);
-                        },
-                    });
-                },
-
-                // the column tree shows the keys of each column; without them it lists the columns alone
-                function (callbackSeries) {
-                    self.currentConfig.currentDataSource.proposals = null;
-                    $.ajax({
-                        type: "GET",
-                        url: self.getTableKeysUrl(dataSource),
-                        dataType: "json",
-                        success: function (proposals) {
-                            self.setTableKeys(dataSource, proposals);
-                            callbackSeries();
-                        },
-                        error: function (err) {
-                            UI.message("keys of the database not read: " + (err.responseJSON ? err.responseJSON.error : err.statusText));
-                            callbackSeries();
                         },
                     });
                 },

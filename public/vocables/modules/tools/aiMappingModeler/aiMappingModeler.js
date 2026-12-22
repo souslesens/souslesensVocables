@@ -1890,14 +1890,6 @@ var AIMappingModeler = (function () {
         return minutes + "m " + seconds + "s";
     };
 
-    // the steps of the key detection; its end is read by the polling of setTableKeys
-    self.showDatabaseAnalysisStep = function (databaseAnalysisStep) {
-        if (databaseAnalysisStep.isFinished) {
-            return;
-        }
-        AIDataSourceManager.showKeyDetectionStep(databaseAnalysisStep);
-    };
-
     self.socketMessage = function (message) {
         if (typeof message == "string") {
             UI.message(message);

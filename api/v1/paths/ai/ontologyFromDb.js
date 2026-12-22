@@ -25,8 +25,8 @@ import { describeDatabase } from "../../../../bin/AI/databaseReading/databaseDes
 import {
     indexSchemaColumns,
     readTableSamples,
-    getLinkCandidatesPrompt,
-    measureLinkCandidates,
+    getRelationCandidatesPrompt,
+    measureRelationCandidates,
     saveTableInspections,
     getColumnMeasuresPromptText,
 } from "../../../../bin/AI/databaseReading/databaseReading.js";
@@ -40,7 +40,7 @@ const schemaOnlyPromptPath = join(currentDirectory, "../../../../bin/ontologyFro
 
 const sqlFileExtensionRegex = /\.sql$/i;
 // the steps that read the data of a database, which a schema file does not hold
-const databaseReadingSteps = ["profiles", "linkCandidates", "pairs"];
+const databaseReadingSteps = ["profiles", "relationCandidates", "pairs"];
 // keeps the runs of a schema file apart from those of a database of the same name, and from its databaseMeasures.json
 const schemaFileFolderSuffix = "_schemaFile";
 const answerLabelRegex = /"label"\s*:\s*"([^"]+)"/g;
@@ -56,7 +56,7 @@ export default function () {
     async function POST(req, res, _next) {
         const runStart = Date.now();
         // a generation streams its progress, one JSON object per line; the prompt-only calls answer at once
-        const isProgressStreamed = !req.body.promptOnly && !req.body.linkCandidatesPromptOnly;
+        const isProgressStreamed = !req.body.promptOnly && !req.body.relationCandidatesPromptOnly;
         // the entry of this generation in runningGenerations, which pages opened later read
         let runningGeneration = null;
         let generationFailure = null;
@@ -160,13 +160,13 @@ export default function () {
                 });
             }
             sendProgress({ type: "stepStart", step: "profiles", tableCount: tableNames.length, columnCount: schema.columns.length });
-            // the samples first: the link candidates step reads the schema and the samples while the profiles are counted
+            // the samples first: the relation candidates step reads the schema and the samples while the profiles are counted
             const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseMeasures, Boolean(schemaFile), stopSignal);
-            const linkCandidatesPrompt = getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspections);
-            if (req.body.linkCandidatesPromptOnly) {
-                return res.status(200).json({ prompt: linkCandidatesPrompt, promptCharacters: linkCandidatesPrompt.length });
+            const relationCandidatesPrompt = getRelationCandidatesPrompt(database, schema, columnsByTable, tableInspections);
+            if (req.body.relationCandidatesPromptOnly) {
+                return res.status(200).json({ prompt: relationCandidatesPrompt, promptCharacters: relationCandidatesPrompt.length });
             }
-            const measuredLinks = await measureLinkCandidates({
+            const measuredRelationCandidates = await measureRelationCandidates({
                 connection: connection,
                 clientDriver: clientDriver,
                 columnsByTable: columnsByTable,
@@ -178,10 +178,10 @@ export default function () {
                 sendProgress: sendProgress,
                 endStep: endStep,
                 preparationStart: preparationStart,
-                linkCandidatesPrompt: linkCandidatesPrompt,
-                givenLinkCandidates: req.body.linkCandidates,
+                relationCandidatesPrompt: relationCandidatesPrompt,
+                givenRelationCandidates: req.body.relationCandidates,
             });
-            const { linkCandidates, linkCandidatesAnswer, linkCandidatesModel, linkCandidatesError, linkCandidatesUsage, measuredOverlaps } = measuredLinks;
+            const { relationCandidates, relationCandidatesAnswer, relationCandidatesModel, relationCandidatesError, relationCandidatesUsage, measuredOverlaps } = measuredRelationCandidates;
             const preparationSeconds = Math.round((Date.now() - preparationStart) / 1000);
             const databaseText = describeDatabase(database, schema, columnsByTable, tableInspections);
             try {
@@ -195,7 +195,7 @@ export default function () {
             if (stopSignal.aborted) {
                 return endStoppedPreparation();
             }
-            const overlapsText = getColumnMeasuresPromptText(measuredLinks, Boolean(schemaFile));
+            const overlapsText = getColumnMeasuresPromptText(measuredRelationCandidates, Boolean(schemaFile));
 
             const upperOntologiesStart = Date.now();
             sendProgress({ type: "stepStart", step: "upperOntologies", sources: upperOntologies });
@@ -229,9 +229,9 @@ export default function () {
                     promptCharacters: prompt.length,
                     measuredOverlapCount: measuredOverlaps.length,
                     preparationSeconds: preparationSeconds,
-                    linkCandidates: linkCandidates,
-                    linkCandidatesError: linkCandidatesError,
-                    linkCandidatesUsage: linkCandidatesUsage,
+                    relationCandidates: relationCandidates,
+                    relationCandidatesError: relationCandidatesError,
+                    relationCandidatesUsage: relationCandidatesUsage,
                 });
             }
 
@@ -352,11 +352,11 @@ export default function () {
                     restrictionChecks: restrictionChecks,
                     restrictionCheckError: restrictionCheckError,
                     preparationSeconds: preparationSeconds,
-                    linkCandidatesModel: linkCandidatesModel,
-                    linkCandidatesUsage: linkCandidatesUsage,
-                    linkCandidates: linkCandidates,
-                    linkCandidatesError: linkCandidatesError,
-                    linkCandidatesAnswer: linkCandidatesAnswer,
+                    relationCandidatesModel: relationCandidatesModel,
+                    relationCandidatesUsage: relationCandidatesUsage,
+                    relationCandidates: relationCandidates,
+                    relationCandidatesError: relationCandidatesError,
+                    relationCandidatesAnswer: relationCandidatesAnswer,
                     measuredOverlaps: measuredOverlaps,
                     report: ontologyAnswer?.report ?? null,
                     answerError: answerError,
@@ -492,8 +492,8 @@ export default function () {
                 answerProblems: answerOntology?.problems ?? null,
                 stopReason: completion?.stop_reason ?? null,
                 usage: usage,
-                linkCandidatesUsage: linkCandidatesUsage,
-                linkCandidatesError: linkCandidatesError,
+                relationCandidatesUsage: relationCandidatesUsage,
+                relationCandidatesError: relationCandidatesError,
                 totalSeconds: totalSeconds,
                 stepSeconds: stepSeconds,
                 graphUri: savedRun.graphUri,
@@ -536,8 +536,8 @@ export default function () {
             "Each restriction of the draft is then checked with OntologyModels.getAllowedPropertiesBetweenNodes against the domains and ranges of the upper ontologies, inherited ones included: allowed, notAllowed, or unchecked when the property has no named domain nor range. " +
             "When some are notAllowed, a second call of the same model (`bin/ontologyFromDb/prompts/ontology_restriction_fix.md`) gets them, with the properties whose domain or range fit each class and target, and chooses for each one of those properties or its removal, a property outside them being refused; " +
             "the Turtle is written again, loaded and checked once more, and the run file keeps that turn under restrictionFix, the generated answer included. " +
-            "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, link candidate nor overlap is read, and the `bin/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
-            "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, linkCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix) with their seconds, " +
+            "A `schemaFile` replaces the database: a plain SQL dump of a Postgres schema, its tables, keys and comments are the only evidence, no sample, profile, relation candidate nor overlap is read, and the `bin/ontologyFromDb/prompts/ontology_schema_only.md` rules are added to the prompt. " +
+            "A generation answers in NDJSON, one event per line while it runs: stepStart and stepEnd (profiles, relationCandidates, pairs, upperOntologies, ontology, graph, restrictionCheck, restrictionFix) with their seconds, " +
             "progress (tables profiled, pairs measured; the samples, profiles and overlaps of earlier runs on the database are read from its databaseMeasures.json), writing (characters written, reasoning excerpt, labels completed) and a last result event with the total time, or an error event. " +
             "POST /ai/ontologyFromDb/stop stops it: before the answer of the model is whole, the draft stays and what the model wrote is kept as a failed generation; once its load has started, the load ends and the steps after it are skipped; isStopped is set on the result event.",
         operationId: "postOntologyFromDb",
@@ -560,15 +560,15 @@ export default function () {
                         },
                         upperOntologies: { type: "array", items: { type: "string" }, description: "Imports of the source, most abstract first." },
                         promptOnly: { type: "boolean", description: "Return the assembled prompt without calling the LLM." },
-                        linkCandidatesPromptOnly: { type: "boolean", description: "Return the prompt of the link candidates step (database description only) without calling any LLM." },
-                        linkCandidates: {
+                        relationCandidatesPromptOnly: { type: "boolean", description: "Return the prompt of the relation candidates step (database description only) without calling any LLM." },
+                        relationCandidates: {
                             type: "object",
                             properties: {
                                 pairs: { type: "array", items: { type: "object", properties: { left: { type: "string" }, right: { type: "string" } } } },
                                 repeatingTables: { type: "array", items: { type: "array", items: { type: "string" } } },
                             },
                             description:
-                                "Pairs of columns to measure, as the link candidates step returns them: { pairs: [{ left: table.column, right: table.column }], repeatingTables: [[table, table]] }. Skips that step.",
+                                "Pairs of columns to measure, as the relation candidates step returns them: { pairs: [{ left: table.column, right: table.column }], repeatingTables: [[table, table]] }. Skips that step.",
                         },
                         answer: { type: "string", description: "Answer of an earlier call to turn into Turtle and load in the draft, without calling the LLM." },
                         refreshDatabaseMeasures: {

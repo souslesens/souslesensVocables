@@ -8,17 +8,17 @@ import { saveDatabaseMeasures } from "./databaseMeasures.js";
 import { describeDatabase, getSampleTexts } from "./databaseDescription.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const linkCandidatesPromptPath = join(currentDirectory, "../prompts/link_candidates_from_db.md");
+const relationCandidatesPromptPath = join(currentDirectory, "../prompts/relation_candidates_from_db.md");
 
 // OpenRouter id, fixed here: the page does not choose the model
-const linkCandidatesModelId = "anthropic/claude-haiku-5.5";
-const linkCandidatesReasoningEffort = "medium";
+const relationCandidatesModelId = "anthropic/claude-haiku-5.5";
+const relationCandidatesReasoningEffort = "medium";
 const sampleRowCount = 5;
 // database measures run before the call, a few at once: 8 saturate a postgres server on the biggest tables
 const parallelCheckCount = 4;
 const maxMeasuredPairs = 150;
 const maxPairsPlaceholderRegex = /\{maxPairs\}/g;
-// one pair of the link candidates answer, in the key order the prompt asks for
+// one pair of the relation candidates answer, in the key order the prompt asks for
 const streamedPairRegex = /\{\s*"left"\s*:\s*"([^"]+)"\s*,\s*"right"\s*:\s*"([^"]+)"\s*\}/g;
 
 // a pair and its reverse are one measure, kept under this key in databaseMeasures.json
@@ -28,7 +28,7 @@ function getPairKey(leftColumn, rightColumn) {
     return pairKey;
 }
 
-// { columnsByTable, columnsByQualifiedName }: the qualified name table.column is the form of the prompt and of the link candidates
+// { columnsByTable, columnsByQualifiedName }: the qualified name table.column is the form of the prompt and of the relation candidates
 function indexSchemaColumns(schema) {
     const columnsByQualifiedName = new Map();
     const columnsByTable = {};
@@ -65,36 +65,36 @@ async function readTableSamples(connection, clientDriver, columnsByTable, databa
     return tableInspections;
 }
 
-// the schema and the samples, without the profiles, even those of earlier runs: the link candidates read the same text at every run
-function getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspections) {
+// the schema and the samples, without the profiles, even those of earlier runs: the relation candidates read the same text at every run
+function getRelationCandidatesPrompt(database, schema, columnsByTable, tableInspections) {
     const sampleInspections = {};
     for (const [tableName, inspection] of Object.entries(tableInspections)) {
         sampleInspections[tableName] = { sampleTexts: inspection.sampleTexts, sampleError: inspection.sampleError };
     }
     const samplesDatabaseText = describeDatabase(database, schema, columnsByTable, sampleInspections);
-    const linkCandidatesTemplate = readFileSync(linkCandidatesPromptPath, "utf8");
-    const linkCandidatesPrompt = linkCandidatesTemplate.replace(maxPairsPlaceholderRegex, String(maxMeasuredPairs)) + "\n\n# Database\n\n" + samplesDatabaseText;
-    return linkCandidatesPrompt;
+    const relationCandidatesTemplate = readFileSync(relationCandidatesPromptPath, "utf8");
+    const relationCandidatesPrompt = relationCandidatesTemplate.replace(maxPairsPlaceholderRegex, String(maxMeasuredPairs)) + "\n\n# Database\n\n" + samplesDatabaseText;
+    return relationCandidatesPrompt;
 }
 
 // the profiles of the tables, then the pairs worth measuring, given by the caller or proposed by a small model that reads
 // the database only, each measured as soon as it is known; reading.endStep(step, start, details) and reading.sendProgress
-// tell the progress, steps "profiles", "linkCandidates" and "pairs"
-async function measureLinkCandidates(reading) {
+// tell the progress, steps "profiles", "relationCandidates" and "pairs"
+async function measureRelationCandidates(reading) {
     const profilesDone = profileTables(reading);
     const pairMeasures = startPairMeasures(reading, profilesDone);
-    const candidatesReading = await readLinkCandidates(reading, pairMeasures);
+    const candidatesReading = await readRelationCandidates(reading, pairMeasures);
     await profilesDone;
     await endPairMeasures(reading, pairMeasures);
-    const measuredLinkCandidates = {
-        linkCandidates: candidatesReading.linkCandidates,
-        linkCandidatesAnswer: candidatesReading.linkCandidatesAnswer,
-        linkCandidatesModel: candidatesReading.linkCandidatesModel,
-        linkCandidatesError: candidatesReading.linkCandidatesError,
-        linkCandidatesUsage: candidatesReading.linkCandidatesUsage,
+    const measuredRelationCandidates = {
+        relationCandidates: candidatesReading.relationCandidates,
+        relationCandidatesAnswer: candidatesReading.relationCandidatesAnswer,
+        relationCandidatesModel: candidatesReading.relationCandidatesModel,
+        relationCandidatesError: candidatesReading.relationCandidatesError,
+        relationCandidatesUsage: candidatesReading.relationCandidatesUsage,
         measuredOverlaps: pairMeasures.measuredOverlaps,
     };
-    return measuredLinkCandidates;
+    return measuredRelationCandidates;
 }
 
 // the profile of each table not profiled by an earlier run, a few tables at once; resolves when every table is done
@@ -206,30 +206,30 @@ async function measurePairOverlap(reading, pairMeasures, pair, pairKey) {
     return measuredOverlap;
 }
 
-// { linkCandidates, linkCandidatesAnswer, linkCandidatesModel, linkCandidatesError, linkCandidatesUsage }: the pairs given by
-// the caller, none for a schema file, otherwise those the model writes, each queued as soon as the stream holds it whole,
-// then those of the final answer the stream missed
-async function readLinkCandidates(reading, pairMeasures) {
+// { relationCandidates, relationCandidatesAnswer, relationCandidatesModel, relationCandidatesError, relationCandidatesUsage }:
+// the pairs given by the caller, none for a schema file, otherwise those the model writes, each queued as soon as the
+// stream holds it whole, then those of the final answer the stream missed
+async function readRelationCandidates(reading, pairMeasures) {
     const { isSchemaFile, stopSignal, sendProgress, endStep } = reading;
     const candidatesReading = {
         // no value to measure a pair on: the relations of a schema file are its declared keys
-        linkCandidates: isSchemaFile ? { pairs: [] } : reading.givenLinkCandidates,
-        linkCandidatesAnswer: null,
-        linkCandidatesModel: null,
-        linkCandidatesError: null,
-        linkCandidatesUsage: { input_tokens: 0, output_tokens: 0 },
+        relationCandidates: isSchemaFile ? { pairs: [] } : reading.givenRelationCandidates,
+        relationCandidatesAnswer: null,
+        relationCandidatesModel: null,
+        relationCandidatesError: null,
+        relationCandidatesUsage: { input_tokens: 0, output_tokens: 0 },
     };
-    const linkCandidatesStart = Date.now();
-    if (!candidatesReading.linkCandidates) {
-        sendProgress({ type: "stepStart", step: "linkCandidates", model: linkCandidatesModelId });
+    const relationCandidatesStart = Date.now();
+    if (!candidatesReading.relationCandidates) {
+        sendProgress({ type: "stepStart", step: "relationCandidates", model: relationCandidatesModelId });
         let streamedCandidatesText = "";
         let pairScanPosition = 0;
         try {
             const candidatesMessage = {
-                messages: [{ role: "user", content: reading.linkCandidatesPrompt }],
+                messages: [{ role: "user", content: reading.relationCandidatesPrompt }],
                 maxTokens: modelMaxOutputTokens,
-                model: linkCandidatesModelId,
-                reasoningEffort: linkCandidatesReasoningEffort,
+                model: relationCandidatesModelId,
+                reasoningEffort: relationCandidatesReasoningEffort,
                 abortSignal: stopSignal,
                 onTextDelta: function (textDelta) {
                     streamedCandidatesText += textDelta;
@@ -243,30 +243,30 @@ async function readLinkCandidates(reading, pairMeasures) {
                     pairScanPosition += scannedLength;
                 },
             };
-            const candidatesCompletion = await createMessage(candidatesMessage, candidatesReading.linkCandidatesUsage);
-            candidatesReading.linkCandidatesModel = candidatesCompletion.model;
-            candidatesReading.linkCandidatesAnswer = getAnswerText(candidatesCompletion);
-            candidatesReading.linkCandidatesError = getCutAnswerError(candidatesCompletion, candidatesReading.linkCandidatesAnswer);
-            if (!candidatesReading.linkCandidatesError) {
-                const readCandidates = readJsonAnswer(candidatesReading.linkCandidatesAnswer);
-                candidatesReading.linkCandidates = readCandidates.answer;
-                candidatesReading.linkCandidatesError = readCandidates.error || null;
+            const candidatesCompletion = await createMessage(candidatesMessage, candidatesReading.relationCandidatesUsage);
+            candidatesReading.relationCandidatesModel = candidatesCompletion.model;
+            candidatesReading.relationCandidatesAnswer = getAnswerText(candidatesCompletion);
+            candidatesReading.relationCandidatesError = getCutAnswerError(candidatesCompletion, candidatesReading.relationCandidatesAnswer);
+            if (!candidatesReading.relationCandidatesError) {
+                const readCandidates = readJsonAnswer(candidatesReading.relationCandidatesAnswer);
+                candidatesReading.relationCandidates = readCandidates.answer;
+                candidatesReading.relationCandidatesError = readCandidates.error || null;
             }
         } catch (candidatesError) {
-            candidatesReading.linkCandidatesError = "the list of pairs could not be read: " + candidatesError.message;
+            candidatesReading.relationCandidatesError = "the list of pairs could not be read: " + candidatesError.message;
         }
     }
-    if (!candidatesReading.linkCandidatesError && !Array.isArray(candidatesReading.linkCandidates?.pairs)) {
-        candidatesReading.linkCandidatesError = "the link candidates hold no pairs array";
+    if (!candidatesReading.relationCandidatesError && !Array.isArray(candidatesReading.relationCandidates?.pairs)) {
+        candidatesReading.relationCandidatesError = "the relation candidates hold no pairs array";
     }
-    if (candidatesReading.linkCandidatesError) {
-        console.warn("[ai/databaseReading] link candidates: " + candidatesReading.linkCandidatesError);
+    if (candidatesReading.relationCandidatesError) {
+        console.warn("[ai/databaseReading] relation candidates: " + candidatesReading.relationCandidatesError);
     }
-    const pairCount = candidatesReading.linkCandidates?.pairs?.length ?? pairMeasures.measuredPairKeys.size;
-    endStep("linkCandidates", linkCandidatesStart, { pairCount: pairCount, error: candidatesReading.linkCandidatesError, isStopped: stopSignal.aborted });
+    const pairCount = candidatesReading.relationCandidates?.pairs?.length ?? pairMeasures.measuredPairKeys.size;
+    endStep("relationCandidates", relationCandidatesStart, { pairCount: pairCount, error: candidatesReading.relationCandidatesError, isStopped: stopSignal.aborted });
     // pairs given by the caller, or written in a shape the streamed reading missed
-    if (Array.isArray(candidatesReading.linkCandidates?.pairs)) {
-        candidatesReading.linkCandidates.pairs.forEach((pair) => queuePairMeasure(pairMeasures, pair));
+    if (Array.isArray(candidatesReading.relationCandidates?.pairs)) {
+        candidatesReading.relationCandidates.pairs.forEach((pair) => queuePairMeasure(pairMeasures, pair));
     }
     return candidatesReading;
 }
@@ -292,19 +292,19 @@ async function saveTableInspections(databaseFolder, databaseMeasures, tableInspe
 
 // the measured overlaps as the prompts read them; given pairs to decide ({ id, left, right }), each sharing line starts with
 // the id of its pair
-function getColumnMeasuresPromptText(measuredLinkCandidates, isSchemaFile, pairsToDecide) {
-    const { linkCandidates, linkCandidatesError, measuredOverlaps } = measuredLinkCandidates;
+function getColumnMeasuresPromptText(measuredRelationCandidates, isSchemaFile, pairsToDecide) {
+    const { relationCandidates, relationCandidatesError, measuredOverlaps } = measuredRelationCandidates;
     const pairIdText = pairsToDecide ? "id of the pair to decide then " : "";
     let overlapsText = "\n## Overlaps measured between candidate columns\n\n";
     if (isSchemaFile) {
         overlapsText = "";
-    } else if (linkCandidatesError && measuredOverlaps.length == 0) {
-        overlapsText += "The first reading of the database failed (" + linkCandidatesError + "): no overlap was measured, every relation hypothesis without a declared key stays unchecked.\n";
+    } else if (relationCandidatesError && measuredOverlaps.length == 0) {
+        overlapsText += "The first reading of the database failed (" + relationCandidatesError + "): no overlap was measured, every relation hypothesis without a declared key stays unchecked.\n";
     } else if (measuredOverlaps.length == 0) {
         overlapsText += "The first reading of the database proposed no pair of columns to measure.\n";
     } else {
-        if (linkCandidatesError) {
-            overlapsText += "The first reading of the database stopped early (" + linkCandidatesError + "): only the pairs it proposed before are measured.\n";
+        if (relationCandidatesError) {
+            overlapsText += "The first reading of the database stopped early (" + relationCandidatesError + "): only the pairs it proposed before are measured.\n";
         }
         overlapsText +=
             "Pairs of columns proposed as possible relations by a first reading of the database, measured before this call. " +
@@ -312,7 +312,7 @@ function getColumnMeasuresPromptText(measuredLinkCandidates, isSchemaFile, pairs
             pairIdText +
             "column = reference: shared distinct values / distinct values of the column / distinct values of the reference, ? when the column could not be counted.\n";
     }
-    const repeatingTablePairs = linkCandidatesError ? [] : (linkCandidates.repeatingTables || []).filter((tablePair) => Array.isArray(tablePair) && tablePair.length == 2);
+    const repeatingTablePairs = relationCandidatesError ? [] : (relationCandidates.repeatingTables || []).filter((tablePair) => Array.isArray(tablePair) && tablePair.length == 2);
     if (repeatingTablePairs.length > 0) {
         const repeatingPairTexts = repeatingTablePairs.map(([repeatingTable, repeatedTable]) => repeatingTable + " ~ " + repeatedTable);
         overlapsText += "Tables repeating the columns of another one (copies, views or extracts), not compared with each other: " + repeatingPairTexts.join(", ") + "\n";
@@ -337,4 +337,4 @@ function getColumnMeasuresPromptText(measuredLinkCandidates, isSchemaFile, pairs
     return overlapsText;
 }
 
-export { getPairKey, indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getColumnMeasuresPromptText };
+export { getPairKey, indexSchemaColumns, readTableSamples, getRelationCandidatesPrompt, measureRelationCandidates, saveTableInspections, getColumnMeasuresPromptText };

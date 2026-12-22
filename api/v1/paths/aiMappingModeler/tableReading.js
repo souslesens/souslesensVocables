@@ -1,7 +1,7 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { getTableReading } from "../../../../../bin/aiMappingModeler/tableReading.js";
-import { isSourcePrepared, getNotPreparedError } from "../../../../../bin/AI/sourcePreparation.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { getTableReading } from "../../../../bin/aiMappingModeler/tableReading.js";
+import { isSourcePrepared, getNotPreparedError } from "../../../../bin/AI/sourcePreparation.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -59,7 +59,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "The source was not prepared." },
         },
-        tags: ["AI"],
+        tags: ["AIMappingModeler"],
     };
 
     return operations;

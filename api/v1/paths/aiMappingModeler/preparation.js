@@ -1,6 +1,6 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { prepareSource } from "../../../../../bin/AI/sourcePreparation.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { prepareSource } from "../../../../bin/AI/sourcePreparation.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -56,7 +56,7 @@ export default function () {
             200: { description: "{ databaseErrors }, the databases whose schema could not be read" },
             404: { description: "The source or an upper ontology is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["AIMappingModeler"],
     };
 
     return operations;

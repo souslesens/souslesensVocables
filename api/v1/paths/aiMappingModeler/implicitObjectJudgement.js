@@ -1,6 +1,6 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { judgeImplicitObject } from "../../../../../bin/aiMappingModeler/columnRestrictionSuggestion.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { judgeImplicitObject } from "../../../../bin/aiMappingModeler/columnRestrictionSuggestion.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -62,7 +62,7 @@ export default function () {
             404: { description: "The source is unknown to the user, or the judgement is unknown, already asked or expired." },
             502: { description: "The model failed." },
         },
-        tags: ["AI"],
+        tags: ["AIMappingModeler"],
     };
 
     return operations;

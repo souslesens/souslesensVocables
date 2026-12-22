@@ -139,7 +139,7 @@ var AIColumnClassSuggestion = (function () {
         };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/aiMappingModeler/preparation",
+            url: Config.apiUrl + "/aiMappingModeler/preparation",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -163,7 +163,7 @@ var AIColumnClassSuggestion = (function () {
         var send = function (isPreparedAgain) {
             pendingRequest.xhr = $.ajax({
                 type: "POST",
-                url: Config.apiUrl + "/ai/aiMappingModeler/" + route,
+                url: Config.apiUrl + "/aiMappingModeler/" + route,
                 data: JSON.stringify(payload),
                 contentType: "application/json",
                 dataType: "json",

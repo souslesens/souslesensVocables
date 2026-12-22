@@ -1,6 +1,6 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { suggestColumnClass } from "../../../../../bin/aiMappingModeler/columnClassSuggestion.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { suggestColumnClass } from "../../../../bin/aiMappingModeler/columnClassSuggestion.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -71,7 +71,7 @@ export default function () {
             409: { description: "The source was not prepared." },
             502: { description: "The model failed, or named a class that does not exist." },
         },
-        tags: ["AI"],
+        tags: ["AIMappingModeler"],
     };
 
     return operations;

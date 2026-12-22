@@ -6,7 +6,7 @@ import { getImportedOntologies } from "../../AI/ontologyText/ontologyModelReadin
 import { getDatatypePropertyIris, getValidatedOntologyModelText } from "../../AI/ontologyModelText.js";
 import { describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { getSchemaDescription } from "../../databases/dbConnector.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { listSourceMappings } from "./mappingRuns.js";
 
@@ -52,15 +52,7 @@ async function getMappingInputs(req, source, chosenDatabaseId) {
     if (!database) {
         return { status: 409, error: "the database " + savedRun.database + " of the validated version is no longer configured" };
     }
-    const connection = await databaseModel.getUserConnection(found.userInfo.user, database.id);
-    const schema = await getSchemaDescription(connection, database.driver);
-    const columnsByTable = {};
-    schema.columns.forEach(function (column) {
-        if (!columnsByTable[column.table_name]) {
-            columnsByTable[column.table_name] = [];
-        }
-        columnsByTable[column.table_name].push(column);
-    });
+    const { schema, columnsByTable } = await readDatabaseSchema(null, database.id, found.userInfo);
     const databaseChecks = await readDatabaseChecks(validatedRun.database);
     const tableInspections = {};
     for (const tableName of Object.keys(columnsByTable)) {

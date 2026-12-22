@@ -18,7 +18,6 @@ import { fixNotAllowedRestrictions } from "../../../../bin/ontologyFromDb/ontolo
 import { ontologyModelId, ontologyReasoningEffort, toJsonBlock, getTermNamespace, getAnswerTurtle } from "../../../../bin/ontologyFromDb/ontology/ontologyAnswer.js";
 import { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText } from "../../../../bin/AI/llm/modelAnswer.js";
 import userManager from "../../../../bin/user.js";
-import * as dbConnector from "../../../../bin/databases/dbConnector.js";
 import { databaseModel } from "../../../../model/databases.js";
 import { sourceModel } from "../../../../model/sources.js";
 import { getUpperOntologyModelText } from "../../../../bin/AI/ontologyModelText.js";
@@ -26,6 +25,7 @@ import { checkRunRestrictions } from "../../../../bin/ontologyFromDb/ontology/re
 import { describeDatabase } from "../../../../bin/AI/databaseReading/databaseDescription.js";
 import { indexSchemaColumns, readTableSamples, getLinkCandidatesPrompt, measureLinkCandidates, saveTableInspections, getOverlapsText } from "../../../../bin/AI/databaseReading/databaseReading.js";
 import { readSchemaFile } from "../../../../bin/databases/schemaFile.js";
+import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
 import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -131,9 +131,7 @@ export default function () {
                 database = { database: schemaFile.name.replace(sqlFileExtensionRegex, "") + schemaFileFolderSuffix, driver: "postgres" };
                 savedSchemaFile = { fileName: schemaFile.name, schema: schema, leftOutViewCount: schemaFileContent.leftOutViewCount, leftOutTables: schemaFileContent.leftOutTables };
             } else {
-                connection = await databaseModel.getUserConnection(userInfo.user, databaseId);
-                database = await databaseModel.getDatabase(databaseId);
-                schema = await dbConnector.getSchemaDescription(connection, database.driver);
+                ({ database, connection, schema } = await readDatabaseSchema(null, databaseId, userInfo));
             }
             const clientDriver = databaseModel.getClientDriver(database.driver);
             const databaseFolder = database.database.replace(nonNameCharacterRegex, "_");

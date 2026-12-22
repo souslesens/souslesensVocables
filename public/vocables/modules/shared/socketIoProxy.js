@@ -13,15 +13,10 @@ socket.on("disconnect", () => {
     //  console.log(socket.id); // undefined
 });
 
-// the controller of the tool open, none before a tool is chosen
-var getCurrentToolController = function () {
+socket.on("KGbuilder", function (message) {
+    // none before a tool is chosen
     var currentTool = Config.userTools ? Config.userTools[MainController.currentTool] : null;
     var currentToolController = currentTool ? currentTool.controller : null;
-    return currentToolController;
-};
-
-socket.on("KGbuilder", function (message) {
-    var currentToolController = getCurrentToolController();
     if (currentToolController && currentToolController.socketMessage) {
         currentToolController.socketMessage(message);
         return;

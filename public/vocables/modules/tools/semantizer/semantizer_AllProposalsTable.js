@@ -84,12 +84,12 @@ var Semantizer_AllProposalsTable = (function () {
     // the edge of the relation drawing the pointed option, under its superclass assumption, else its first edge: a
     // decided relation draws only its decided option
     self.focusRelationEdgeAndOpenCard = function (relation, pointedPropertyOption) {
-        var edgesOfRelation = Semantizer_Relations.getRelationEdges().filter((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
+        var edgesOfRelation = Semantizer_Relations.getRelationEdges(relation.id);
         var pointedEdge = !pointedPropertyOption
             ? null
             : edgesOfRelation.find(function (candidateEdge) {
                   var candidateEdgeRelation = candidateEdge.relations.find((edgeRelation) => edgeRelation.id == relation.id);
-                  var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(candidateEdgeRelation, candidateEdge.superClassAssumption);
+                  var edgePropertyOptions = Semantizer_Relations.getPropertyOptionsOfEdge(candidateEdgeRelation, candidateEdge.superClassAssumption);
                   var isPointedOptionOnEdge = edgePropertyOptions.some((propertyOption) => propertyOption.propertyIri == pointedPropertyOption.propertyIri);
                   return isPointedOptionOnEdge;
               });

@@ -64,7 +64,7 @@ var Semantizer_RelationCard = (function () {
         if (!relation) {
             return Semantizer.closeCard();
         }
-        var relationEdge = Semantizer_Relations.getRelationEdges().find((candidateEdge) => candidateEdge.relations.some((edgeRelation) => edgeRelation.id == relation.id));
+        var relationEdge = Semantizer_Relations.getRelationEdges(relation.id)[0];
         relationCard.edgeRelationIds = relationEdge ? relationEdge.relations.map((edgeRelation) => edgeRelation.id) : null;
         // a superclass decided since: its options no longer assume it
         if (relationCard.superClassAssumption && !Semantizer_Relations.isSuperClassOpen(relationCard.superClassAssumption.class)) {
@@ -144,7 +144,7 @@ var Semantizer_RelationCard = (function () {
         cardDiv.append(headerPanel);
         var propertyOptionsDiv = $("<div class='semantizer-cardSection'>");
         propertyOptionsDiv.append($("<div class='semantizer-cardSectionTitle'>").text("Property"));
-        var edgePropertyOptions = Semantizer_Relations.getEdgePropertyOptions(relation, superClassAssumption);
+        var edgePropertyOptions = Semantizer_Relations.getPropertyOptionsOfEdge(relation, superClassAssumption);
         edgePropertyOptions.forEach(function (propertyOption) {
             var isDecidedOption = Boolean(relation.decision) && propertyOption.propertyIri == relation.decision.propertyIri;
             var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", propertyOption.probability + "%");
@@ -196,7 +196,7 @@ var Semantizer_RelationCard = (function () {
         var footer = $("<div class='semantizer-footer'>");
         // the choice may be an option of another edge of the relation, under another superclass
         var decidedPropertyOption = relation.decision
-            ? Semantizer_Relations.getPossiblePropertyOptions(relation).find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri)
+            ? Semantizer_Relations.getPropertyOptionsAllowedByDecidedSuperClasses(relation).find((propertyOption) => propertyOption.propertyIri == relation.decision.propertyIri)
             : null;
         var writtenTripleText = decidedPropertyOption ? Semantizer_Relations.getRelationTripleText(relation, decidedPropertyOption) : "nothing chosen yet";
         var undoDecisionButton = $("<button type='button' class='semantizer-cardButton'>").text("Undo the choice");

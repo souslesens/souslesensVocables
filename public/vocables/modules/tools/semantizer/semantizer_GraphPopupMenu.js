@@ -545,7 +545,7 @@ var Semantizer_GraphPopupMenu = (function () {
             return;
         }
         var propertyColor = Semantizer.relationEdgeStyle.focusedColor;
-        var aiProposalTreeNodes = Semantizer_Relations.getPossiblePropertyOptions(relation).map(function (propertyOption, propertyOptionIndex) {
+        var aiProposalTreeNodes = Semantizer_Relations.getPropertyOptionsAllowedByDecidedSuperClasses(relation).map(function (propertyOption, propertyOptionIndex) {
             var optionText =
                 Semantizer_Relations.getSuperClassAssumptionText(propertyOption) +
                 Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) +

@@ -2,8 +2,7 @@ import VisjsGraphClass from "./VisjsGraphClass.js";
 import LegendOverlayWidget from "../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Schema of a database: its tables, the keys it declares and the keys the AI found. AIMappingModeler draws it in place of
- * its mapping graph, Semantizer in a dialog.
+ * Schema of a database: its tables, the keys it declares and the keys the AI found. Semantizer draws it in a dialog.
  * @module DatabaseSchemaGraph
  */
 var DatabaseSchemaGraph = (function () {

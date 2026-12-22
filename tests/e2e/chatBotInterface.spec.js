@@ -1,10 +1,10 @@
-// The chat UI shared by Semantizer, the sls-virtual-db-creator plugin and the sls-chatbot plugin
+// The chat UI shared by Semantizer and the sls-chatbot plugin
 // (public/vocables/modules/shared/chatBotInterface.js): each chat opens styled, sends through its own route,
 // stops, resets, lists its history, folds, and only one chat panel is on screen after a tool switch.
 // Runs against a local server: SLS_URL (default http://localhost:3100), the MCP server of the chat bot at
 // SLS_MCP_URL (default http://localhost:3111/mcp), the chat bot reaching for <host>:3011/mcp otherwise.
 
-/* global window, document, navigator, Config, MainController, VirtualDbCreator_discussion, SemantizerChat */
+/* global window, document, navigator, Config, MainController, SemantizerChat */
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 
@@ -20,7 +20,7 @@ const staticFileRegex = /\.(js|html|css)(\?|$)/;
 const defaultMcpUrlRegex = /^http:\/\/localhost:3011\/mcp/;
 const elapsedSecondsRegex = /^(\d+) s$/;
 // the files of the three chats; index.html also asks for files of other tools, reported apart
-const chatFileRegex = /chatBotInterface|renderMarkdown|semantizer|\/plugins\/sls-(chatbot|virtual-db-creator)\//i;
+const chatFileRegex = /chatBotInterface|renderMarkdown|semantizer|\/plugins\/sls-chatbot\//i;
 
 test.use({ baseURL: baseUrl, permissions: ["clipboard-read", "clipboard-write"] });
 test.describe.configure({ timeout: 600000 });
@@ -211,16 +211,6 @@ async function openSemantizer(page) {
     await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
 }
 
-// no ontology was ever generated on this server: the chat shows for the run name the plugin gives the source
-async function openVirtualDbCreator(page) {
-    await page.goto("/vocables/?tool=sls-virtual-db-creator&source=" + mappedSource);
-    await page.waitForFunction(() => window.VirtualDbCreator_discussion && document.getElementById("chatBotInterface-panel") && document.getElementById("virtualDbCreator_runsDiv"), null, {
-        timeout: toolLoadTimeoutMs,
-    });
-    await page.evaluate((source) => VirtualDbCreator_discussion.showForRun(source + "_ontology"), mappedSource);
-    await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible();
-}
-
 async function openChatbot(page) {
     await page.goto("/vocables/?tool=sls-chatbot");
     await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
@@ -306,32 +296,6 @@ test("Semantizer chat keeps the tool results for the next question", async ({ pa
     expect(pageProblems.pageErrors).toEqual([]);
 });
 
-test("sls-virtual-db-creator chat", async ({ page }) => {
-    const pageProblems = watchPage(page);
-    await openVirtualDbCreator(page);
-    await page.waitForTimeout(1000);
-    expectNoLoadProblem(pageProblems);
-    await checkStyled(page);
-    await checkInputGrows(page);
-    await screenshot(page, "vdb-1-opened");
-
-    const turnCounts = await countTurns(page);
-    // the plugin has no stop: its send button is disabled while the agent answers
-    await askQuestion(page, "In one short sentence, what does this ontology model?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
-    const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
-    console.log("VDB outcome:", JSON.stringify(outcome));
-    await screenshot(page, "vdb-2-answer");
-    await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled();
-    if (!outcome.errorText) {
-        await checkCopyButton(page);
-    }
-    await checkFold(page);
-    await checkReset(page);
-    console.log("VDB history:", JSON.stringify(await checkHistory(page)));
-    console.log("VDB console errors:", JSON.stringify(pageProblems.consoleErrors));
-    expect(pageProblems.pageErrors).toEqual([]);
-});
-
 test("sls-chatbot chat, full and reduced in Lineage", async ({ page }) => {
     const pageProblems = watchPage(page);
     await routeMcpToTestServer(page);
@@ -381,24 +345,14 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await openSemantizer(page);
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
 
-    await page.evaluate(() => MainController.onToolSelect("sls-virtual-db-creator"));
-    await page.waitForFunction(() => window.VirtualDbCreator_discussion && document.getElementById("virtualDbCreator_runsDiv"), null, { timeout: toolLoadTimeoutMs });
-    await page.evaluate((source) => VirtualDbCreator_discussion.showForRun(source + "_ontology"), mappedSource);
-    await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-    await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(1);
-    const vdbRequests = await askQuestion(page, "One word: what is this?", "/api/v1/ai/ontologyFromDb/revise", pageProblems, false);
-    expect(vdbRequests.some((requestUrl) => requestUrl.includes("/semantizer/chat"))).toBe(false);
-    await expect(page.locator("#chatBotInterface-sendButton")).toBeEnabled({ timeout: answerTimeoutMs });
-    await screenshot(page, "switch-1-vdb");
-
     await page.evaluate(() => MainController.onToolSelect("sls-chatbot"));
     await expect(page.locator("#chatbot-statusDiv")).toContainText("MCP tools", { timeout: toolLoadTimeoutMs });
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
     await expect(page.locator("#chatBotInterface-graphColumn")).toHaveCount(0);
     const chatbotRequests = await askQuestion(page, "Answer with the single word yes.", "/api/v1/ai/complete", pageProblems, true);
-    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/ontologyFromDb/revise") || requestUrl.includes("/semantizer/chat"))).toBe(false);
+    expect(chatbotRequests.some((requestUrl) => requestUrl.includes("/semantizer/chat"))).toBe(false);
     await page.locator("#chatBotInterface-sendButton").click();
-    await screenshot(page, "switch-2-chatbot");
+    await screenshot(page, "switch-1-chatbot");
 
     // the chat bot needs no source: the next tool asks for one
     await page.evaluate(() => MainController.onToolSelect("Semantizer"));
@@ -406,9 +360,9 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
     const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
-    expect(mmpRequests.some((requestUrl) => requestUrl.includes("/ai/complete") || requestUrl.includes("/ontologyFromDb/revise"))).toBe(false);
+    expect(mmpRequests.some((requestUrl) => requestUrl.includes("/ai/complete"))).toBe(false);
     await page.locator("#chatBotInterface-sendButton").click();
-    await screenshot(page, "switch-3-mmp");
+    await screenshot(page, "switch-2-mmp");
     console.log("Switch console errors:", JSON.stringify(pageProblems.consoleErrors));
     expectNoLoadProblem(pageProblems);
 });

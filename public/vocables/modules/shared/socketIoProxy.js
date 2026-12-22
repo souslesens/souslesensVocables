@@ -13,27 +13,8 @@ socket.on("disconnect", () => {
     //  console.log(socket.id); // undefined
 });
 
-// the controller of the tool open, none before a tool is chosen
-var getCurrentToolController = function () {
-    var currentTool = Config.userTools ? Config.userTools[MainController.currentTool] : null;
-    var currentToolController = currentTool ? currentTool.controller : null;
-    return currentToolController;
-};
-
 socket.on("KGbuilder", function (message) {
-    var currentToolController = getCurrentToolController();
-    if (currentToolController && currentToolController.socketMessage) {
-        currentToolController.socketMessage(message);
-        return;
-    }
     MappingModeler.socketMessage(message);
-});
-
-socket.on("aiDatabaseAnalysis", function (databaseAnalysisStep) {
-    var currentToolController = getCurrentToolController();
-    if (currentToolController && currentToolController.showDatabaseAnalysisStep) {
-        currentToolController.showDatabaseAnalysisStep(databaseAnalysisStep);
-    }
 });
 
 socket.on("adminSnapshots", function (message) {

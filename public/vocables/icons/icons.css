@@ -46,11 +46,6 @@
     background-repeat: no-repeat;
     height: 30px;
 }
-.AIMappingModeler-logo {
-    background-image: url(@AIMappingModeler-logo);
-    background-repeat: no-repeat;
-    height: 30px;
-}
 .Semantizer-logo {
     background-image: url(@Semantizer-logo);
     background-repeat: no-repeat;

@@ -1,4 +1,4 @@
-import { getUpperOntologyClassesText, getUpperOntologyModelText } from "../AI/ontologyText/upperOntologyModel.js";
+import { getUpperOntologyClassesText, getUpperOntologyModelText } from "../AI/ontologyModelText.js";
 import { getImportedOntologies } from "../AI/ontologyText/ontologyModelReading.js";
 import { callVocablesFunction } from "../remoteCodeRunner.js";
 import { readDatabaseSchema } from "./database/databaseSchema.js";

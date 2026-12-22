@@ -2,14 +2,15 @@ import VisjsGraphClass from "./VisjsGraphClass.js";
 import LegendOverlayWidget from "../uiWidgets/legendOverlayWidget.js";
 
 /**
- * Schema of a database: its tables, the keys it declares and the keys the AI found. Semantizer draws it in a dialog.
+ * Schema of a database: its tables, the keys it declares and the keys the AI found, drawn by the tool reading the database.
  * @module DatabaseSchemaGraph
  */
 var DatabaseSchemaGraph = (function () {
     var self = {};
 
     self.visjsGraph = null;
-    // { id, tables, columnTypes, proposals, schemaFile }
+    // { id, tables, columnTypes, proposals, schemaFile }; proposals: { primaryKeys, foreignKeys, foreignKeyMultiplicities } as
+    // the schema declares them, and aiKeys: { primaryKeys, foreignKeys }, the keys the AI found
     self.currentDataSource = null;
     // what the tool drawing the schema adds to it, see drawDatabaseSchema
     self.currentToolOptions = null;
@@ -41,14 +42,14 @@ var DatabaseSchemaGraph = (function () {
     // null when it found none
     self.getColumnProposedKeys = function (dataSource, table, column) {
         var proposals = dataSource ? dataSource.proposals : null;
-        var decidedSemantizer = proposals ? proposals.decidedSemantizer : null;
-        if (!decidedSemantizer) {
+        var aiKeys = proposals ? proposals.aiKeys : null;
+        if (!aiKeys) {
             return { primaryKey: null, foreignKey: null };
         }
-        var primaryKey = decidedSemantizer.primaryKeys.find(function (aiPrimaryKey) {
+        var primaryKey = aiKeys.primaryKeys.find(function (aiPrimaryKey) {
             return aiPrimaryKey.table == table && aiPrimaryKey.columns.indexOf(column) > -1;
         });
-        var foreignKey = decidedSemantizer.foreignKeys.find(function (aiForeignKey) {
+        var foreignKey = aiKeys.foreignKeys.find(function (aiForeignKey) {
             return aiForeignKey.table == table && aiForeignKey.column == column;
         });
         var columnProposedKeys = { primaryKey: primaryKey || null, foreignKey: foreignKey || null };
@@ -97,10 +98,10 @@ var DatabaseSchemaGraph = (function () {
     // a declared foreign key wins over the one the AI found on the same column, as in the column tree
     self.getUndeclaredAiForeignKeys = function (dataSource) {
         var proposals = dataSource ? dataSource.proposals : null;
-        if (!proposals || !proposals.decidedSemantizer) {
+        if (!proposals || !proposals.aiKeys) {
             return [];
         }
-        var undeclaredAiForeignKeys = proposals.decidedSemantizer.foreignKeys.filter(function (aiForeignKey) {
+        var undeclaredAiForeignKeys = proposals.aiKeys.foreignKeys.filter(function (aiForeignKey) {
             var isDeclared = proposals.foreignKeys.some(function (foreignKey) {
                 return foreignKey.table_name == aiForeignKey.table && foreignKey.column_name == aiForeignKey.column;
             });
@@ -134,7 +135,7 @@ var DatabaseSchemaGraph = (function () {
         self.currentToolOptions = toolOptions;
         var focusTable = toolOptions.focusTable;
         var isFocusTableOnly = toolOptions.isFocusTableOnly;
-        var proposals = dataSource.proposals || { foreignKeys: [], decidedSemantizer: null };
+        var proposals = dataSource.proposals || { foreignKeys: [], aiKeys: null };
         var mappedColumnsByTable = toolOptions.getMappedColumnsByTable ? toolOptions.getMappedColumnsByTable() : {};
 
         // a composite foreign key is one edge carrying all its column pairs
@@ -438,7 +439,7 @@ var DatabaseSchemaGraph = (function () {
         }
         self.currentTableNode = node;
         var html = '    <span class="popupMenuItem" onclick="DatabaseSchemaGraph.showTableDetails()">table details</span>';
-        // a SQL schema file of Semantizer holds no row
+        // a SQL schema file holds no row
         if (self.currentToolOptions.showSampleData && !self.currentDataSource.schemaFile) {
             html += '    <span class="popupMenuItem" onclick="DatabaseSchemaGraph.showSampleData()">show sample data</span>';
         }

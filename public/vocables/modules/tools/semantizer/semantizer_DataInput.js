@@ -276,6 +276,8 @@ var Semantizer_DataInput = (function () {
                         if (error) {
                             return callbackSeries(common.getErrorText(error));
                         }
+                        // the schema graph reads the keys the AI found as aiKeys
+                        proposals.aiKeys = proposals.decidedSemantizer;
                         schemaDatabase.proposals = proposals;
                         callbackSeries();
                     });

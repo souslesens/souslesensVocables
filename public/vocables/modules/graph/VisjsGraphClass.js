@@ -900,7 +900,7 @@ const VisjsGraphClass = function (graphDiv, data, options) {
     /**
      * Places each button of the graph div matching buttonSelector right of the label of the node its data-node-id names,
      * sized to the zoom; the button of a hidden or removed node is hidden. Called on afterDrawing by the tools drawing a
-     * button on their nodes: the subclass buttons of KGquery, the superclass buttons of Semantizer.
+     * button on their nodes: the subclass buttons of KGquery.
      * @function
      * @name placeNodeLabelButtons
      * @memberof module:VisjsGraphClass

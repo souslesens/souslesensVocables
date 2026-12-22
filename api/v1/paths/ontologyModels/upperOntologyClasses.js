@@ -29,7 +29,7 @@ export default function () {
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "The classes of every ontology a source imports, as the text Semantizer gives its model",
+        summary: "The classes of every ontology a source imports, as the text an AI step gives its model",
         description:
             "Reads the imports of `source`, transitively, and writes the classes of each one with their definitions, examples and axioms, " +
             "IRIs as prefixed names whose prefixes head the text. Built from the enriched ontology models, cached in the server process.",

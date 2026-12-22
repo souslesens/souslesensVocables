@@ -124,7 +124,7 @@ are not written in these texts.
 
 ```mermaid
 flowchart TD
-    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /ai/aiMappingModeler/preparation<br/>source, upper ontologies, databaseId]:::program
+    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /ai/semantizer/preparation<br/>source, upper ontologies, databaseId]:::program
     prepRoute --> prepSource[prepareSource<br/>ontology texts + schema<br/>in memory per source]:::program
     prepRoute --> start[startDatabaseAnalysis<br/>once per database<br/>and server start]:::program
 
@@ -208,7 +208,7 @@ flowchart TD
 
 ### Step 1: master data
 
-Runs at the end of the database analysis, not from a route of its own (`generateMasterDataProposals` in `masterData.js`).
+Runs at the end of the database analysis, not from a route of its own (`generateMasterDataProposals` in `bin/semantizer/steps/masterData.js`).
 
 ```mermaid
 flowchart TD
@@ -265,7 +265,7 @@ flowchart TD
 
 ### Step 4: semantic relations
 
-Runs when you click, from `generateLinkProposals` in `linksProposal.js`. One AI call only: the program finds the links, the AI
+Runs when you click, from `generateLinkProposals` in `bin/semantizer/steps/links.js`. One AI call only: the program finds the links, the AI
 only names their property.
 
 ```mermaid
@@ -316,7 +316,7 @@ flowchart TD
 
 ### Step 6: mapping
 
-Runs when you click, from `generateMappingProposals` in `mappingProposal.js`. One AI call per class, three at a time.
+Runs when you click, from `generateMappingProposals` in `bin/semantizer/steps/mapping.js`. One AI call per class, three at a time.
 
 ```mermaid
 flowchart TD
@@ -377,8 +377,8 @@ flowchart LR
         chat[SemantizerChat<br/>chat dock]
     end
     subgraph server[Node server]
-        routes[API routes<br/>/ai/aiMappingModeler<br/>/ai/semantizer]
-        engine[bin/AI/aiMappingModeler<br/>proposals and decisions]
+        routes[API routes<br/>/ai/semantizer]
+        engine[bin/semantizer<br/>proposals and decisions]
         socket[SocketManager<br/>channel aiDatabaseAnalysis]
     end
     llm[(LLM<br/>through llmClient)]
@@ -411,13 +411,18 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Browser | `semantizer/aiMappingBuild.js`         | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Browser | `aiMappingModeler/*`                           | Modules shared with the AI panel of MappingModeler: schema graph, data sources, column suggestions                                                    |
-| Server  | `sourcePreparation.js`                         | Reads once the upper ontologies the source imports and the samples of the database                                                                    |
-| Server  | `databaseAnalysis.js`                          | Detects primary and foreign keys found in the data, then runs step 1. Also holds the LLM call and the read and write of the `semantizer` that every step uses |
-| Server  | `semantizerView.js`                            | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied   |
-| Server  | `masterData.js`                                | Steps 1 and 2 (master data, core reference data) and every change of a proposal, from a card or from the chat                                              |
-| Server  | `linksProposal.js`                                | Step 3 (orchestration classes) and step 4 (the properties of the upper ontologies for each link between two classes)                                  |
-| Server  | `mappingProposal.js`                              | Step 6: how each row and each column of a table becomes RDF                                                                                           |
-| Server  | `prompts/*.md`                                 | One prompt per question asked to the AI                                                                                                               |
+| Server  | `bin/semantizer/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database |
+| Server  | `bin/semantizer/semantizerStore.js` | Read and write of the `semantizer` of a database in the mapping file, one change at a time |
+| Server  | `bin/semantizer/semantizerView.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
+| Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
+| Server  | `bin/semantizer/database/*` | Schema with the AI keys, key detection, the analysis run when a database is opened (keys, then step 1) |
+| Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, links, mapping |
+| Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `proposeClassStep` |
+| Server  | `bin/semantizer/links/*` | Links computed from the keys, properties fitting each link, links proposed again after a decision |
+| Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
+| Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
+| Server  | `bin/semantizer/stepRoute.js` | The route of steps 2 to 6, streamed progress |
+| Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI |
 
 ## Workflow
 
@@ -466,7 +471,7 @@ flowchart TD
 ```
 
 Steps 1 to 3 differ by their first prompt only (`master_data_proposal.md`, `core_reference_data_proposal.md`,
-`orchestrations_proposal.md`); the readings and the classification are the same functions of `masterData.js`. Step 4 asks the AI
+`orchestrations_proposal.md`); the readings and the classification are the same functions of `bin/semantizer/classes/`. Step 4 asks the AI
 nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
 of each link. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
 from a card or the chat is kept.
@@ -542,7 +547,7 @@ sequenceDiagram
     participant page as Semantizer
 
     chat->>route: source, databaseId, screen, messages
-    route->>route: system prompt = workflow_chat.md + every proposal + screen + schema with keys
+    route->>route: system prompt = semantizer_chat.md + every proposal + screen + schema with keys
     route->>agent: system, conversation, 4 tools
     loop at most 12 turns
         agent->>tools: run_sql, search_upper_ontologies, get_upper_ontology_terms, change_proposal
@@ -556,7 +561,7 @@ sequenceDiagram
 - **Context.** The model reads every proposal of steps 1 to 6 and what the user has open (`screen`: step, card, choices).
   It never reads the database rows unless it queries them with `run_sql`, read-only.
 - **One tool for every change.** `change_proposal` carries all changes of all steps (19 kinds), so the agent does not hold
-  a tool per change. It calls `changeProposal` of `masterData.js`, the same function the cards call through `/proposalChange`.
+  a tool per change. It calls `changeProposal` of `bin/semantizer/changes/changeProposal.js`, the same function the cards call through `/proposalChange`.
 - **Why a change was made is kept.** Each change is logged in the `changeLog` of its proposal with the user request, the
   rationale of the model and the first rows of the queries it read. The next steps read that log in their prompt.
 - **Stream.** The route answers one JSON event per line (`textDelta`, `toolCall`, `toolResult`, `table`,

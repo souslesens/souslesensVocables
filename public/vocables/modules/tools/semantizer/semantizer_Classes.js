@@ -24,6 +24,8 @@ var Semantizer_Classes = (function () {
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
+    // rdf:type and rdfs:subClassOf, as MappingModeler draws them
+    self.classEdgeColor = "#00afef";
 
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
@@ -39,29 +41,26 @@ var Semantizer_Classes = (function () {
     self.renderStepLegend = function (legendKeys, superClassAssumptionLegendItems) {
         var workflowStep = Semantizer.workflowSteps[Semantizer.currentStepIndex];
         var columnColor = self.getMappingGraphLegendItem("Column").color;
-        var classEdgeColor = AIMappingColumnsGraph.getClassEdge("", "", "", "").color;
         // every node and edge the graphs of the steps may draw, in the order of the legend
         var stepLegendItems = {
             proposalTablesOrColumns: { section: "nodes", label: "Tables", color: columnColor, swatch: "box" },
             unclassifiedProposal: { section: "nodes", label: "Not classified", color: columnColor, swatch: "dashedFrame" },
             newClass: { section: "nodes", label: "Proposed class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "box" },
             existingClass: { section: "nodes", label: "Existing class", color: self.classColorByStep[workflowStep.aiProposalsKey], swatch: "frame" },
-            table: { section: "nodes", label: "Table", color: AIMappingColumnsGraph.getVisjsTableNode("").color, swatch: "box" },
             mappingColumn: { section: "nodes", label: "Column", color: columnColor, swatch: "box" },
             rowIndex: { section: "nodes", label: "Row", color: self.getMappingGraphLegendItem("RowIndex").color, swatch: "triangle" },
             masterData: { section: "nodes", label: "Master data", color: self.classColorByStep.masterData, swatch: "box" },
             coreReferenceData: { section: "nodes", label: "Core reference data", color: self.classColorByStep.coreReferenceData, swatch: "box" },
             orchestrations: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.orchestrations, swatch: "box" },
-            orchestrationClass: { section: "nodes", label: "Orchestration class", color: self.classColorByStep.orchestrations, swatch: "frame" },
             undecidedClass: { section: "nodes", label: "Undecided class", color: "#ffffff", swatch: "dashedFrame" },
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "box" },
             valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "ellipse" },
-            rdfType: { section: "edges", label: "rdf:type", color: classEdgeColor, swatch: "line" },
+            rdfType: { section: "edges", label: "rdf:type", color: self.classEdgeColor, swatch: "line" },
             datatypeProperty: { section: "edges", label: "Datatype property", color: LegendOverlayWidget.defaultColors.edge.DatatypeProperty, swatch: "dashed" },
-            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: classEdgeColor, swatch: "dotted" },
-            subClassOf: { section: "edges", label: "Superclass", color: classEdgeColor, swatch: "line" },
-            possibleSuperClass: { section: "edges", label: "Possible superclass", color: classEdgeColor, swatch: "dashed" },
+            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: self.classEdgeColor, swatch: "dotted" },
+            subClassOf: { section: "edges", label: "Superclass", color: self.classEdgeColor, swatch: "line" },
+            possibleSuperClass: { section: "edges", label: "Possible superclass", color: self.classEdgeColor, swatch: "dashed" },
             declared: { section: "edges", label: "Declared key", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "line" },
             ai: { section: "edges", label: "AI key", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "dashed" },
             row: { section: "edges", label: "Same row", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "dotted" },

@@ -91,7 +91,6 @@ var Semantizer_Relations = (function () {
         var classNodes = stepClasses.map(function (stepClass) {
             var classNodeId = self.getClassNodeId(stepClass.classLabel);
             var isOrchestrationClass = stepClass.stepName == "orchestrations";
-            var stepKind = isOrchestrationClass ? "orchestrationClass" : stepClass.stepName;
             var classPosition = layerPositionByClassLabel[stepClass.classLabel];
             var classNode = {
                 id: classNodeId,
@@ -112,7 +111,7 @@ var Semantizer_Relations = (function () {
                     label: stepClass.nodeLabel,
                     classLabel: stepClass.classLabel,
                     type: "Class",
-                    stepKind: stepKind,
+                    stepKind: stepClass.stepName,
                     isDecided: stepClass.isDecided,
                     layoutPosition: classPosition,
                     hoverText: stepClass.definition,

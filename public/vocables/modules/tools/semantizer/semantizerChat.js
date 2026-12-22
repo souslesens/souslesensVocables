@@ -1,5 +1,6 @@
 import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import ChatBotInterface from "../../shared/chatBotInterface.js";
+import ProgressStream from "../../shared/progressStream.js";
 
 // the conversation about the proposals and the data of the database, under the graph
 var SemantizerChat = (function () {
@@ -268,52 +269,14 @@ var SemantizerChat = (function () {
         });
     };
 
-    // the route answers one JSON event per line; an error met before it started answers plain JSON
     self.postStream = function (requestState) {
-        fetch(Config.apiUrl + self.chatRoute, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(requestState.context),
-            signal: requestState.abortController.signal,
-        })
-            .then(function (response) {
-                if (!response.ok) {
-                    return response.text().then(function (errorText) {
-                        var errorMessage = errorText;
-                        var errorBody = null;
-                        // the route answers { error }, the request validation { errors: [...] }
-                        try {
-                            errorBody = JSON.parse(errorText);
-                            errorMessage = errorBody.error || JSON.stringify(errorBody.errors);
-                        } catch (_parseError) {
-                            errorMessage = errorText;
-                        }
-                        self.handleStreamEnd("could not start: " + errorMessage, errorBody, requestState);
-                    });
-                }
-                return self.readStreamEvents(response.body.getReader(), new TextDecoder(), "", requestState);
-            })
-            .catch(function (error) {
-                self.handleStreamEnd(error.message, null, requestState);
-            });
-    };
-
-    self.readStreamEvents = function (reader, decoder, pendingText, requestState) {
-        return reader.read().then(function (chunk) {
-            if (chunk.done) {
-                return self.handleStreamEnd(null, null, requestState);
-            }
-            var receivedText = pendingText + decoder.decode(chunk.value, { stream: true });
-            var lines = receivedText.split("\n");
-            // the last line may be cut in the middle, it waits for the next chunk
-            var unfinishedLine = lines.pop();
-            lines.forEach(function (line) {
-                if (line) {
-                    self.handleStreamEvent(JSON.parse(line), requestState);
-                }
-            });
-            return self.readStreamEvents(reader, decoder, unfinishedLine, requestState);
-        });
+        ProgressStream.post(
+            self.chatRoute,
+            requestState.context,
+            (streamEvent) => self.handleStreamEvent(streamEvent, requestState),
+            (errorText, errorBody) => self.handleStreamEnd(errorText, errorBody, requestState),
+            requestState.abortController.signal,
+        );
     };
 
     return self;

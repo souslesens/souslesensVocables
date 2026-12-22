@@ -1,6 +1,6 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../../bin/AI/conversations.js";
-import { semantizerConversationKind } from "../../../../../bin/semantizer/chat/semantizerChat.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../bin/AI/conversations.js";
+import { semantizerConversationKind } from "../../../../bin/semantizer/chat/semantizerChat.js";
 
 export default function () {
     let operations = {
@@ -59,7 +59,7 @@ export default function () {
             200: { description: "{ conversations: [{ conversationId, kind, versionNames, messages, updatedAt }] }, versionNames holding the database id" },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     POST.apiDoc = {
@@ -95,7 +95,7 @@ export default function () {
             400: { description: "A malformed conversation." },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

@@ -1,5 +1,5 @@
-import { generateCoreReferenceDataProposals } from "../../../../../bin/semantizer/steps/coreReferenceData.js";
-import { getSemantizerStepOperations } from "../../../../../bin/semantizer/stepRoute.js";
+import { generateCoreReferenceDataProposals } from "../../../../bin/semantizer/steps/coreReferenceData.js";
+import { getSemantizerStepOperations } from "../../../../bin/semantizer/stepRoute.js";
 
 export default function () {
     return getSemantizerStepOperations({

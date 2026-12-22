@@ -1,5 +1,5 @@
-import { generateRelationProposals } from "../../../../../bin/semantizer/steps/relations.js";
-import { getSemantizerStepOperations } from "../../../../../bin/semantizer/stepRoute.js";
+import { generateRelationProposals } from "../../../../bin/semantizer/steps/relations.js";
+import { getSemantizerStepOperations } from "../../../../bin/semantizer/stepRoute.js";
 
 export default function () {
     return getSemantizerStepOperations({

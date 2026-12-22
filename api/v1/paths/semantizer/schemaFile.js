@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from "fs/promises";
 import { basename, join } from "path";
-import { readSchemaFile } from "../../../../../bin/databases/schemaFile.js";
-import { findUserSource } from "../../../../../bin/user.js";
-import { readDatabaseSchema, schemaFileDirectory } from "../../../../../bin/AI/databaseReading/databaseSchema.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { readSchemaFile } from "../../../../bin/databases/schemaFile.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { readDatabaseSchema, schemaFileDirectory } from "../../../../bin/AI/databaseReading/databaseSchema.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 const sqlFileExtensionRegex = /\.sql$/i;
 // the mapping names a schema file as a database: the suffix keeps its id apart from the id of any database
@@ -48,7 +48,7 @@ export default function () {
         responses: {
             200: { description: "{ table: { column: type } }" },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     async function POST(req, res, _next) {
@@ -102,7 +102,7 @@ export default function () {
             200: { description: "{ id, name, schemaFile }: the id of the schema file in the mapping, its name and the file saved" },
             400: { description: "The file cannot be read: a binary dump, a statement the parser does not read, or no table in the public schema." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

@@ -1,7 +1,7 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { readAvailableProperties } from "../../../../../bin/semantizer/steps/mapping.js";
-import { getPreparedSource } from "../../../../../bin/semantizer/sourcePreparation.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { readAvailableProperties } from "../../../../bin/semantizer/steps/mapping.js";
+import { getPreparedSource } from "../../../../bin/semantizer/sourcePreparation.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -39,7 +39,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "The source is not prepared for Semantizer." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

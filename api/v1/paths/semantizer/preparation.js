@@ -1,7 +1,7 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { prepareSource } from "../../../../../bin/AI/sourcePreparation.js";
-import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { prepareSource } from "../../../../bin/AI/sourcePreparation.js";
+import { startDatabaseAnalysis, followDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -40,7 +40,7 @@ export default function () {
             "Reads the classes and the model of the upper ontologies and the schemas of the databases once, when Semantizer opens a database, " +
             "so that a step pays only the calls to the model. POST a source, its upper ontologies, most abstract first, and its database ids. " +
             "For a database whose mapping holds no semantizer yet, starts in the background, once, the analysis that finds the keys its schema does not declare, " +
-            "groups its tables and proposes its master data; GET /ai/semantizer/proposals tells when it ends.",
+            "groups its tables and proposes its master data; GET /semantizer/proposals tells when it ends.",
         operationId: "semantizerPreparation",
         parameters: [
             {
@@ -63,7 +63,7 @@ export default function () {
             200: { description: "{ databaseErrors }, the databases whose schema could not be read" },
             404: { description: "The source or an upper ontology is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

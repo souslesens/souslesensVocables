@@ -57,12 +57,12 @@ function getSemantizerStepOperations(stepRoute) {
         responses: {
             200: {
                 description:
-                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/semantizer/proposals, droppedRelationsText: the relations added by hand dropped with their class, empty when none }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /semantizer/proposals, droppedRelationsText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: stepRoute.conflictDescription },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     const operations = { POST };

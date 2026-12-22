@@ -226,7 +226,7 @@ test("Semantizer chat", async ({ page }) => {
     await screenshot(page, "mmp-1-opened");
 
     const turnCounts = await countTurns(page);
-    await askQuestion(page, "In one short sentence, what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
+    await askQuestion(page, "In one short sentence, what is this database about?", "/api/v1/semantizer/chat", pageProblems, true);
     console.log("MMP elapsed:", await readElapsedSeconds(page));
     await screenshot(page, "mmp-2-working");
     const outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
@@ -255,14 +255,14 @@ test("Semantizer chat keeps the tool results for the next question", async ({ pa
     const pageProblems = watchPage(page);
     const chatRequestBodies = [];
     page.on("request", (request) => {
-        if (request.url().includes("/api/v1/ai/semantizer/chat")) {
+        if (request.url().includes("/api/v1/semantizer/chat")) {
             chatRequestBodies.push(request.postDataJSON());
         }
     });
     await openSemantizer(page);
 
     let turnCounts = await countTurns(page);
-    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/ai/semantizer/chat", pageProblems, true);
+    await askQuestion(page, "Run one SQL query counting the rows of one table of your choice, then give only the table name and the count.", "/api/v1/semantizer/chat", pageProblems, true);
     let outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     expect(outcome.errorText).toBeNull();
     const keptToolResultCount = await page.evaluate(() => {
@@ -283,7 +283,7 @@ test("Semantizer chat keeps the tool results for the next question", async ({ pa
     await screenshot(page, "mmp-memory-1-first-answer");
 
     turnCounts = await countTurns(page);
-    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/ai/semantizer/chat", pageProblems, true);
+    await askQuestion(page, "Without running any new query: what exact SQL did you run, and what did it return?", "/api/v1/semantizer/chat", pageProblems, true);
     outcome = await waitForOutcome(page, turnCounts.assistantCount, turnCounts.errorCount);
     await screenshot(page, "mmp-memory-2-follow-up");
     expect(outcome.errorText).toBeNull();
@@ -359,7 +359,7 @@ test("tool switch keeps one chat panel, each sending through its own route", asy
     await page.getByRole("treeitem", { name: mappedSource, exact: true }).first().click();
     await expect(page.locator("#chatBotInterface-belowGraph")).toBeVisible({ timeout: toolLoadTimeoutMs });
     await expect(page.locator("#chatBotInterface-panel")).toHaveCount(1);
-    const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/ai/semantizer/chat", pageProblems, true);
+    const mmpRequests = await askQuestion(page, "One word: what is this database about?", "/api/v1/semantizer/chat", pageProblems, true);
     expect(mmpRequests.some((requestUrl) => requestUrl.includes("/ai/modelAnswer"))).toBe(false);
     await page.locator("#chatBotInterface-sendButton").click();
     await screenshot(page, "switch-2-mmp");

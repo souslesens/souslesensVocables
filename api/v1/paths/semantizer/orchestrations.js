@@ -1,5 +1,5 @@
-import { generateOrchestrationProposals } from "../../../../../bin/semantizer/steps/orchestrations.js";
-import { getSemantizerStepOperations } from "../../../../../bin/semantizer/stepRoute.js";
+import { generateOrchestrationProposals } from "../../../../bin/semantizer/steps/orchestrations.js";
+import { getSemantizerStepOperations } from "../../../../bin/semantizer/stepRoute.js";
 
 export default function () {
     return getSemantizerStepOperations({

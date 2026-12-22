@@ -5,7 +5,7 @@ import ProgressStream from "../../shared/progressStream.js";
 // the conversation about the proposals and the data of the database, under the graph
 var SemantizerChat = (function () {
     var self = {};
-    self.chatRoute = "/ai/semantizer/chat";
+    self.chatRoute = "/semantizer/chat";
     // the conversation as the chat route takes it
     self.messages = [];
     // the question on its way, null when none waits for an answer; its events are read while it is the current one:
@@ -206,7 +206,7 @@ var SemantizerChat = (function () {
         var conversation = { conversationId: self.conversationId, messages: self.messages };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/conversations",
+            url: Config.apiUrl + "/semantizer/conversations",
             data: JSON.stringify({ source: chatContext.source, databaseId: chatContext.databaseId, conversation: conversation }),
             contentType: "application/json",
             dataType: "json",
@@ -222,7 +222,7 @@ var SemantizerChat = (function () {
         var query = { source: chatContext.source, databaseId: chatContext.databaseId };
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/ai/semantizer/conversations?" + $.param(query),
+            url: Config.apiUrl + "/semantizer/conversations?" + $.param(query),
             dataType: "json",
             success: function (result) {
                 var historyItems = result.conversations.map(function (conversation) {

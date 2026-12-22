@@ -124,7 +124,7 @@ are not written in these texts.
 
 ```mermaid
 flowchart TD
-    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /ai/semantizer/preparation<br/>source, upper ontologies, databaseId]:::program
+    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /semantizer/preparation<br/>source, upper ontologies, databaseId]:::program
     prepRoute --> prepSource[prepareSource<br/>ontology texts + schema<br/>in memory per source]:::program
     prepRoute --> start[startDatabaseAnalysis<br/>once per database<br/>and server start]:::program
 
@@ -164,7 +164,7 @@ flowchart TD
 
 - **A declared key always wins.** An AI primary key is kept only for a table that declares none, an AI foreign key only
   for a column that declares none.
-- **Deleting the keys** (`DELETE /ai/semantizer/proposals`) removes the `semantizer` from the mapping, every proposal included, the
+- **Deleting the keys** (`DELETE /semantizer/proposals`) removes the `semantizer` from the mapping, every proposal included, the
   readings of the tables kept: the next
   opening of the database detects them again from scratch. The measures of `databaseMeasures.json` stay.
 - A database analysis that failed is not run again before the server restarts.
@@ -377,7 +377,7 @@ flowchart LR
         chat[SemantizerChat<br/>chat dock]
     end
     subgraph server[Node server]
-        routes[API routes<br/>/ai/semantizer]
+        routes[API routes<br/>/semantizer]
         engine[bin/semantizer<br/>proposals and decisions]
         socket[SocketManager<br/>channel aiDatabaseAnalysis]
     end
@@ -540,7 +540,7 @@ the server, with the model the proposals were made with.
 ```mermaid
 sequenceDiagram
     participant chat as SemantizerChat
-    participant route as POST /ai/semantizer/chat
+    participant route as POST /semantizer/chat
     participant agent as runAgentLoop
     participant tools as Tools
     participant page as Semantizer

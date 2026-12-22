@@ -1,7 +1,7 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { answerChat } from "../../../../../bin/semantizer/chat/semantizerChat.js";
-import { keptToolResultCount } from "../../../../../bin/AI/agent/agentLoop.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { answerChat } from "../../../../bin/semantizer/chat/semantizerChat.js";
+import { keptToolResultCount } from "../../../../bin/AI/agent/agentLoop.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -103,7 +103,7 @@ export default function () {
                 description: "The master data of the database are not proposed yet, or the ontologies of the source are not prepared since the server started: { error, isSourceNotPrepared: true }.",
             },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

@@ -1,6 +1,6 @@
-import { findUserSource } from "../../../../../bin/user.js";
-import { changeProposal } from "../../../../../bin/semantizer/changes/changeProposal.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import { findUserSource } from "../../../../bin/user.js";
+import { changeProposal } from "../../../../bin/semantizer/changes/changeProposal.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -80,7 +80,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "The change does not apply to the proposals, its message says why." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

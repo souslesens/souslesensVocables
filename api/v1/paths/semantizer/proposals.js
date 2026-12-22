@@ -1,11 +1,11 @@
-import userManager, { findUserSource } from "../../../../../bin/user.js";
-import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../../bin/semantizer/database/databaseAnalysis.js";
-import { readDatabaseSchema } from "../../../../../bin/AI/databaseReading/databaseSchema.js";
-import { getDeclaredKeyMultiplicities } from "../../../../../bin/semantizer/database/databaseSchema.js";
-import { getDecidedSemantizer } from "../../../../../bin/semantizer/semantizerView.js";
-import { deleteVersionConversations } from "../../../../../bin/AI/conversations.js";
-import { semantizerConversationKind } from "../../../../../bin/semantizer/chat/semantizerChat.js";
-import { describeExecutionError } from "../../../../../bin/errorText.js";
+import userManager, { findUserSource } from "../../../../bin/user.js";
+import { followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
+import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
+import { getDeclaredKeyMultiplicities } from "../../../../bin/semantizer/database/databaseSchema.js";
+import { getDecidedSemantizer } from "../../../../bin/semantizer/semantizerView.js";
+import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
+import { semantizerConversationKind } from "../../../../bin/semantizer/chat/semantizerChat.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -75,7 +75,7 @@ export default function () {
             403: { description: "The user may not read this database." },
             404: { description: "The source is unknown to the user." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     // Semantizer started again from scratch: the keys, the proposals and the chat about them
@@ -113,7 +113,7 @@ export default function () {
             404: { description: "The source is unknown to the user." },
             409: { description: "The AI is still reading the database." },
         },
-        tags: ["AI"],
+        tags: ["Semantizer"],
     };
 
     return operations;

@@ -357,7 +357,7 @@ var Semantizer = (function () {
         var payload = { source: self.currentSource, upperOntologies: Semantizer_GraphPopupMenu.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/preparation",
+            url: Config.apiUrl + "/semantizer/preparation",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -386,7 +386,7 @@ var Semantizer = (function () {
         var proposalsParams = new URLSearchParams({ databaseId: databaseId, source: self.currentSource, clientSocketId: Config.clientSocketId || "" });
         $.ajax({
             type: httpMethod || "GET",
-            url: Config.apiUrl + "/ai/semantizer/proposals?" + proposalsParams.toString(),
+            url: Config.apiUrl + "/semantizer/proposals?" + proposalsParams.toString(),
             dataType: "json",
             success: function (proposals) {
                 callback(null, proposals);
@@ -606,7 +606,7 @@ var Semantizer = (function () {
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/" + workflowStep.generationRoute,
+            url: Config.apiUrl + "/semantizer/" + workflowStep.generationRoute,
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -716,7 +716,7 @@ var Semantizer = (function () {
         cardButtons.prop("disabled", true);
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/ai/semantizer/proposalChange",
+            url: Config.apiUrl + "/semantizer/proposalChange",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",

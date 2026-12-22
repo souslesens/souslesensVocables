@@ -98,7 +98,7 @@ var Semantizer_Relations = (function () {
         var classNodes = stepClasses.map(function (stepClass) {
             var classNodeId = self.getClassNodeId(stepClass.classLabel);
             var isOrchestrationClass = stepClass.stepName == "orchestrations";
-            var classKindKey = isOrchestrationClass ? "orchestrationClass" : stepClass.stepName;
+            var stepKind = isOrchestrationClass ? "orchestrationClass" : stepClass.stepName;
             var classPosition = ringPositionByClassLabel[stepClass.classLabel];
             var classNode = {
                 id: classNodeId,
@@ -119,7 +119,8 @@ var Semantizer_Relations = (function () {
                     label: stepClass.nodeLabel,
                     classLabel: stepClass.classLabel,
                     type: "Class",
-                    legendKeys: stepClass.isDecided ? [classKindKey] : [classKindKey, "undecidedClass"],
+                    stepKind: stepKind,
+                    isDecided: stepClass.isDecided,
                     ringPosition: classPosition,
                     tooltip: stepClass.definition,
                     decidedSuperClass: stepClass.decidedSuperClass,
@@ -602,7 +603,12 @@ var Semantizer_Relations = (function () {
         }
         Semantizer.stepGraph.network.fit({ nodes: shownNodeIds, animation: isWithoutAnimation ? false : focusAnimation });
         var shownNodes = Semantizer.stepGraph.data.nodes.get(shownNodeIds);
-        shownNodes.forEach((shownNode) => shownNode.data.legendKeys.forEach((legendKey) => legendKeys.add(legendKey)));
+        shownNodes.forEach(function (shownNode) {
+            legendKeys.add(shownNode.data.stepKind);
+            if (!shownNode.data.isDecided) {
+                legendKeys.add("undecidedClass");
+            }
+        });
         Semantizer_Classes.renderStepLegend(legendKeys, superClassAssumptionLegendItems);
         // a node left selected is deselected by the next click, and VisjsGraphClass then clears the whole selection: the
         // relation clicked would read as a click outside

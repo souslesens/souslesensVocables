@@ -13,7 +13,7 @@ One paragraph of 80 to 130 words, in {language}, with three parts in this order.
    • Wrong: "An ontology of works, editions, authors and libraries." Right: "Describes library holdings through the successive forms a work takes, from the text to the copy on a shelf, so that a loan can be traced back to the work it lends."
 
 2. What it answers, one or two sentences
-   • Take the object properties whose domain and range are both classes of the source, and the restrictions inside SubClassOf. Keep the two to four that relate the main branches together.
+   • Take the object properties whose domain and range are both classes of the source, and the restrictions inside SubClassOf. Keep the two to four that connect the main branches together.
    • Turn each into the question a user would ask, in the words of the domain, never with the property name: "is edition of" from an edition to a work gives "in which editions was this work published".
    • A class carrying many datatype properties gives "which values are recorded for X".
    • Wrong: "It has the properties hasAuthor and isEditionOf." Right: "It answers who wrote a work, in which editions it came out, and which library holds a copy."

@@ -127,7 +127,7 @@ var DatabaseSchemaGraph = (function () {
         return orderedRows;
     };
 
-    // toolOptions, each optional: focusTable, the table centered instead of the most related one; isFocusTableOnly, only it and
+    // toolOptions, each optional: focusTable, the table centered instead of the most connected one; isFocusTableOnly, only it and
     // the tables its keys join; getMappedColumnsByTable(), the columns the tool maps, per table; onTableClick(tableNode);
     // showSampleData(tableTreeNode), given a node shaped as a table of the data sources tree
     self.drawDatabaseSchema = function (schemaGraphDiv, dataSource, toolOptions) {
@@ -227,7 +227,7 @@ var DatabaseSchemaGraph = (function () {
             var tableLabelLines = ["<code>" + table + "</code>"].concat(columnLines);
             var tableLabel = tableLabelLines.join("\n");
 
-            // the most related tables stand out: thicker border, bigger name, more room around them
+            // the most connected tables stand out: thicker border, bigger name, more room around them
             var relationCount = relationCountByTable[table] || 0;
             var centrality = relationCount / maxRelationCount;
             var tableColor = mappedColumns.length > 0 ? self.mappedTableColor : self.tableColor;
@@ -267,7 +267,7 @@ var DatabaseSchemaGraph = (function () {
         }
         var graphOptions = {
             visjsOptions: {
-                // set for boxes holding only the primary key; the strong central gravity keeps the unrelated groups of tables near
+                // set for boxes holding only the primary key; the strong central gravity keeps the unconnected groups of tables near
                 physics: { barnesHut: { gravitationalConstant: -10000, centralGravity: 1, springLength: 150, avoidOverlap: 1 }, stabilization: { iterations: 400 } },
                 edges: { smooth: false, font: { size: 11, align: "middle" } },
             },

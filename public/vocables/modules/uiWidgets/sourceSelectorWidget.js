@@ -6,6 +6,8 @@ import UI from "../shared/UI.js";
 var SourceSelectorWidget = (function () {
     var self = {};
     self.currentTreeDiv = null;
+    // the tools writing triples into the source they open; a tool outside the core adds its name when it loads
+    self.sourceWritingTools = ["MappingModeler"];
 
     self.showSourceDialog = function (resetAll, sourceSelectedCallback) {
         self.sourceSelectedCallback = sourceSelectedCallback;
@@ -346,7 +348,7 @@ var SourceSelectorWidget = (function () {
      * @returns {boolean} true when the source was refused
      */
     self.refuseReadOnlySourceForMappingModeler = function (source, tool) {
-        if ((tool != "MappingModeler" && tool != "AIMappingModeler") || !source) {
+        if (self.sourceWritingTools.indexOf(tool) < 0 || !source) {
             return false;
         }
         if (Lineage_sources.isSourceEditableForUser(source)) {

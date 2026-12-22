@@ -5,7 +5,7 @@ description: What is master data and what is not, and how to find the master dat
 
 # Master data
 
-These are the rules that tell the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
+These are the rules to propose the master data of a database. They speak of tables and rows; apply them the same way to the classes of an ontology and their individuals.
 
 ## How to use them
 

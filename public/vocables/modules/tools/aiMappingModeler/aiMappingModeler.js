@@ -40,6 +40,7 @@ import AIKeyClassPropagation from "./aiKeyClassPropagation.js";
 var AIMappingModeler = (function () {
     var self = {};
     self.skipStats = false;
+    SourceSelectorWidget.sourceWritingTools.push("AIMappingModeler");
 
     self.maxItemsInJstreePerSource = 250;
     // self.maxItemsInJstree =400;

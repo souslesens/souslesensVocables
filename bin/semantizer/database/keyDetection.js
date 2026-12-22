@@ -7,7 +7,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
-import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
+import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
@@ -227,7 +227,7 @@ async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
     return databaseSamples;
 }
 
-// { semantizer } or { error }: the readings of the ontology generation, profiles, link candidates and overlaps, kept in the same
+// { semantizer } or { error }: the readings of the ontology generation, profiles, relation candidates and overlaps, kept in the same
 // databaseMeasures.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
 async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
@@ -248,10 +248,10 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         tellStep(readingText);
     };
     const tellReadingProgress = function (progressEvent) {
-        if (progressEvent.type == "stepStart" && progressEvent.step != "linkCandidates") {
+        if (progressEvent.type == "stepStart" && progressEvent.step != "relationCandidates") {
             return;
         }
-        if (progressEvent.step == "linkCandidates") {
+        if (progressEvent.step == "relationCandidates") {
             readingProgress.isModelProposingRelations = true;
         } else if (progressEvent.step == "profiles") {
             readingProgress.profiledTableCount = progressEvent.done;
@@ -262,12 +262,12 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         tellReading();
     };
     const endReadingStep = function (step) {
-        if (step == "linkCandidates") {
+        if (step == "relationCandidates") {
             readingProgress.isModelProposingRelations = false;
             tellReading();
         }
     };
-    const measuredLinkCandidates = await measureLinkCandidates({
+    const measuredRelationCandidates = await measureRelationCandidates({
         connection: connection,
         clientDriver: clientDriver,
         columnsByTable: columnsByTable,
@@ -279,8 +279,8 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         sendProgress: tellReadingProgress,
         endStep: endReadingStep,
         preparationStart: Date.now(),
-        linkCandidatesPrompt: getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspections),
-        givenLinkCandidates: null,
+        relationCandidatesPrompt: getRelationCandidatesPrompt(database, schema, columnsByTable, tableInspections),
+        givenRelationCandidates: null,
     });
     try {
         if (connection) {
@@ -289,13 +289,13 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     } catch (writeError) {
         console.warn("[semantizer/keyDetection] database measures not saved: " + writeError.message);
     }
-    const sharingOverlaps = measuredLinkCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
+    const sharingOverlaps = measuredRelationCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
     const keyPrompt =
         readFileSync(keyDetectionPromptPath, "utf8") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
-        getColumnMeasuresPromptText(measuredLinkCandidates, !connection, pairsToDecide);
+        getColumnMeasuresPromptText(measuredRelationCandidates, !connection, pairsToDecide);
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));

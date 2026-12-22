@@ -52,7 +52,7 @@ function describeDatabase(database, schema, columnsByTable, tableInspections) {
         if (tableCommentByTable[tableName]) {
             databaseDescription += "Comment: " + tableCommentByTable[tableName] + "\n";
         }
-        // the description read by the link candidates step is written before the profiles are counted
+        // the description read by the relation candidates step is written before the profiles are counted
         if (inspection.profile) {
             databaseDescription += "Rows: " + inspection.profile.rowCount + "\n";
         } else if (inspection.profileError) {

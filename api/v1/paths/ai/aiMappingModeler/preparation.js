@@ -1,5 +1,5 @@
 import { findUserSource } from "../../../../../bin/user.js";
-import { prepareSource } from "../../../../../bin/aiMappingModeler/sourcePreparation.js";
+import { prepareSource } from "../../../../../bin/AI/sourcePreparation.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

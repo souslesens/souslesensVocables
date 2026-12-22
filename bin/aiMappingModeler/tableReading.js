@@ -3,7 +3,8 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
 import { createMessage, getAnswerText, getCutAnswerError } from "../AI/llm/modelAnswer.js";
-import { getPreparedSource, getNotPreparedError, getTableDescription } from "./sourcePreparation.js";
+import { readPreparedSource, getNotPreparedError } from "../AI/sourcePreparation.js";
+import { getTableDescription } from "./sourcePreparation.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const promptPath = join(currentDirectory, "prompts/table_reading.md");
@@ -81,7 +82,7 @@ async function readTable(request, preparedSource) {
 
 function runTableReading(request, tableReading) {
     const tableKey = getTableKey(request);
-    getPreparedSource(request.source)
+    readPreparedSource(request.source)
         .then(function (preparedSource) {
             if (!preparedSource) {
                 return { error: getNotPreparedError(request.source) };

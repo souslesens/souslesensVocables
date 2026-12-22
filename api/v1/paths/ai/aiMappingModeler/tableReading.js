@@ -1,6 +1,6 @@
 import { findUserSource } from "../../../../../bin/user.js";
 import { getTableReading } from "../../../../../bin/aiMappingModeler/tableReading.js";
-import { isSourcePrepared, getNotPreparedError } from "../../../../../bin/aiMappingModeler/sourcePreparation.js";
+import { isSourcePrepared, getNotPreparedError } from "../../../../../bin/AI/sourcePreparation.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

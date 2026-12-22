@@ -7,7 +7,8 @@ import { createMessage, getAnswerText, getCutAnswerError } from "../AI/llm/model
 import { getPairProperties, getModelLabel } from "../AI/ontologyText/ontologyModelReading.js";
 import { getTermIri } from "../AI/ontologyText/ontologyModelReading.js";
 import { callVocablesFunction, setRunnerSource } from "../remoteCodeRunner.js";
-import { getPreparedSource, getTableDescription } from "./sourcePreparation.js";
+import { readPreparedSource } from "../AI/sourcePreparation.js";
+import { getTableDescription } from "./sourcePreparation.js";
 import { getKnownTableReading, getTableReadingText } from "./tableReading.js";
 import {
     suggestionModelId,
@@ -333,7 +334,7 @@ async function askSample(messageParams, request, allowedPropertiesByDirection, p
 // { restrictions, implicitJudgementId, allowedMilliseconds, llmMilliseconds }, the id null when no sample proposes a valid
 // implicit object, or the HTTP error to answer; a failed call to the model throws
 async function suggestColumnRestrictions(request, abortSignal, userContext) {
-    const preparedSource = await getPreparedSource(request.source);
+    const preparedSource = await readPreparedSource(request.source);
     if (!preparedSource) {
         return { status: 409, error: "the ontologies of " + request.source + " are not prepared, open the tool again" };
     }

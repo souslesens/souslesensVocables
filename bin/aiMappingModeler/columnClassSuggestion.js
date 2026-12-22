@@ -4,7 +4,8 @@ import { fileURLToPath } from "url";
 
 import { createMessage, getAnswerText, getCutAnswerError } from "../AI/llm/modelAnswer.js";
 import { getTermIri } from "../AI/ontologyText/ontologyModelReading.js";
-import { getPreparedSource, getTableDescription, getTableKeys, readColumnSample } from "./sourcePreparation.js";
+import { readPreparedSource } from "../AI/sourcePreparation.js";
+import { getTableDescription, getTableKeys, readColumnSample } from "./sourcePreparation.js";
 import { getKnownTableReading, getTableReadingText } from "./tableReading.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -545,7 +546,7 @@ async function askSamples(askOneSample, sampleCount = suggestionSampleCount) {
 
 // { suggestions, llmMilliseconds }, or the HTTP error to answer; when every sample fails, the first failure ends the request
 async function suggestColumnClass(request, abortSignal, userInfo) {
-    const preparedSource = await getPreparedSource(request.source);
+    const preparedSource = await readPreparedSource(request.source);
     if (!preparedSource) {
         return { status: 409, error: "the ontologies of " + request.source + " are not prepared, open the tool again" };
     }

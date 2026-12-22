@@ -7,7 +7,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex } from "../../AI/llmAnswerFiles.js";
-import { readDatabaseChecks } from "../../AI/databaseReading/databaseChecks.js";
+import { readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureLinkCandidates, getLinkCandidatesPrompt, saveTableInspections, getOverlapsText } from "../../AI/databaseReading/databaseReading.js";
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
@@ -216,23 +216,23 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
     return tableGroups;
 }
 
-// the database, its schema and the samples of its tables, those of earlier runs read from the saved database checks
+// the database, its schema and the samples of its tables, those of earlier runs read from the saved database measures
 async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
     const { database, connection, schema, columnsByTable, columnsByQualifiedName } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const databaseFolder = database.database.replace(nonNameCharacterRegex, "_");
-    const databaseChecks = await readDatabaseChecks(databaseFolder);
+    const databaseMeasures = await readDatabaseMeasures(databaseFolder);
     tellStep("Database analysis 1/6: reading the samples of " + Object.keys(columnsByTable).length + " tables");
-    const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, !connection, neverStopped);
-    const databaseSamples = { database, connection, schema, clientDriver, databaseFolder, databaseChecks, columnsByTable, columnsByQualifiedName, tableInspections };
+    const tableInspections = await readTableSamples(connection, clientDriver, columnsByTable, databaseMeasures, !connection, neverStopped);
+    const databaseSamples = { database, connection, schema, clientDriver, databaseFolder, databaseMeasures, columnsByTable, columnsByQualifiedName, tableInspections };
     return databaseSamples;
 }
 
 // { semantizer } or { error }: the readings of the ontology generation, profiles, link candidates and overlaps, kept in the same
-// databaseChecks.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
+// databaseMeasures.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
 async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
-    const { database, connection, schema, clientDriver, databaseFolder, databaseChecks, columnsByTable, columnsByQualifiedName, tableInspections } = await readDatabaseSamples(
+    const { database, connection, schema, clientDriver, databaseFolder, databaseMeasures, columnsByTable, columnsByQualifiedName, tableInspections } = await readDatabaseSamples(
         source,
         databaseId,
         userInfo,
@@ -274,7 +274,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         columnsByTable: columnsByTable,
         columnsByQualifiedName: columnsByQualifiedName,
         tableInspections: tableInspections,
-        databaseChecks: databaseChecks,
+        databaseMeasures: databaseMeasures,
         isSchemaFile: !connection,
         stopSignal: neverStopped,
         sendProgress: tellReadingProgress,
@@ -285,10 +285,10 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     });
     try {
         if (connection) {
-            await saveTableInspections(databaseFolder, databaseChecks, tableInspections);
+            await saveTableInspections(databaseFolder, databaseMeasures, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[semantizer/keyDetection] database checks not saved: " + writeError.message);
+        console.warn("[semantizer/keyDetection] database measures not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredLinks.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));

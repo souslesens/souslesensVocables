@@ -141,7 +141,7 @@ flowchart TD
     saved -->|complete| reuse[Reused as they are]:::program
     saved -->|tableGroups or<br/>masterData missing| complete[Only the missing steps run]:::ai
     saved -->|none| detect[Database analysis<br/>see next section]:::ai
-    detect <--> checks[(databaseChecks.json<br/>data/semanticVirtualDB/database/<br/>samples, profiles, pair measures)]
+    detect <--> measures[(databaseMeasures.json<br/>data/semanticVirtualDB/database/<br/>samples, profiles, pair measures)]
     complete & detect --> write[(semantizer written<br/>in the mapping file)]
     reuse & write --> merged[addProposedKeysToSchema<br/>AI keys added to the schema,<br/>a declared key always wins]:::program
     merged --> prompts[Database text of every prompt<br/>describeKeyedDatabase]:::program
@@ -156,8 +156,8 @@ flowchart TD
 |---|---|---|
 | `schema` | `columns` [table, column, data type, nullable], `primaryKeys` [table, column], `foreignKeys` [constraint, table, column, referenced table, referenced column], `comments` | read at each use, never stored |
 | `columnsByTable`, `columnsByQualifiedName` | the same columns indexed by table and by `table.column` | memory |
-| `tableInspections` | per table: 5 sample rows as text, and per column the filled count and the distinct count | `databaseChecks.json` |
-| `databaseChecks` | `inspectionsByTable`, and `overlapsByPairKey`: the shared distinct values of each measured pair | `data/semanticVirtualDB/<database>/databaseChecks.json` |
+| `tableInspections` | per table: 5 sample rows as text, and per column the filled count and the distinct count | `databaseMeasures.json` |
+| `databaseMeasures` | `inspectionsByTable`, and `overlapsByPairKey`: the shared distinct values of each measured pair | `data/semanticVirtualDB/<database>/databaseMeasures.json` |
 | `semantizer.aiProposals` (keys part) | `primaryKeys` [table, columns, reason], `tablesWithoutIdentifier` [table, columns, reason], `foreignKeys` [table, column, referenced table, referenced column], `rejectedPairs` (refused by the model), `tableGroups` [table, group, reason] | mapping file of the source |
 | `semantizer.computed` (keys part) | `rejectedPairs` refused by a check of the code, `repeatedValueChecks` {table: what reading the repeated values of its primary key showed} | mapping file of the source |
 | database text of the prompts | each table with its columns, types, keys declared and AI, comments, then the tables pointing at each table and the tables without identifier | built for each prompt |
@@ -166,7 +166,7 @@ flowchart TD
   for a column that declares none.
 - **Deleting the keys** (`DELETE /ai/semantizer/proposals`) removes the `semantizer` from the mapping, every proposal included, the
   readings of the tables kept: the next
-  opening of the database detects them again from scratch. The measures of `databaseChecks.json` stay.
+  opening of the database detects them again from scratch. The measures of `databaseMeasures.json` stay.
 - A database analysis that failed is not run again before the server restarts.
 
 ### Before the steps: finding the keys
@@ -202,7 +202,7 @@ flowchart TD
   several rows) or whether the column does not identify the object.
 - **Table groups**: code tables (statuses, units, countries, their code and label) and computed tables (aggregates,
   exports) are shown apart, so the user starts from the tables of the business.
-- Samples, profiles and measures are cached per database in `databaseChecks.json`: a second run only reads the tables
+- Samples, profiles and measures are cached per database in `databaseMeasures.json`: a second run only reads the tables
   whose columns changed.
 - A source given as a SQL schema file has no rows: no samples, no measures, its keys are the declared ones only.
 

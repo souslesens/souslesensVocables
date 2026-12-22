@@ -31,8 +31,8 @@ const describeDatabaseTablesTool = {
     input_schema: { type: "object", properties: { tables: { type: "array", items: { type: "string" } } }, required: ["tables"] },
 };
 
-// the schema is read live once, unless the caller already read it or the run saved its schema file; the samples and profiles are those the runs saved in databaseChecks
-function getDatabaseTablesDescriber(userInfo, savedRun, databaseChecks, knownDatabaseSchema) {
+// the schema is read live once, unless the caller already read it or the run saved its schema file; the samples and profiles are those the runs saved in databaseMeasures
+function getDatabaseTablesDescriber(userInfo, savedRun, databaseMeasures, knownDatabaseSchema) {
     const schemaFileDatabase = savedRun.schemaFile ? { database: { database: savedRun.database, driver: "postgres" }, schema: savedRun.schemaFile.schema } : null;
     let databaseSchema = knownDatabaseSchema ?? schemaFileDatabase;
     return async function describeDatabaseTables(toolInput) {
@@ -60,7 +60,7 @@ function getDatabaseTablesDescriber(userInfo, savedRun, databaseChecks, knownDat
         const describedTables = Object.keys(columnsByTable);
         const tableInspections = {};
         describedTables.forEach(function (tableName) {
-            tableInspections[tableName] = databaseChecks.inspectionsByTable[tableName] || { sampleError: "not read by the runs on this database" };
+            tableInspections[tableName] = databaseMeasures.inspectionsByTable[tableName] || { sampleError: "not read by the runs on this database" };
         });
         return {
             describedTables: describedTables,

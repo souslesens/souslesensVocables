@@ -4,7 +4,7 @@ import { dirname, join } from "path";
 import async from "async";
 import * as dbConnector from "../../databases/dbConnector.js";
 import { modelMaxOutputTokens, createMessage, getCutAnswerError, getAnswerText, readJsonAnswer } from "../llm/modelAnswer.js";
-import { saveDatabaseChecks } from "./databaseChecks.js";
+import { saveDatabaseMeasures } from "./databaseMeasures.js";
 import { describeDatabase, getSampleTexts } from "./databaseDescription.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
@@ -14,14 +14,14 @@ const linkCandidatesPromptPath = join(currentDirectory, "../prompts/link_candida
 const linkCandidatesModelId = "anthropic/claude-haiku-5.5";
 const linkCandidatesReasoningEffort = "medium";
 const sampleRowCount = 5;
-// database checks run before the call, a few at once: 8 saturate a postgres server on the biggest tables
+// database measures run before the call, a few at once: 8 saturate a postgres server on the biggest tables
 const parallelCheckCount = 4;
 const maxMeasuredPairs = 150;
 const maxPairsPlaceholderRegex = /\{maxPairs\}/g;
 // one pair of the link candidates answer, in the key order the prompt asks for
 const streamedPairRegex = /\{\s*"left"\s*:\s*"([^"]+)"\s*,\s*"right"\s*:\s*"([^"]+)"\s*\}/g;
 
-// a pair and its reverse are one measure, kept under this key in databaseChecks.json
+// a pair and its reverse are one measure, kept under this key in databaseMeasures.json
 function getPairKey(leftColumn, rightColumn) {
     const sortedColumns = [leftColumn, rightColumn].sort();
     const pairKey = sortedColumns.join("=");
@@ -43,11 +43,11 @@ function indexSchemaColumns(schema) {
 }
 
 // the samples of every table, as earlier runs read them when its columns did not change; a schema file holds none
-async function readTableSamples(connection, clientDriver, columnsByTable, databaseChecks, isSchemaFile, stopSignal) {
+async function readTableSamples(connection, clientDriver, columnsByTable, databaseMeasures, isSchemaFile, stopSignal) {
     const tableInspections = {};
     await async.eachLimit(Object.keys(columnsByTable), parallelCheckCount, async function (tableName) {
         const columnNames = columnsByTable[tableName].map((column) => column.column_name).join(",");
-        const cachedInspection = databaseChecks.inspectionsByTable[tableName];
+        const cachedInspection = databaseMeasures.inspectionsByTable[tableName];
         // a table whose columns changed since the earlier runs is read again
         const inspection = cachedInspection && cachedInspection.columnNames == columnNames ? { ...cachedInspection } : { columnNames: columnNames };
         tableInspections[tableName] = inspection;
@@ -81,7 +81,7 @@ function getLinkCandidatesPrompt(database, schema, columnsByTable, tableInspecti
 // the database only, each measured as soon as it is known; reading.endStep(step, start, details) and reading.sendProgress
 // tell the progress, steps "profiles", "linkCandidates" and "pairs"
 async function measureLinkCandidates(reading) {
-    const { connection, clientDriver, columnsByTable, columnsByQualifiedName, tableInspections, databaseChecks, isSchemaFile, stopSignal, sendProgress, endStep } = reading;
+    const { connection, clientDriver, columnsByTable, columnsByQualifiedName, tableInspections, databaseMeasures, isSchemaFile, stopSignal, sendProgress, endStep } = reading;
     const tableNames = Object.keys(columnsByTable);
     let profiledTableCount = 0;
     let cachedProfileCount = 0;
@@ -128,7 +128,7 @@ async function measureLinkCandidates(reading) {
             // the distinct values of each column come from the profiles, one query per pair is left
             measuredOverlap.leftDistinctValues = distinctCountOf(leftColumn);
             measuredOverlap.rightDistinctValues = distinctCountOf(rightColumn);
-            const cachedSharedValues = databaseChecks.overlapsByPairKey[pairKey];
+            const cachedSharedValues = databaseMeasures.overlapsByPairKey[pairKey];
             if (cachedSharedValues !== undefined) {
                 measuredOverlap.sharedDistinctValues = cachedSharedValues;
                 cachedOverlapCount++;
@@ -142,7 +142,7 @@ async function measureLinkCandidates(reading) {
                         rightColumn.table_name,
                         rightColumn.column_name,
                     );
-                    databaseChecks.overlapsByPairKey[pairKey] = measuredOverlap.sharedDistinctValues;
+                    databaseMeasures.overlapsByPairKey[pairKey] = measuredOverlap.sharedDistinctValues;
                 } catch (overlapError) {
                     measuredOverlap.error = overlapError.message;
                 }
@@ -244,13 +244,13 @@ async function measureLinkCandidates(reading) {
 }
 
 // only what was read without error is kept, a failed check is tried again at the next run
-async function saveTableInspections(databaseFolder, databaseChecks, tableInspections) {
+async function saveTableInspections(databaseFolder, databaseMeasures, tableInspections) {
     for (const [tableName, inspection] of Object.entries(tableInspections)) {
         if (inspection.sampleTexts && inspection.profile) {
-            databaseChecks.inspectionsByTable[tableName] = { columnNames: inspection.columnNames, sampleTexts: inspection.sampleTexts, profile: inspection.profile };
+            databaseMeasures.inspectionsByTable[tableName] = { columnNames: inspection.columnNames, sampleTexts: inspection.sampleTexts, profile: inspection.profile };
         }
     }
-    await saveDatabaseChecks(databaseFolder, databaseChecks);
+    await saveDatabaseMeasures(databaseFolder, databaseMeasures);
 }
 
 // the measured overlaps as the prompts read them; given pairs to decide ({ id, left, right }), each sharing line starts with

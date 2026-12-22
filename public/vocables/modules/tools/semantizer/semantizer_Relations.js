@@ -72,12 +72,13 @@ var Semantizer_Relations = (function () {
                 var sortedParentOptions = parentOptions.slice();
                 sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
                 var nodeLabel = Semantizer_Classes.getSourcePrefixedLabel(classification.classKind == "existingClass" ? classification.classSource : Semantizer.currentSource, classLabel);
+                var hasChosenReading = Boolean(proposalItem.decision && proposalItem.decision.readingId);
                 stepClasses.push({
                     classLabel: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     stepName: stepName,
                     isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToLinks,
-                    definition: proposalItem.definition,
+                    definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(proposalItem).definition : proposalItem.definition,
                     decidedSuperClass: decidedParent ? decidedParent.parentLabel : null,
                     parentOptions: sortedParentOptions.length > 0 ? sortedParentOptions : null,
                 });

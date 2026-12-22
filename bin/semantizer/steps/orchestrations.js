@@ -35,7 +35,7 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataView, co
         const existingTables = classTables[classLabel] || [];
         classTables[classLabel] = existingTables.concat(tables.filter((table) => !existingTables.includes(table)));
     });
-    // a class without tables takes part in no link
+    // a class without tables takes part in no relation
     Object.keys(classTables).forEach(function (classLabel) {
         if (classTables[classLabel].length == 0) {
             delete classTables[classLabel];
@@ -46,7 +46,7 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataView, co
 
 // the tables and columns carrying each class of step 3: an explicit one keeps the existing tables, one listed for a class
 // of steps 1 and 2 included; a table two associations claim goes to neither and is named in contestedTables; an implicit
-// one keeps the columns of a table of a class. A class carried by nothing stays, marked hasNoData, with no link
+// one keeps the columns of a table of a class. A class carried by nothing stays, marked hasNoData, with no relation
 function attachOrchestrationSupports(orchestrationClasses, answeredOrchestrations, columnsByTable, classTables) {
     const tablesHeldByClasses = new Set();
     Object.values(classTables).forEach(function (classTablesOfSource) {
@@ -95,7 +95,7 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
     });
 }
 
-// { decidedSemantizer, droppedLinksText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
+// { decidedSemantizer, droppedRelationsText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
 // 2, then the orchestration classes of the business joining them (events, processes, relationships), explicit or
 // implicit, read and classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
 async function generateOrchestrationProposals(source, databaseId, userInfo, tellStep) {

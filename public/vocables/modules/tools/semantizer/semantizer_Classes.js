@@ -137,7 +137,7 @@ var Semantizer_Classes = (function () {
         // the legend of the last step, the mapping list and its back button
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
         $("#semantizer_mappingList, #semantizer_mappingBackButton").remove();
-        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "links") {
+        if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "relations") {
             return Semantizer_Relations.drawRelationsGraph();
         }
         if (Semantizer.workflowSteps[Semantizer.currentStepIndex].aiProposalsKey == "mapping") {
@@ -468,9 +468,9 @@ var Semantizer_Classes = (function () {
         var leaveToRelationsButton = $("<button type='button' class='semantizer-cardButton'>").text("Leave open until the relations");
         leaveToRelationsButton.prop("disabled", !isNewClass || Boolean(proposalItem.decision));
         leaveToRelationsButton.on("click", function () {
-            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.selectedReadingId, superClassId: null, isLeftToLinks: true });
+            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.selectedReadingId, superClassId: null, isLeftToRelations: true });
         });
-        if (proposalItem.decision && proposalItem.decision.isLeftToLinks) {
+        if (proposalItem.decision && proposalItem.decision.isLeftToRelations) {
             willBeWrittenText = "nothing yet, the relations settle the superclass";
         }
         // also undoes a class replaced by hand

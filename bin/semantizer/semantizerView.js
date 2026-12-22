@@ -2,7 +2,7 @@
 // decided view: the shape the pages, the prompts and the chat read, each step with the user's decisions applied
 
 // the steps by their key in aiProposals, userAdditions and the decided view, in their order
-const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"];
+const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"];
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
 const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", orchestrations: "orchestrationClasses" };
@@ -266,7 +266,7 @@ function getClassLabels(decidedSemantizer) {
 }
 
 // the id of each class label of steps 1 to 3, the first entry holding it, and of each orchestration class label: what a
-// link or a mapping computed on the labels of the view is stored with
+// relation or a mapping computed on the labels of the view is stored with
 function getClassIds(decidedSemantizer) {
     const { classLabelById, orchestrationLabelById } = getClassLabels(decidedSemantizer);
     const classIdByLabel = {};
@@ -300,7 +300,7 @@ function getClassTables(semantizer, classLabelById) {
             classLabels.push(classLabel);
             const existingTables = classTables[classLabel] || [];
             const newTables = classTablesOfItem.tables.filter((table) => !existingTables.includes(table));
-            // a class without tables takes part in no link
+            // a class without tables takes part in no relation
             if (existingTables.length + newTables.length > 0) {
                 classTables[classLabel] = existingTables.concat(newTables);
             }
@@ -311,7 +311,7 @@ function getClassTables(semantizer, classLabelById) {
     return { classTables, classesWithoutTables };
 }
 
-function getDecidedLinkOption(option, classLabelById) {
+function getDecidedRelationOption(option, classLabelById) {
     if (!option.assumes) {
         return option;
     }
@@ -320,42 +320,42 @@ function getDecidedLinkOption(option, classLabelById) {
     return decidedOption;
 }
 
-// a link of the AI or of the user named by its class labels, null when one of its classes or its orchestration class is gone
-function getDecidedLink(link, classLabelById, orchestrationLabelById, isUserAddition) {
-    const fromClass = classLabelById[link.fromClassId];
-    const toClass = classLabelById[link.toClassId];
-    const viaOrchestration = link.viaOrchestrationId ? orchestrationLabelById[link.viaOrchestrationId] : null;
+// a relation of the AI or of the user named by its class labels, null when one of its classes or its orchestration class is gone
+function getDecidedRelation(relation, classLabelById, orchestrationLabelById, isUserAddition) {
+    const fromClass = classLabelById[relation.fromClassId];
+    const toClass = classLabelById[relation.toClassId];
+    const viaOrchestration = relation.viaOrchestrationId ? orchestrationLabelById[relation.viaOrchestrationId] : null;
     if (!fromClass || !toClass || viaOrchestration === undefined) {
         return null;
     }
-    const decision = link.decision || {};
+    const decision = relation.decision || {};
     const removedOptionIds = decision.removedPropertyOptionIds || [];
-    const proposedOptions = link.propertyOptions.filter((option) => !removedOptionIds.includes(option.id));
+    const proposedOptions = relation.propertyOptions.filter((option) => !removedOptionIds.includes(option.id));
     const options = proposedOptions.concat(decision.addedPropertyOptions || []);
-    const { fromClassId: _fromClassId, toClassId: _toClassId, viaOrchestrationId: _viaOrchestrationId, ...linkFields } = withoutDecision(link);
-    const decidedLink = {
-        ...linkFields,
+    const { fromClassId: _fromClassId, toClassId: _toClassId, viaOrchestrationId: _viaOrchestrationId, ...relationFields } = withoutDecision(relation);
+    const decidedRelation = {
+        ...relationFields,
         fromClass: fromClass,
         toClass: toClass,
         viaOrchestration: viaOrchestration,
-        propertyOptions: options.map((option) => getDecidedLinkOption(option, classLabelById)),
-        decision: getDecidedChoice(link),
+        propertyOptions: options.map((option) => getDecidedRelationOption(option, classLabelById)),
+        decision: getDecidedChoice(relation),
     };
     if (isUserAddition) {
-        decidedLink.isUserAddition = true;
+        decidedRelation.isUserAddition = true;
     }
-    return decidedLink;
+    return decidedRelation;
 }
 
-function getDecidedLinksStep(semantizer, classLabelById, orchestrationLabelById) {
-    const { items, ...proposalFields } = semantizer.aiProposals.links;
-    const keptLinks = items.filter(isKept);
-    const proposedLinks = keptLinks.map((link) => getDecidedLink(link, classLabelById, orchestrationLabelById, false));
-    const userLinks = (semantizer.userAdditions.links || []).map((link) => getDecidedLink(link, classLabelById, orchestrationLabelById, true));
-    const allLinks = proposedLinks.concat(userLinks);
-    const links = allLinks.filter(Boolean);
-    const linksView = { ...proposalFields, links: links, changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "links") };
-    return linksView;
+function getDecidedRelationsStep(semantizer, classLabelById, orchestrationLabelById) {
+    const { items, ...proposalFields } = semantizer.aiProposals.relations;
+    const keptRelations = items.filter(isKept);
+    const proposedRelations = keptRelations.map((relation) => getDecidedRelation(relation, classLabelById, orchestrationLabelById, false));
+    const userRelations = (semantizer.userAdditions.relations || []).map((relation) => getDecidedRelation(relation, classLabelById, orchestrationLabelById, true));
+    const allRelations = proposedRelations.concat(userRelations);
+    const relations = allRelations.filter(Boolean);
+    const relationsView = { ...proposalFields, relations: relations, changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "relations") };
+    return relationsView;
 }
 
 // step 3 writes the columns of an implicit association as table.column
@@ -504,8 +504,8 @@ function getDecidedSemantizer(storedSemantizer) {
         orchestrationsView.classTables = classTables;
         orchestrationsView.classesWithoutTables = classesWithoutTables;
     }
-    if (semantizer.aiProposals.links) {
-        decidedSemantizer.links = getDecidedLinksStep(semantizer, classLabelById, orchestrationLabelById);
+    if (semantizer.aiProposals.relations) {
+        decidedSemantizer.relations = getDecidedRelationsStep(semantizer, classLabelById, orchestrationLabelById);
     }
     if (semantizer.aiProposals.mapping && orchestrationsView && decidedSemantizer.coreReferenceData) {
         decidedSemantizer.mapping = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);

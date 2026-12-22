@@ -78,8 +78,8 @@ var Semantizer = (function () {
         },
         {
             label: "Semantic relations",
-            aiProposalsKey: "links",
-            generationRoute: "links",
+            aiProposalsKey: "relations",
+            generationRoute: "relations",
             generationText:
                 "The AI now proposes the properties of the upper ontologies for the relations between the classes of steps 1 to 3, for each alternative of a class still undecided: a few minutes.",
             entryLegend: "Class",
@@ -306,7 +306,7 @@ var Semantizer = (function () {
             var decisionPropertyIri = cardRelation.decision ? cardRelation.decision.propertyIri : null;
             var decidedOption = cardRelation.propertyOptions.find((option) => option.propertyIri == decisionPropertyIri);
             screen.openCard = {
-                link: Semantizer_Relations.getRelationLabel(cardRelation),
+                relation: Semantizer_Relations.getRelationLabel(cardRelation),
                 propertySelected: decidedOption ? decidedOption.propertyLabel : null,
             };
         }
@@ -423,14 +423,14 @@ var Semantizer = (function () {
         });
     };
 
-    // databaseAnalysisStep: { databaseId, message }, isFinished at the end of the analysis, or linksProposedAgainText once the
+    // databaseAnalysisStep: { databaseId, message }, isFinished at the end of the analysis, or relationsProposedAgainText once the
     // relations of a class decided by hand are proposed again
     self.showDatabaseAnalysisStep = function (databaseAnalysisStep) {
         if (databaseAnalysisStep.databaseId != self.currentDatabaseId) {
             return;
         }
-        if (databaseAnalysisStep.linksProposedAgainText) {
-            return self.showLinksProposedAgain(databaseAnalysisStep.databaseId, databaseAnalysisStep.linksProposedAgainText);
+        if (databaseAnalysisStep.relationsProposedAgainText) {
+            return self.showRelationsProposedAgain(databaseAnalysisStep.databaseId, databaseAnalysisStep.relationsProposedAgainText);
         }
         if (databaseAnalysisStep.isFinished) {
             return self.readProposals(databaseAnalysisStep.databaseId);
@@ -438,7 +438,7 @@ var Semantizer = (function () {
         self.showAiWaitStep(databaseAnalysisStep.message);
     };
 
-    self.showLinksProposedAgain = function (databaseId, linksProposedAgainText) {
+    self.showRelationsProposedAgain = function (databaseId, relationsProposedAgainText) {
         self.requestProposals(databaseId, function (error, proposals) {
             if (self.currentDatabaseId != databaseId) {
                 return;
@@ -446,8 +446,8 @@ var Semantizer = (function () {
             if (error) {
                 return UI.message(CommonBotFunctions.escapeHtml("Relations proposed again, not read: " + common.getErrorText(error)));
             }
-            self.replaceStepProposals("links", proposals.decidedSemantizer);
-            UI.message(CommonBotFunctions.escapeHtml(linksProposedAgainText));
+            self.replaceStepProposals("relations", proposals.decidedSemantizer);
+            UI.message(CommonBotFunctions.escapeHtml(relationsProposedAgainText));
         });
     };
 
@@ -615,8 +615,8 @@ var Semantizer = (function () {
                     return;
                 }
                 self.decidedSemantizer = result.decidedSemantizer;
-                if (result.droppedLinksText) {
-                    UI.message(CommonBotFunctions.escapeHtml(result.droppedLinksText));
+                if (result.droppedRelationsText) {
+                    UI.message(CommonBotFunctions.escapeHtml(result.droppedRelationsText));
                 }
                 self.showStep(stepIndex);
             },
@@ -651,7 +651,7 @@ var Semantizer = (function () {
             allProposalsTableButton.on("click", Semantizer_AllProposalsTable.showAllProposalsTable);
             helpPanel.append(allProposalsTableButton);
         }
-        if (workflowStep.aiProposalsKey == "links") {
+        if (workflowStep.aiProposalsKey == "relations") {
             return Semantizer_Relations.showRelationsStep(helpPanel);
         }
         if (workflowStep.aiProposalsKey == "mapping") {
@@ -746,8 +746,8 @@ var Semantizer = (function () {
             entry: proposalItem.label,
             reading: reading.label,
             superClass: decision.superClassId,
-            isLeftToLinks: Boolean(decision.isLeftToLinks),
-            isChosenInLinks: Boolean(decision.isChosenInLinks),
+            isLeftToRelations: Boolean(decision.isLeftToRelations),
+            isChosenInRelations: Boolean(decision.isChosenInRelations),
         };
         self.changeProposalByHand("apply_decision", decideInput, callback);
     };

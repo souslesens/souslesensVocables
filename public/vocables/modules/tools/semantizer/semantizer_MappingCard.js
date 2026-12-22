@@ -555,7 +555,7 @@ var Semantizer_MappingCard = (function () {
             ),
             $("<div class='semantizer-otherChoice'>").append(
                 $("<b>").text("Make each value a node of its own"),
-                $("<div class='semantizer-hint'>").text("linked to the " + classPrefixedLabel + ", work in progress"),
+                $("<div class='semantizer-hint'>").text("related to the " + classPrefixedLabel + ", work in progress"),
                 kindButtons,
             ),
             $("<div class='semantizer-otherChoice'>").append(leaveOutButton, self.getMappingKindExample("unmapped")),

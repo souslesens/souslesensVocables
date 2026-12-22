@@ -38,7 +38,7 @@ var Semantizer_GraphPopupMenu = (function () {
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.openRelationCardFromMenu(' + edgeIdArgument + ", " + relationIdArgument + ')">Property details</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showPropertyChoiceDialog(' + relationIdArgument + ')">Choose the property</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.removeRelation(' + relationIdArgument + ')">Remove</span>';
-        } else if (stepName == "links") {
+        } else if (stepName == "relations") {
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(false)">Add a relation on a key</span>';
             popupMenuHtml += '    <span class="popupMenuItem" onclick="Semantizer_GraphPopupMenu.showAddRelationDialog(true)">Add a relation on a row</span>';
         } else if (stepName != "mapping") {
@@ -78,7 +78,7 @@ var Semantizer_GraphPopupMenu = (function () {
         if (!confirm("Remove the relation " + Semantizer_Relations.getRelationLabel(relation) + " from the proposals?")) {
             return;
         }
-        Semantizer.changeProposalByHand("remove_link", { link: relation.id });
+        Semantizer.changeProposalByHand("remove_relation", { relation: relation.id });
     };
 
     // a form in the small dialog, its values given to onValidate by field name. A field is { name, label, kind, value,
@@ -321,7 +321,7 @@ var Semantizer_GraphPopupMenu = (function () {
                     relationInput.referencedTable = formValues.referencedTable;
                     relationInput.referencedColumns = [formValues.referencedColumn];
                 }
-                Semantizer.changeProposalByHand("add_link", relationInput, self.closeSmallDialog);
+                Semantizer.changeProposalByHand("add_relation", relationInput, self.closeSmallDialog);
             });
         });
     };
@@ -619,10 +619,10 @@ var Semantizer_GraphPopupMenu = (function () {
         if (existingPropertyOption && existingPropertyOption.inverse == isInverse) {
             return Semantizer_Relations.applyRelationDecision(relation, propertyIri, self.closeSmallDialog);
         }
-        var propertyOptionInput = { link: relation.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };
+        var propertyOptionInput = { relation: relation.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };
         // an option takes one direction: the other one replaces it
         if (existingPropertyOption) {
-            return Semantizer.changeProposalByHand("remove_link_property_option", { link: relation.id, property: propertyIri }, function () {
+            return Semantizer.changeProposalByHand("remove_relation_property_option", { relation: relation.id, property: propertyIri }, function () {
                 self.addRelationPropertyOption(relation, propertyOptionInput);
             });
         }
@@ -630,7 +630,7 @@ var Semantizer_GraphPopupMenu = (function () {
     };
 
     self.addRelationPropertyOption = function (relation, propertyOptionInput) {
-        Semantizer.changeProposalByHand("add_link_property_option", propertyOptionInput, function () {
+        Semantizer.changeProposalByHand("add_relation_property_option", propertyOptionInput, function () {
             Semantizer_Relations.applyRelationDecision(relation, propertyOptionInput.propertyIri, self.closeSmallDialog);
         });
     };

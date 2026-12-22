@@ -2,15 +2,15 @@ import { getClassStepViews, getClassIds, assignIds, getClassStepViewList } from 
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { computeLinks, toStoredLink } from "../links/linkComputation.js";
-import { proposeLinkProperties, describeClassAnchors } from "../links/linkProperties.js";
+import { computeRelations, toStoredRelation } from "../relations/relationComputation.js";
+import { proposeRelationProperties, describeClassAnchors } from "../relations/relationProperties.js";
 import { semantizerModelId } from "../semantizerModel.js";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
-// { decidedSemantizer, droppedLinksText } or { error }, step 4 of the workflow: the links between the classes of steps 1
+// { decidedSemantizer, droppedRelationsText } or { error }, step 4 of the workflow: the relations between the classes of steps 1
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
-async function generateLinkProposals(source, databaseId, userInfo, userSources, tellStep) {
+async function generateRelationProposals(source, databaseId, userInfo, userSources, tellStep) {
     const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
@@ -27,18 +27,18 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
     const preparedSource = prepared.preparedSource;
     const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
     const classStepViewList = getClassStepViewList(decidedSemantizer);
-    const links = computeLinks(schema, decidedSemantizer, orchestrationsView);
+    const relations = computeRelations(schema, decidedSemantizer, orchestrationsView);
     const userContext = { user: userInfo, userSources: userSources };
-    const propertiesError = await proposeLinkProperties(links, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);
+    const propertiesError = await proposeRelationProperties(relations, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);
     if (propertiesError) {
         return propertiesError;
     }
     const classIds = getClassIds(decidedSemantizer);
-    const storedLinks = links.map((link) => toStoredLink(link, classIds));
-    storedLinks.forEach((storedLink) => assignIds(storedLink.propertyOptions, "o"));
-    const linksProposal = { items: storedLinks, model: semantizerModelId, proposedAt: new Date().toISOString() };
-    const proposedAgain = await saveStepProposedAgain(source, databaseId, "links", linksProposal, schema);
+    const storedRelations = relations.map((relation) => toStoredRelation(relation, classIds));
+    storedRelations.forEach((storedRelation) => assignIds(storedRelation.propertyOptions, "o"));
+    const relationsProposal = { items: storedRelations, model: semantizerModelId, proposedAt: new Date().toISOString() };
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, "relations", relationsProposal, schema);
     return proposedAgain;
 }
 
-export { generateLinkProposals };
+export { generateRelationProposals };

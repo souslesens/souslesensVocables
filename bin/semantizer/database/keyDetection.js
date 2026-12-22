@@ -239,10 +239,10 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         tellStep,
     );
     const tableCount = Object.keys(columnsByTable).length;
-    // the profiles, the links the model proposes and the measures of the pairs run at once
-    const readingProgress = { profiledTableCount: 0, measuredPairCount: 0, proposedPairCount: 0, isModelProposingLinks: false };
+    // the profiles, the relations the model proposes and the measures of the pairs run at once
+    const readingProgress = { profiledTableCount: 0, measuredPairCount: 0, proposedPairCount: 0, isModelProposingRelations: false };
     const tellReading = function () {
-        const modelText = readingProgress.isModelProposingLinks ? ", the model proposes links" : "";
+        const modelText = readingProgress.isModelProposingRelations ? ", the model proposes relations" : "";
         const tablesText = readingProgress.profiledTableCount + "/" + tableCount + " tables profiled";
         const pairsText = readingProgress.measuredPairCount + "/" + readingProgress.proposedPairCount + " pairs measured";
         const readingText = "Database analysis 1/6: reading the database, " + tablesText + ", " + pairsText + modelText;
@@ -253,7 +253,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             return;
         }
         if (progressEvent.step == "linkCandidates") {
-            readingProgress.isModelProposingLinks = true;
+            readingProgress.isModelProposingRelations = true;
         } else if (progressEvent.step == "profiles") {
             readingProgress.profiledTableCount = progressEvent.done;
         } else if (progressEvent.step == "pairs" && progressEvent.type == "progress") {
@@ -264,11 +264,11 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     };
     const endReadingStep = function (step) {
         if (step == "linkCandidates") {
-            readingProgress.isModelProposingLinks = false;
+            readingProgress.isModelProposingRelations = false;
             tellReading();
         }
     };
-    const measuredLinks = await measureLinkCandidates({
+    const measuredRelations = await measureLinkCandidates({
         connection: connection,
         clientDriver: clientDriver,
         columnsByTable: columnsByTable,
@@ -290,13 +290,13 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     } catch (writeError) {
         console.warn("[semantizer/keyDetection] database measures not saved: " + writeError.message);
     }
-    const sharingOverlaps = measuredLinks.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
+    const sharingOverlaps = measuredRelations.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
     const keyPrompt =
         readFileSync(keyDetectionPromptPath, "utf8") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
-        getOverlapsText(measuredLinks, !connection, pairsToDecide);
+        getOverlapsText(measuredRelations, !connection, pairsToDecide);
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));

@@ -76,7 +76,7 @@ var Semantizer_Relations = (function () {
                     classLabel: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     stepName: stepName,
-                    isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToLinks,
+                    isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToRelations,
                     definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(proposalItem).definition : proposalItem.definition,
                     decidedSuperClass: decidedParent ? decidedParent.parentLabel : null,
                     parentOptions: sortedParentOptions.length > 0 ? sortedParentOptions : null,
@@ -397,7 +397,7 @@ var Semantizer_Relations = (function () {
     };
 
     // calculate layers to have a good spatial distribution of the classes
-    // orchestration classes at the center, master data around, core reference data outside; a class sits near the classes it is linked to, so few edges cross
+    // orchestration classes at the center, master data around, core reference data outside; a class sits near the classes it is related to, so few edges cross
     self.placeClassesOnLayers = function (stepClasses, relations) {
         // in canvas pixels, the distance between two layers of classes around the center, and the classes a layer holds per
         // layer of distance
@@ -666,7 +666,7 @@ var Semantizer_Relations = (function () {
 
     // the relations of step 4, none before the step is proposed
     self.getRelations = function (decidedSemantizer) {
-        var relations = (decidedSemantizer.links || {}).links || [];
+        var relations = (decidedSemantizer.relations || {}).relations || [];
         return relations;
     };
 
@@ -679,7 +679,7 @@ var Semantizer_Relations = (function () {
 
     // the decision of a relation goes through the server as the changes of the chat do; callback once saved, if given
     self.applyRelationDecision = function (relation, propertyIri, callback) {
-        Semantizer.changeProposalByHand("apply_link_decision", { step: "links", link: relation.id, property: propertyIri }, callback);
+        Semantizer.changeProposalByHand("apply_relation_decision", { step: "relations", relation: relation.id, property: propertyIri }, callback);
     };
 
     // an option assuming a superclass still undecided decides it first, then the property
@@ -977,7 +977,9 @@ var Semantizer_Relations = (function () {
             }
             isDecisionApplied = true;
             var readingId = Semantizer_Classes.getDecidedReading(assumedClassProposalItem).id;
-            var decision = assumedParent ? { readingId: readingId, superClassId: assumedParent.parentId, isChosenInLinks: true } : { readingId: readingId, superClassId: null, isLeftToLinks: true };
+            var decision = assumedParent
+                ? { readingId: readingId, superClassId: assumedParent.parentId, isChosenInRelations: true }
+                : { readingId: readingId, superClassId: null, isLeftToRelations: true };
             Semantizer.applyClassDecision(assumedClassProposalItem, decision, stepName, callback);
         });
         if (!isDecisionApplied) {

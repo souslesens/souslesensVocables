@@ -96,7 +96,7 @@ function addLocalClass(preparedSource, semantizer, step, stepView, source, chang
     return { summary, entryLabel: label };
 }
 
-// the item of the AI or the user addition a view entry or link comes from, as stored
+// the item of the AI or the user addition a view entry or relation comes from, as stored
 function findStoredItem(proposedItems, userItems, viewItem) {
     const storedItems = viewItem.isUserAddition ? userItems || [] : proposedItems;
     const storedItem = storedItems.find((candidateItem) => candidateItem.id == viewItem.id);
@@ -123,7 +123,7 @@ function getClassEdit(proposedItem, classKey) {
     return decision.classEdits[classKey];
 }
 
-// what the user chose for an entry or a link: on an item of the AI with its status, replaced when what is chosen is his
+// what the user chose for an entry or a relation: on an item of the AI with its status, replaced when what is chosen is his
 function setChoice(storedItem, isUserAddition, retained, isUserChoice) {
     if (isUserAddition) {
         storedItem.decision = { retained: retained };
@@ -211,8 +211,8 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
     const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
     const parentOptions = classification && classification.classKind == "newClass" ? classification.parentOptions : [];
     let summary = null;
-    if (changeName == "apply_decision" && changeInput.isLeftToLinks) {
-        setChoice(storedEntry, isUserAddition, { readingId: reading.id, superClassId: null, isLeftToLinks: true }, isUserMade(reading));
+    if (changeName == "apply_decision" && changeInput.isLeftToRelations) {
+        setChoice(storedEntry, isUserAddition, { readingId: reading.id, superClassId: null, isLeftToRelations: true }, isUserMade(reading));
         summary = proposalItem.label + " left open until the relations";
     } else if (changeName == "apply_decision") {
         const chosenParent = changeInput.superClass ? findParentOption(parentOptions, changeInput.superClass) : null;
@@ -228,8 +228,8 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             };
         }
         const retained = { readingId: reading.id, superClassId: chosenParent ? chosenParent.parentId : null };
-        if (changeInput.isChosenInLinks) {
-            retained.isChosenInLinks = true;
+        if (changeInput.isChosenInRelations) {
+            retained.isChosenInRelations = true;
         }
         const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(proposalItem.isClassReplaced);
         setChoice(storedEntry, isUserAddition, retained, isUserChoice);
@@ -524,7 +524,7 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
 }
 
 // { summary, entryLabel } of the tables of an entry the user changes, or { error }; a class of steps 1 and 2 takes part
-// in the links through them
+// in the relations through them
 function changeEntryTables(semantizer, step, stepView, changeInput, columnsByTable) {
     const proposalItem = findByLabel(getStepItems(stepView), changeInput.entry);
     if (!proposalItem) {

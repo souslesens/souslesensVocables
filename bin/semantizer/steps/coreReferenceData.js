@@ -9,7 +9,7 @@ import { readFileSync } from "fs";
 
 const coreReferenceDataPromptPath = join(promptsDirectory, "core_reference_data_proposal.md");
 
-// { decidedSemantizer, droppedLinksText } or { error }: step 2 of the workflow, run once every master data is decided; the
+// { decidedSemantizer, droppedRelationsText } or { error }: step 2 of the workflow, run once every master data is decided; the
 // core reference data around the decided master data, proposed from the schema, read and classified as the master data are,
 // written in the mapping in place of those proposed before, with their decisions
 async function generateCoreReferenceDataProposals(source, databaseId, userInfo, tellStep) {

@@ -202,7 +202,7 @@ var Semantizer_RelationCard = (function () {
         var undoDecisionButton = $("<button type='button' class='semantizer-cardButton'>").text("Undo the choice");
         undoDecisionButton.prop("disabled", !relation.decision);
         undoDecisionButton.on("click", function () {
-            Semantizer.changeProposalByHand("undo_link_decision", { link: relation.id });
+            Semantizer.changeProposalByHand("undo_relation_decision", { relation: relation.id });
         });
         footer.append($("<div>").append($("<span class='semantizer-writtenLabel'>").text("Will be written: "), $("<span>").text(writtenTripleText)), undoDecisionButton);
         cardDiv.append(footer);

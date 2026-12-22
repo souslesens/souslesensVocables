@@ -11,7 +11,7 @@ import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
-import { describeClassAnchors } from "../links/linkProperties.js";
+import { describeClassAnchors } from "../relations/relationProperties.js";
 import async from "async";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
@@ -33,7 +33,7 @@ const mappingPhaseCount = 3;
 
 // the other classes one row of the table gives: a class sharing the table, the target of a foreign key of the table, an
 // association read in columns of the table; [{ classLabel, via }]
-function getRowResources(mappedClass, mappedClasses, links) {
+function getRowResources(mappedClass, mappedClasses, relations) {
     const rowResources = [];
     const addRowResource = function (classLabel, via) {
         if (classLabel == mappedClass.classLabel || rowResources.some((rowResource) => rowResource.classLabel == classLabel)) {
@@ -46,12 +46,12 @@ function getRowResources(mappedClass, mappedClasses, links) {
             addRowResource(otherClass.classLabel, "read in the same table");
         }
     });
-    links.forEach(function (link) {
-        if (link.foreignKey?.table == mappedClass.table && link.fromClass == mappedClass.classLabel) {
-            addRowResource(link.toClass, "foreign key " + link.foreignKey.columns.join(", "));
+    relations.forEach(function (relation) {
+        if (relation.foreignKey?.table == mappedClass.table && relation.fromClass == mappedClass.classLabel) {
+            addRowResource(relation.toClass, "foreign key " + relation.foreignKey.columns.join(", "));
         }
-        if (link.rowColumns && getTableOfColumn(link.rowColumns[0]) == mappedClass.table) {
-            addRowResource(link.fromClass, "association read in " + link.rowColumns.join(", "));
+        if (relation.rowColumns && getTableOfColumn(relation.rowColumns[0]) == mappedClass.table) {
+            addRowResource(relation.fromClass, "association read in " + relation.rowColumns.join(", "));
         }
     });
     return rowResources;
@@ -293,7 +293,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
     return storedMapping;
 }
 
-// { decidedSemantizer, droppedLinksText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
+// { decidedSemantizer, droppedRelationsText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
 // row of its table gives one instance, then what each column becomes, among the kinds of mapping_proposal.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
@@ -315,7 +315,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const classStepViewList = getClassStepViewList(decidedSemantizer);
     const { mappedClasses } = getMappedClasses(classStepViews, orchestrationsView);
-    const links = decidedSemantizer.links?.links || [];
+    const relations = decidedSemantizer.relations?.relations || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
         const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
         const classMapping = {
@@ -324,7 +324,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
             otherTables: mappedClass.otherTables,
             isImplicit: mappedClass.isImplicit,
             identifierColumns: primaryKey && !mappedClass.isImplicit ? primaryKey.columns : [],
-            rowResources: getRowResources(mappedClass, mappedClasses, links),
+            rowResources: getRowResources(mappedClass, mappedClasses, relations),
             instance: null,
             columnMappings: [],
             unmappedColumns: [],

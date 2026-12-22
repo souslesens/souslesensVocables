@@ -45,7 +45,7 @@ flowchart TD
         b1[Same pipeline as step 1,<br/>starting from your choices]:::ai --> b2[Choose reading<br/>and superclass]:::user
     end
     subgraph S4[4. Relations]
-        c1[One link per key<br/>between two classes]:::program --> c2[Property options<br/>per superclass combination]:::ai --> c3[Choose the property]:::user
+        c1[One relation per key<br/>between two classes]:::program --> c2[Property options<br/>per superclass combination]:::ai --> c3[Choose the property]:::user
     end
     subgraph S5[5. Ontology]
         d1[Classes written<br/>in the source]:::program
@@ -171,7 +171,7 @@ flowchart TD
 
 ### Before the steps: finding the keys
 
-Many databases declare few keys, views declare none. Without keys there are no links between tables, so the tool
+Many databases declare few keys, views declare none. Without keys there are no relations between tables, so the tool
 first looks for the missing ones in the data.
 
 ```mermaid
@@ -220,7 +220,7 @@ flowchart TD
     c -->|entries refused| c2[asked again once,<br/>then unclassified]:::ai
     c --> s[(masterData<br/>written in semantizer.aiProposals)]
     c2 --> s
-    s --> u[Card of each master data:<br/>choose the reading and the superclass,<br/>or leave it to the links of step 4]:::user
+    s --> u[Card of each master data:<br/>choose the reading and the superclass,<br/>or leave it to the relations of step 4]:::user
     u --> next[Decisions feed step 2,<br/>and a change is carried<br/>to the proposals already made]:::program
 
     classDef program fill:#eeeeee,stroke:#888888
@@ -234,7 +234,7 @@ flowchart TD
 | entry | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
 | reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
 | classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
-| decision | `status` (`retained`, `replaced` when what is chosen is the user's), `readingId`, `superClassId`; or `isLeftToLinks` when the user lets the relations of step 4 settle the superclass; null while undecided |
+| decision | `status` (`retained`, `replaced` when what is chosen is the user's), `readingId`, `superClassId`; or `isLeftToRelations` when the user lets the relations of step 4 settle the superclass; null while undecided |
 
 - **What the master data are** is set by the rules of the `master-data` skill: the objects the business transacts with
   or manages, not transactional nor reference data, one entry per object even over several tables, labelled by its
@@ -245,7 +245,7 @@ flowchart TD
   really ran.
 - **Readings share one class.** The superclass the user picks settles which reading holds.
 - **The next steps name a class by its id.** A class renamed or removed after step 2 is proposed shows renamed or gone in
-  step 3 and in the links of step 4 at once, without proposing them again; a change of its tables computes the links
+  step 3 and in the relations of step 4 at once, without proposing them again; a change of its tables computes the relations
   again.
 - **On failure** (ontologies not prepared, model error, classification refused) the step is only logged on the server
   and `masterData` stays empty; it is asked again at the next opening, after a server restart.
@@ -265,22 +265,22 @@ flowchart TD
 
 ### Step 4: semantic relations
 
-Runs when you click, from `generateLinkProposals` in `bin/semantizer/steps/links.js`. One AI call only: the program finds the links, the AI
+Runs when you click, from `generateRelationProposals` in `bin/semantizer/steps/relations.js`. One AI call only: the program finds the relations, the AI
 only names their property.
 
 ```mermaid
 flowchart TD
     in[Classes of steps 1 to 3 with their tables,<br/>every key declared or AI, the domain]:::program
-    in --> l[1. computeLinks, no AI<br/>one link per foreign key between the classes of its two tables,<br/>one per association column of step 3,<br/>one per other class sharing the row of a main class]:::program
+    in --> l[1. computeRelations, no AI<br/>one relation per foreign key between the classes of its two tables,<br/>one per association column of step 3,<br/>one per other class sharing the row of a main class]:::program
     l --> a[2. Superclasses of each end<br/>decided: one; undecided: each superclass option<br/>a superclass picked in the step 4 graph counts as undecided]:::program
     a --> k[3. Combinations: one per pair of superclasses<br/>the two ends may take]:::program
     k -->|more than 180| e[Refused: decide first the superclass<br/>of the classes making the most combinations,<br/>the 5 first are named]:::user
     k -->|180 or less| f[4. readFittingPropertiesByClassPair<br/>per pair of upper classes, both ways,<br/>the properties whose domain and range fit,<br/>read by OntologyModels as the plugin does,<br/>10 pairs at a time]:::program
-    f --> p[5. One AI call, link_properties.md<br/>+ object properties of the upper ontologies<br/>+ domain + each link with its evidence<br/>and, per combination, the allowed properties]:::ai
+    f --> p[5. One AI call, relation_properties.md<br/>+ object properties of the upper ontologies<br/>+ domain + each relation with its evidence<br/>and, per combination, the allowed properties]:::ai
     p --> r[6. readPropertyOptions<br/>an option outside the allowed properties dropped,<br/>at most 3 per combination,<br/>cardinality one or several unless the key is declared]:::program
-    r --> s[(links<br/>written in semantizer.aiProposals)]
-    s --> u[Links graph: you pick the property of each link,<br/>or choose a superclass of a class as a trial]:::user
-    u -->|superclass decided| g[Links of that class with no option fitting<br/>the two decided superclasses<br/>are asked again to the AI, the others keep theirs]:::ai
+    r --> s[(relations<br/>written in semantizer.aiProposals)]
+    s --> u[Relations graph: you pick the property of each relation,<br/>or choose a superclass of a class as a trial]:::user
+    u -->|superclass decided| g[Relations of that class with no option fitting<br/>the two decided superclasses<br/>are asked again to the AI, the others keep theirs]:::ai
     g --> s
 
     classDef program fill:#eeeeee,stroke:#888888
@@ -290,20 +290,20 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `links` | `links`, `model`, `proposedAt`, `changeLog` |
-| link | `id` (kept when the links are computed again), `fromClass`, `toClass`, `viaOrchestration` (the orchestration class it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
+| `relations` | `relations`, `model`, `proposedAt`, `changeLog` |
+| relation | `id` (kept when the relations are computed again), `fromClass`, `toClass`, `viaOrchestration` (the orchestration class it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
 | `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `foundInData` (AI key), `multiplicities` (declared key only) |
 | property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
 | decision | `status`, `propertyIri` |
 
-- **Which classes are linked is never an AI choice.** A link needs a key or a shared row in the database.
+- **Which classes are related is never an AI choice.** A relation needs a key or a shared row in the database.
 - **The AI chooses only among allowed properties.** Domain and range are checked before the call, and an option
-  outside the allowed list is dropped after it. `hasNoAllowedProperty` marks a link where no property fits any
+  outside the allowed list is dropped after it. `hasNoAllowedProperty` marks a relation where no property fits any
   combination: the graph shows "no proposal".
-- **Combinations grow fast.** A link between two classes with 3 superclass options each makes 9 combinations. Past
+- **Combinations grow fast.** A relation between two classes with 3 superclass options each makes 9 combinations. Past
   180 in total (about 4 minutes of AI), the generation is refused until some superclasses are decided.
-- **Deciding a superclass later** does not propose every link again: only the links of that class left with no option
-  fitting the two decided superclasses (`proposeLinksLeftWithoutOption`).
+- **Deciding a superclass later** does not propose every relation again: only the relations of that class left with no option
+  fitting the two decided superclasses (`proposeRelationsLeftWithoutOption`).
 - **Multiplicities:** read from the schema for a declared key, asked to the AI for an AI key, an association or a
   shared row.
 
@@ -320,7 +320,7 @@ Runs when you click, from `generateMappingProposals` in `bin/semantizer/steps/ma
 
 ```mermaid
 flowchart TD
-    in[Decided classes of steps 1 to 3 with their tables,<br/>the primary keys, the links of step 4, the domain]:::program
+    in[Decided classes of steps 1 to 3 with their tables,<br/>the primary keys, the relations of step 4, the domain]:::program
     in --> c[1. getMappedClasses, no AI<br/>one class mapping per class, its main table first,<br/>a class taken by several entries mapped once,<br/>a class with no table listed in classesWithoutTables]:::program
     c --> rr[2. getRowResources<br/>the other classes one row gives:<br/>a class sharing the table, the target of a foreign key,<br/>an association read in its columns]:::program
     rr --> imp{implicit association?}
@@ -415,9 +415,9 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/semantizerView.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
 | Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
 | Server  | `bin/semantizer/database/*` | Schema with the AI keys, key detection, the analysis run when a database is opened (keys, then step 1) |
-| Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, links, mapping |
+| Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping |
 | Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal` |
-| Server  | `bin/semantizer/links/*` | Links computed from the keys, properties fitting each link, links proposed again after a decision |
+| Server  | `bin/semantizer/relations/*` | Relations computed from the keys, properties fitting each relation, relations proposed again after a decision |
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
 | Server  | `bin/semantizer/stepRoute.js` | The route of steps 2 to 6, their progress told on the socket |
@@ -455,24 +455,24 @@ flowchart TD
         direction LR
         c1[Propose the entries<br/>and their tables<br/>one prompt per step] --> c2[Read the tables<br/>of each entry<br/>in the data] --> c3[Readings: what one row<br/>denotes, tested with SQL<br/>one agent per entry] --> c4[Classify<br/>superclass options in the<br/>upper ontologies]
     end
-    subgraph links[Step 4: the relations]
+    subgraph relations[Step 4: the relations]
         direction LR
-        l1[Compute the links<br/>declared and AI keys,<br/>tables of step 3<br/>no AI] --> l2[Propose properties<br/>per combination of<br/>superclasses, at most 180]
+        l1[Compute the relations<br/>declared and AI keys,<br/>tables of step 3<br/>no AI] --> l2[Propose properties<br/>per combination of<br/>superclasses, at most 180]
     end
     subgraph mapping[Step 6: the mapping]
         direction LR
         m1[Read the properties<br/>available] --> m2[Profile the columns<br/>of each table] --> m3[Map each class<br/>one call per class,<br/>in parallel]
     end
-    classes -->|decided classes| links
-    links -->|decided relations| s5[Step 5: write the classes<br/>and relations in the source]
+    classes -->|decided classes| relations
+    relations -->|decided relations| s5[Step 5: write the classes<br/>and relations in the source]
     s5 --> mapping
     mapping -->|decided mappings| s7[Step 7: write the<br/>MappingModeler mapping]
 ```
 
 Steps 1 to 3 differ by their first prompt only (`master_data_proposal.md`, `core_reference_data_proposal.md`,
 `orchestrations_proposal.md`); the readings and the classification are the same functions of `bin/semantizer/classes/`. Step 4 asks the AI
-nothing about which classes are linked: the links come from the keys and the tables, the AI only proposes the property
-of each link. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
+nothing about which classes are related: the relations come from the keys and the tables, the AI only proposes the property
+of each relation. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
 from a card or the chat is kept.
 
 ### Steps 1 to 3: proposing classes
@@ -509,8 +509,8 @@ Everything the AI proposed and the user decided is stored in the mapping file of
 ```mermaid
 flowchart LR
     semantizer[semantizer] --> computed[computed<br/>facts read by the code:<br/>rejectedPairs, repeatedValueChecks,<br/>columnEvidences]
-    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, orchestrations,<br/>links, mapping]
-    semantizer --> userAdditions[userAdditions<br/>classes, links and local classes<br/>the user added]
+    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, orchestrations,<br/>relations, mapping]
+    semantizer --> userAdditions[userAdditions<br/>classes, relations and local classes<br/>the user added]
     semantizer --> changeLog[changeLog<br/>every change, with its step]
 ```
 
@@ -519,13 +519,13 @@ flowchart LR
   id, and his edits (a label, a definition, the tables, the readings and the options he added or removed).
 - **What the user adds** goes in `userAdditions`, with the shape of an item of the AI, edited in place, removed when
   deleted.
-- **Everything is named by id**: classes, readings, options, links. The later steps name a class by its id, so a
-  renamed class keeps its links and its mapping.
-- **A step proposed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a link
+- **Everything is named by id**: classes, readings, options, relations. The later steps name a class by its id, so a
+  renamed class keeps its relations and its mapping.
+- **A step proposed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a relation
   whose class is gone, which is dropped and said.
 - **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
   chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterData`, `coreReferenceData`,
-  `orchestrations`, `links`, `mapping`, with the items deleted left out and the additions of the user after
+  `orchestrations`, `relations`, `mapping`, with the items deleted left out and the additions of the user after
   those of the AI.
 - **Only the server writes it.** The file is read again right before each write and written whole, through a temporary
   file renamed in place; the save of MappingModeler copies the semantizer of the file, never the one the page loaded.

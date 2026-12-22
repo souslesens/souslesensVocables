@@ -44,8 +44,8 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
         JSON.stringify(decidedSemantizer.coreReferenceData || "not proposed yet") +
         "\n\n# Orchestration classes proposals, step 3\n\n" +
         JSON.stringify(decidedSemantizer.orchestrations || "not proposed yet") +
-        "\n\n# Links proposals, step 4\n\n" +
-        JSON.stringify(decidedSemantizer.links || "not proposed yet") +
+        "\n\n# Relations proposals, step 4\n\n" +
+        JSON.stringify(decidedSemantizer.relations || "not proposed yet") +
         "\n\n# Mapping proposals, step 6\n\n" +
         JSON.stringify(decidedSemantizer.mapping || "not proposed yet") +
         "\n\n# What the user has open\n\n" +

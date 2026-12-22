@@ -1,7 +1,7 @@
 import { addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "../database/databaseSchema.js";
 import { getDecidedClassLabel } from "../semantizerView.js";
 
-// the foreign keys of the schema and of the AI keys, one group per constraint so that a composite key stays one link
+// the foreign keys of the schema and of the AI keys, one group per constraint so that a composite key stays one relation
 function getForeignKeyGroups(schema, proposedKeys) {
     const { schema: schemaWithProposedKeys } = addProposedKeysToSchema(schema, proposedKeys);
     const keyGroups = {};
@@ -29,9 +29,9 @@ function getForeignKeyGroups(schema, proposedKeys) {
     return Object.values(keyGroups);
 }
 
-function getNewLink(linkId, fromClass, toClass, viaOrchestration) {
-    const link = {
-        id: linkId,
+function getNewRelation(relationId, fromClass, toClass, viaOrchestration) {
+    const relation = {
+        id: relationId,
         fromClass: fromClass,
         toClass: toClass,
         viaOrchestration: viaOrchestration,
@@ -45,13 +45,13 @@ function getNewLink(linkId, fromClass, toClass, viaOrchestration) {
         reason: "",
         decision: null,
     };
-    return link;
+    return relation;
 }
 
-// one link per foreign key between the classes of its tables, named by the class label as every class. An implicit
+// one relation per foreign key between the classes of its tables, named by the class label as every class. An implicit
 // association takes the foreign keys among its columns. viaOrchestration names the orchestration class entry, removed
 // with it
-function computeLinks(schema, decidedSemantizer, orchestrationsView) {
+function computeRelations(schema, decidedSemantizer, orchestrationsView) {
     const classesByTable = {};
     const mainClassesByTable = {};
     const addTableClass = function (table, tableClass, isMainTable) {
@@ -114,7 +114,7 @@ function computeLinks(schema, decidedSemantizer, orchestrationsView) {
         return rowClasses;
     };
     const multiplicitiesByForeignKey = getDeclaredKeyMultiplicities(schema);
-    const links = [];
+    const relations = [];
     getForeignKeyGroups(schema, decidedSemantizer).forEach(function (keyGroup) {
         const implicitOrchestration = implicitOrchestrationByColumn[keyGroup.table + "." + keyGroup.columns[0]];
         const fromClasses = implicitOrchestration ? [implicitOrchestration] : getRowClasses(keyGroup.table);
@@ -124,13 +124,13 @@ function computeLinks(schema, decidedSemantizer, orchestrationsView) {
         fromClasses.forEach(function (fromClass) {
             toClasses.forEach(function (toClass) {
                 // two tables of one class, as a customer and the person row it extends: the key joins the class to
-                // itself, no link; a table pointing at itself stays one, as an employee and its manager
+                // itself, no relation; a table pointing at itself stays one, as an employee and its manager
                 if (fromClass.label == toClass.label && keyGroup.table != keyGroup.referencedTable) {
                     return;
                 }
-                const linkId = isSharedKey ? foreignKeyId + " " + fromClass.label + "->" + toClass.label : foreignKeyId;
-                const link = getNewLink(linkId, fromClass.label, toClass.label, fromClass.orchestrationLabel || toClass.orchestrationLabel);
-                link.foreignKey = {
+                const relationId = isSharedKey ? foreignKeyId + " " + fromClass.label + "->" + toClass.label : foreignKeyId;
+                const relation = getNewRelation(relationId, fromClass.label, toClass.label, fromClass.orchestrationLabel || toClass.orchestrationLabel);
+                relation.foreignKey = {
                     table: keyGroup.table,
                     columns: keyGroup.columns,
                     referencedTable: keyGroup.referencedTable,
@@ -138,7 +138,7 @@ function computeLinks(schema, decidedSemantizer, orchestrationsView) {
                     foundInData: keyGroup.foundInData,
                     multiplicities: multiplicitiesByForeignKey[keyGroup.table + "|" + keyGroup.constraintName] || null,
                 };
-                links.push(link);
+                relations.push(relation);
             });
         });
     });
@@ -148,22 +148,22 @@ function computeLinks(schema, decidedSemantizer, orchestrationsView) {
             const tableName = tableColumn.split(".")[0];
             columnsByOrchestrationTable[tableName] = (columnsByOrchestrationTable[tableName] || []).concat([tableColumn]);
         });
-        // an association read in several tables of one class gives one link per table
+        // an association read in several tables of one class gives one relation per table
         const isOrchestrationInSeveralTables = Object.keys(columnsByOrchestrationTable).length > 1;
         Object.entries(columnsByOrchestrationTable).forEach(function ([tableName, rowColumns]) {
             getRowClasses(tableName).forEach(function (rowClass) {
-                const orchestrationLinkId = orchestrationClass.label + "->" + rowClass.label + (isOrchestrationInSeveralTables ? " (" + tableName + ")" : "");
-                const link = getNewLink(orchestrationLinkId, getDecidedClassLabel(orchestrationClass, orchestrationsView), rowClass.label, orchestrationClass.label);
-                link.rowColumns = rowColumns;
-                links.push(link);
+                const orchestrationRelationId = orchestrationClass.label + "->" + rowClass.label + (isOrchestrationInSeveralTables ? " (" + tableName + ")" : "");
+                const relation = getNewRelation(orchestrationRelationId, getDecidedClassLabel(orchestrationClass, orchestrationsView), rowClass.label, orchestrationClass.label);
+                relation.rowColumns = rowColumns;
+                relations.push(relation);
             });
         });
     });
     // the other classes of a table hang on its main class through the row, unless a key of the table joins them already
     const keyJoinedPairs = new Set();
-    links.forEach(function (link) {
-        if (link.foreignKey) {
-            keyJoinedPairs.add(link.foreignKey.table + "|" + link.fromClass + "|" + link.toClass);
+    relations.forEach(function (relation) {
+        if (relation.foreignKey) {
+            keyJoinedPairs.add(relation.foreignKey.table + "|" + relation.fromClass + "|" + relation.toClass);
         }
     });
     Object.entries(mainClassesByTable).forEach(function ([table, mainClasses]) {
@@ -173,30 +173,35 @@ function computeLinks(schema, decidedSemantizer, orchestrationsView) {
                 if (keyJoinedPairs.has(table + "|" + mainClass.label + "|" + otherClass.label)) {
                     return;
                 }
-                const link = getNewLink(table + " row " + mainClass.label + "->" + otherClass.label, mainClass.label, otherClass.label, mainClass.orchestrationLabel || otherClass.orchestrationLabel);
-                link.sameRowTable = table;
-                links.push(link);
+                const relation = getNewRelation(
+                    table + " row " + mainClass.label + "->" + otherClass.label,
+                    mainClass.label,
+                    otherClass.label,
+                    mainClass.orchestrationLabel || otherClass.orchestrationLabel,
+                );
+                relation.sameRowTable = table;
+                relations.push(relation);
             });
         });
     });
-    return links;
+    return relations;
 }
 
-// a link the view names by class labels as the semantizer stores it: its classes and its orchestration class by id,
-// without the id computeLinks gave it, its own given when stored
-function toStoredLink(link, classIds) {
-    const { id: _computedId, fromClass, toClass, viaOrchestration, decision: _decision, ...linkFields } = link;
-    const storedLink = {
-        ...linkFields,
+// a relation the view names by class labels as the semantizer stores it: its classes and its orchestration class by id,
+// without the id computeRelations gave it, its own given when stored
+function toStoredRelation(relation, classIds) {
+    const { id: _computedId, fromClass, toClass, viaOrchestration, decision: _decision, ...relationFields } = relation;
+    const storedRelation = {
+        ...relationFields,
         fromClassId: classIds.classIdByLabel[fromClass],
         toClassId: classIds.classIdByLabel[toClass],
         viaOrchestrationId: viaOrchestration ? classIds.orchestrationIdByLabel[viaOrchestration] : null,
-        propertyOptions: link.propertyOptions.map((option) => toStoredLinkOption(option, classIds.classIdByLabel)),
+        propertyOptions: relation.propertyOptions.map((option) => toStoredRelationOption(option, classIds.classIdByLabel)),
     };
-    return storedLink;
+    return storedRelation;
 }
 
-function toStoredLinkOption(option, classIdByLabel) {
+function toStoredRelationOption(option, classIdByLabel) {
     if (!option.assumes) {
         return option;
     }
@@ -205,24 +210,24 @@ function toStoredLinkOption(option, classIdByLabel) {
     return storedOption;
 }
 
-// what a stored link is whatever its id: its two classes and the key, row or columns carrying it
-function getLinkIdentityKey(storedLink) {
-    const foreignKey = storedLink.foreignKey;
+// what a stored relation is whatever its id: its two classes and the key, row or columns carrying it
+function getRelationIdentityKey(storedRelation) {
+    const foreignKey = storedRelation.foreignKey;
     const keyText = foreignKey ? foreignKey.table + "." + foreignKey.columns.join(",") + "->" + foreignKey.referencedTable + "." + foreignKey.referencedColumns.join(",") : "";
-    const carrierText = storedLink.sameRowTable || keyText || (storedLink.rowColumns || []).join(",");
-    const linkIdentityKey = storedLink.fromClassId + "|" + storedLink.toClassId + "|" + carrierText;
-    return linkIdentityKey;
+    const carrierText = storedRelation.sameRowTable || keyText || (storedRelation.rowColumns || []).join(",");
+    const relationIdentityKey = storedRelation.fromClassId + "|" + storedRelation.toClassId + "|" + carrierText;
+    return relationIdentityKey;
 }
 
-// what carries a link in the database, in one line
-function describeLinkEvidence(link) {
-    if (link.sameRowTable) {
-        return "both in one row of " + link.sameRowTable;
+// what carries a relation in the database, in one line
+function describeRelationEvidence(relation) {
+    if (relation.sameRowTable) {
+        return "both in one row of " + relation.sameRowTable;
     }
-    if (link.rowColumns) {
-        return "columns " + link.rowColumns.join(", ") + " of the row of " + link.toClass;
+    if (relation.rowColumns) {
+        return "columns " + relation.rowColumns.join(", ") + " of the row of " + relation.toClass;
     }
-    const foreignKey = link.foreignKey;
+    const foreignKey = relation.foreignKey;
     const columnMatches = foreignKey.columns.map((column, columnIndex) => foreignKey.table + "." + column + " matches " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[columnIndex]);
     const evidenceText = columnMatches.join(", ") + (foreignKey.foundInData ? " (found in the data)" : " (declared foreign key)");
     return evidenceText;
@@ -236,4 +241,4 @@ function getOptionAssumptions(option) {
     return optionAssumptions;
 }
 
-export { computeLinks, toStoredLink, toStoredLinkOption, getLinkIdentityKey, describeLinkEvidence, getOptionAssumptions };
+export { computeRelations, toStoredRelation, toStoredRelationOption, getRelationIdentityKey, describeRelationEvidence, getOptionAssumptions };

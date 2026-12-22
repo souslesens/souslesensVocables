@@ -7,7 +7,7 @@ import { describeExecutionError } from "../errorText.js";
 // stepRoute: {
 //   routeName,          the last segment of the route, for the log
 //   stepLabel,          leads each step text told on the socket of the page
-//   generateProposals,  async (source, databaseId, foundSource, tellStep) => { decidedSemantizer, droppedLinksText } or { error }
+//   generateProposals,  async (source, databaseId, foundSource, tellStep) => { decidedSemantizer, droppedRelationsText } or { error }
 //   summary, description, operationId, conflictDescription   the Swagger doc of the route
 // }
 function getSemantizerStepOperations(stepRoute) {
@@ -26,7 +26,7 @@ function getSemantizerStepOperations(stepRoute) {
             if (generated.error) {
                 return res.status(409).json({ error: generated.error });
             }
-            res.status(200).json({ decidedSemantizer: generated.decidedSemantizer, droppedLinksText: generated.droppedLinksText });
+            res.status(200).json({ decidedSemantizer: generated.decidedSemantizer, droppedRelationsText: generated.droppedRelationsText });
         } catch (error) {
             console.error("semantizer/" + stepRoute.routeName + " route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -57,7 +57,7 @@ function getSemantizerStepOperations(stepRoute) {
         responses: {
             200: {
                 description:
-                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/semantizer/proposals, droppedLinksText: the relations added by hand dropped with their class, empty when none }",
+                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /ai/semantizer/proposals, droppedRelationsText: the relations added by hand dropped with their class, empty when none }",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: stepRoute.conflictDescription },

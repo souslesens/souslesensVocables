@@ -1,8 +1,8 @@
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getDecidedSemantizer, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../semantizerView.js";
-import { computeLinks, toStoredLink, getLinkIdentityKey } from "../links/linkComputation.js";
+import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationComputation.js";
 
-// { decidedSemantizer, droppedLinksText }: the proposal of a step written in place of the one before, read again right
+// { decidedSemantizer, droppedRelationsText }: the proposal of a step written in place of the one before, read again right
 // before so that the decisions taken while the model worked are kept; the decisions of the proposal replaced go with it,
 // the user additions stay. computedFacts, by their key in computed, are what the code read for the proposal
 async function saveStepProposedAgain(source, databaseId, step, stepProposal, schema, computedFacts) {
@@ -15,68 +15,70 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
         if (step in classIdPrefixByStep) {
             assignClassProposalIds(step, stepProposal, savedSemantizer.aiProposals[step]);
         }
-        if (step == "links") {
-            assignIds(stepProposal.items, "l", getIds(savedSemantizer.aiProposals.links?.items));
+        if (step == "relations") {
+            assignIds(stepProposal.items, "l", getIds(savedSemantizer.aiProposals.relations?.items));
         }
         savedSemantizer.aiProposals[step] = stepProposal;
-        const droppedLinksText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
-        return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedLinksText };
+        const droppedRelationsText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
+        return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedRelationsText };
     });
     return savedStep;
 }
 
 // the next steps keep up with a step proposed again: the relations the user added on a class gone leave, said in
-// droppedLinksText, the relations of the AI are computed again. decidedBefore is the view before the new proposal
+// droppedRelationsText, the relations of the AI are computed again. decidedBefore is the view before the new proposal
 function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
     const classLabelById = getClassLabels(getDecidedSemantizer(semantizer)).classLabelById;
-    const userLinks = semantizer.userAdditions.links || [];
-    const orphanLinks = userLinks.filter((link) => !classLabelById[link.fromClassId] || !classLabelById[link.toClassId]);
-    let droppedLinksText = "";
-    if (orphanLinks.length > 0) {
+    const userRelations = semantizer.userAdditions.relations || [];
+    const orphanRelations = userRelations.filter((relation) => !classLabelById[relation.fromClassId] || !classLabelById[relation.toClassId]);
+    let droppedRelationsText = "";
+    if (orphanRelations.length > 0) {
         const labelBeforeById = decidedBefore ? getClassLabels(decidedBefore).classLabelById : {};
-        const orphanLinkTexts = orphanLinks.map((link) => (labelBeforeById[link.fromClassId] || link.fromClassId) + " -> " + (labelBeforeById[link.toClassId] || link.toClassId));
-        semantizer.userAdditions.links = userLinks.filter((link) => !orphanLinks.includes(link));
-        droppedLinksText = "relations added by hand dropped, one of their classes is gone: " + orphanLinkTexts.join(", ");
+        const orphanRelationTexts = orphanRelations.map(
+            (relation) => (labelBeforeById[relation.fromClassId] || relation.fromClassId) + " -> " + (labelBeforeById[relation.toClassId] || relation.toClassId),
+        );
+        semantizer.userAdditions.relations = userRelations.filter((relation) => !orphanRelations.includes(relation));
+        droppedRelationsText = "relations added by hand dropped, one of their classes is gone: " + orphanRelationTexts.join(", ");
     }
     const isClassStep = classSteps.includes(step);
-    if (isClassStep && semantizer.aiProposals.links && semantizer.aiProposals.orchestrations) {
-        recomputeLinks(semantizer, schema);
+    if (isClassStep && semantizer.aiProposals.relations && semantizer.aiProposals.orchestrations) {
+        recomputeRelations(semantizer, schema);
     }
-    return droppedLinksText;
+    return droppedRelationsText;
 }
 
-// the links of step 4 follow a change of the tables or of the classes: a link computed again keeps its id, its options
-// and its decision, a link gone with its table or its class leaves, a link the user added stays and the same link of the
-// AI is left out; { linksText } says what changed
-function recomputeLinks(semantizer, schema) {
-    const linksProposal = semantizer.aiProposals.links;
+// the relations of step 4 follow a change of the tables or of the classes: a relation computed again keeps its id, its options
+// and its decision, a relation gone with its table or its class leaves, a relation the user added stays and the same relation of the
+// AI is left out; { relationsText } says what changed
+function recomputeRelations(semantizer, schema) {
+    const relationsProposal = semantizer.aiProposals.relations;
     const decidedSemantizer = getDecidedSemantizer(semantizer);
     const classIds = getClassIds(decidedSemantizer);
-    const computedLinks = computeLinks(schema, decidedSemantizer, decidedSemantizer.orchestrations);
-    const storedComputedLinks = computedLinks.map((computedLink) => toStoredLink(computedLink, classIds));
-    const linkByIdentity = {};
-    linksProposal.items.forEach((link) => (linkByIdentity[getLinkIdentityKey(link)] = link));
-    const userIdentities = (semantizer.userAdditions.links || []).map(getLinkIdentityKey);
-    const proposedComputedLinks = storedComputedLinks.filter((computedLink) => !userIdentities.includes(getLinkIdentityKey(computedLink)));
-    const keptLinks = proposedComputedLinks.map(function (computedLink) {
-        const keptLink = linkByIdentity[getLinkIdentityKey(computedLink)];
-        if (!keptLink) {
-            assignIds(computedLink.propertyOptions, "o");
-            return computedLink;
+    const computedRelations = computeRelations(schema, decidedSemantizer, decidedSemantizer.orchestrations);
+    const storedComputedRelations = computedRelations.map((computedRelation) => toStoredRelation(computedRelation, classIds));
+    const relationByIdentity = {};
+    relationsProposal.items.forEach((relation) => (relationByIdentity[getRelationIdentityKey(relation)] = relation));
+    const userIdentities = (semantizer.userAdditions.relations || []).map(getRelationIdentityKey);
+    const proposedComputedRelations = storedComputedRelations.filter((computedRelation) => !userIdentities.includes(getRelationIdentityKey(computedRelation)));
+    const keptRelations = proposedComputedRelations.map(function (computedRelation) {
+        const keptRelation = relationByIdentity[getRelationIdentityKey(computedRelation)];
+        if (!keptRelation) {
+            assignIds(computedRelation.propertyOptions, "o");
+            return computedRelation;
         }
         // the schema may have changed since the proposal
-        if (keptLink.foreignKey && computedLink.foreignKey) {
-            keptLink.foreignKey.multiplicities = computedLink.foreignKey.multiplicities;
+        if (keptRelation.foreignKey && computedRelation.foreignKey) {
+            keptRelation.foreignKey.multiplicities = computedRelation.foreignKey.multiplicities;
         }
-        return keptLink;
+        return keptRelation;
     });
-    const keptIds = getIds(keptLinks);
-    const addedLinks = keptLinks.filter((link) => !link.id);
-    const removedLinks = linksProposal.items.filter((link) => isKept(link) && !keptIds.includes(link.id));
-    assignIds(keptLinks, "l", getIds(linksProposal.items));
-    linksProposal.items = keptLinks;
-    const linksText = "relations of step 4: " + addedLinks.length + " added, without property yet, " + removedLinks.length + " removed";
-    return { linksText };
+    const keptIds = getIds(keptRelations);
+    const addedRelations = keptRelations.filter((relation) => !relation.id);
+    const removedRelations = relationsProposal.items.filter((relation) => isKept(relation) && !keptIds.includes(relation.id));
+    assignIds(keptRelations, "l", getIds(relationsProposal.items));
+    relationsProposal.items = keptRelations;
+    const relationsText = "relations of step 4: " + addedRelations.length + " added, without property yet, " + removedRelations.length + " removed";
+    return { relationsText };
 }
 
-export { saveStepProposedAgain, recomputeLinks };
+export { saveStepProposedAgain, recomputeRelations };

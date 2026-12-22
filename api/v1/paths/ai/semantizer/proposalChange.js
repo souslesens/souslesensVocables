@@ -43,7 +43,7 @@ export default function () {
         security: [{ restrictLoggedUser: [] }],
         summary: "Change a proposal of Semantizer from a card, as the change_proposal tool of the chat does",
         description:
-            "Removes or renames an entry, takes another class of the upper ontologies, undoes a decision, and the same on the links. The change is logged in the changeLog of the semantizer and written in the mapping.",
+            "Removes or renames an entry, takes another class of the upper ontologies, undoes a decision, and the same on the relations. The change is logged in the changeLog of the semantizer and written in the mapping.",
         operationId: "semantizerProposalChange",
         parameters: [
             {
@@ -56,7 +56,10 @@ export default function () {
                     properties: {
                         source: { type: "string" },
                         databaseId: { type: "string" },
-                        change: { type: "string", description: "a change name of the change_proposal tool: remove_entry, update_class, undo_decision, add_superclass_option, undo_link_decision..." },
+                        change: {
+                            type: "string",
+                            description: "a change name of the change_proposal tool: remove_entry, update_class, undo_decision, add_superclass_option, undo_relation_decision...",
+                        },
                         clientSocketId: {
                             type: "string",
                             description:
@@ -64,7 +67,7 @@ export default function () {
                         },
                         changeInput: {
                             type: "object",
-                            description: "the inputs of the change_proposal tool, step included: entry, reading, newLabel, existingClassIri, superClassIri, link, propertyIri...",
+                            description: "the inputs of the change_proposal tool, step included: entry, reading, newLabel, existingClassIri, superClassIri, relation, propertyIri...",
                         },
                     },
                 },

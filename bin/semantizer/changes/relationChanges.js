@@ -4,18 +4,18 @@ import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, i
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./entryChanges.js";
-import { toStoredLink, getLinkIdentityKey, toStoredLinkOption } from "../links/linkComputation.js";
-import { describeClassAnchors, readAllowedLinkProperties, isLinkOptionAllowed } from "../links/linkProperties.js";
+import { toStoredRelation, getRelationIdentityKey, toStoredRelationOption } from "../relations/relationComputation.js";
+import { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed } from "../relations/relationProperties.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 
-// the distinct key values a link added by the user is checked on, enough to tell a key from a coincidence within the
+// the distinct key values a relation added by the user is checked on, enough to tell a key from a coincidence within the
 // timeout of an evidence query
 const keyCheckSampleSize = 1000;
 // a double quote inside a quoted Postgres name is written twice
 const doubleQuoteRegex = /"/g;
 
-// the class label of each class of steps 1 to 3, by lower case label, as the links name them
-function getLinkClassLabels(decidedSemantizer) {
+// the class label of each class of steps 1 to 3, by lower case label, as the relations name them
+function getRelationClassLabels(decidedSemantizer) {
     const classLabelByLowerCase = {};
     const classLabels = Object.values(getClassLabels(decidedSemantizer).classLabelById);
     classLabels.forEach((classLabel) => (classLabelByLowerCase[classLabel.toLowerCase()] = classLabel));
@@ -61,17 +61,17 @@ async function checkForeignKeyInData(databaseSchema, foreignKey) {
     return { matchedText };
 }
 
-// { summary, entryLabel } of a link the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
+// { summary, entryLabel } of a relation the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
 // values are found in the referenced table, or on a row of a table holding both classes; its property is added after
-async function addLink(semantizer, decidedSemantizer, changeInput, databaseSchema) {
-    const classLabelByLowerCase = getLinkClassLabels(decidedSemantizer);
+async function addRelation(semantizer, decidedSemantizer, changeInput, databaseSchema) {
+    const classLabelByLowerCase = getRelationClassLabels(decidedSemantizer);
     const fromClass = classLabelByLowerCase[readText(changeInput.fromClass).toLowerCase()];
     const toClass = classLabelByLowerCase[readText(changeInput.toClass).toLowerCase()];
     if (!fromClass || !toClass) {
         return { error: "name two classes of steps 1 to 3: " + Object.values(classLabelByLowerCase).join(", ") };
     }
     const columnsByTable = databaseSchema.columnsByTable;
-    const link = {
+    const relation = {
         fromClass: fromClass,
         toClass: toClass,
         viaOrchestration: null,
@@ -89,8 +89,8 @@ async function addLink(semantizer, decidedSemantizer, changeInput, databaseSchem
         if (rowTable.error) {
             return { error: rowTable.error };
         }
-        link.sameRowTable = rowTable.tables[0];
-        evidenceText = "both in one row of " + link.sameRowTable;
+        relation.sameRowTable = rowTable.tables[0];
+        evidenceText = "both in one row of " + relation.sameRowTable;
     } else {
         const keyTables = readTableNames([changeInput.table, changeInput.referencedTable], columnsByTable);
         if (keyTables.error) {
@@ -106,91 +106,91 @@ async function addLink(semantizer, decidedSemantizer, changeInput, databaseSchem
         if (keyColumns.columns.length != referencedColumns.columns.length) {
             return { error: "the key names as many columns as the referenced columns" };
         }
-        link.foreignKey = { table: table, columns: keyColumns.columns, referencedTable: referencedTable, referencedColumns: referencedColumns.columns, foundInData: true };
-        const checked = await checkForeignKeyInData(databaseSchema, link.foreignKey);
+        relation.foreignKey = { table: table, columns: keyColumns.columns, referencedTable: referencedTable, referencedColumns: referencedColumns.columns, foundInData: true };
+        const checked = await checkForeignKeyInData(databaseSchema, relation.foreignKey);
         if (checked.error) {
             return { error: checked.error };
         }
         evidenceText = table + "." + keyColumns.columns.join(", ") + " matches " + referencedTable + "." + referencedColumns.columns.join(", ") + ", " + checked.matchedText;
     }
-    const storedLink = toStoredLink(link, getClassIds(decidedSemantizer));
-    const proposedLinks = semantizer.aiProposals.links.items.filter(isKept);
-    const userLinks = getUserAdditionList(semantizer, "links");
-    const sameLink = proposedLinks.concat(userLinks).find((otherLink) => getLinkIdentityKey(otherLink) == getLinkIdentityKey(storedLink));
-    if (sameLink) {
-        return { error: "the relation " + sameLink.id + " already joins these classes on this key" };
+    const storedRelation = toStoredRelation(relation, getClassIds(decidedSemantizer));
+    const proposedRelations = semantizer.aiProposals.relations.items.filter(isKept);
+    const userRelations = getUserAdditionList(semantizer, "relations");
+    const sameRelation = proposedRelations.concat(userRelations).find((otherRelation) => getRelationIdentityKey(otherRelation) == getRelationIdentityKey(storedRelation));
+    if (sameRelation) {
+        return { error: "the relation " + sameRelation.id + " already joins these classes on this key" };
     }
-    storedLink.id = getNextId(userIdPrefix + "l", getIds(userLinks));
-    storedLink.decision = { retained: null };
-    userLinks.push(storedLink);
+    storedRelation.id = getNextId(userIdPrefix + "l", getIds(userRelations));
+    storedRelation.decision = { retained: null };
+    userRelations.push(storedRelation);
     const summary = "relation " + fromClass + " -> " + toClass + " added: " + evidenceText;
-    return { summary, entryLabel: storedLink.id };
+    return { summary, entryLabel: storedRelation.id };
 }
 
-// one link of the links step by its id, null when none
-function findProposedLink(linksView, linkId) {
-    const proposedLinks = linksView.links || [];
-    const link = proposedLinks.find((proposedLink) => proposedLink.id == linkId);
-    return link || null;
+// one relation of the relations step by its id, null when none
+function findProposedRelation(relationsView, relationId) {
+    const proposedRelations = relationsView.relations || [];
+    const relation = proposedRelations.find((proposedRelation) => proposedRelation.id == relationId);
+    return relation || null;
 }
 
-// { option } of one of the options of a link, by the IRI the input names or by the label; null when none
-function findLinkOption(link, optionReference) {
+// { option } of one of the options of a relation, by the IRI the input names or by the label; null when none
+function findRelationOption(relation, optionReference) {
     const lowerCaseOptionReference = String(optionReference || "").toLowerCase();
-    return link.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference) || null;
+    return relation.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference) || null;
 }
 
-// { assumptions } the combination of superclasses the property may carry the link under, by the domain and range of the
-// upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
+// { assumptions } the combination of superclasses the property may carry the relation under, by the domain and range of the
+// upper ontologies, empty when the relation touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
-async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInverse, preparedSource, source, userContext) {
+async function readAllowedAssumption(decidedSemantizer, relation, propertyIri, isInverse, preparedSource, source, userContext) {
     const classStepViews = getClassStepViewList(decidedSemantizer);
     const classAnchors = describeClassAnchors(classStepViews);
-    const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
-    const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
+    const { relationAlternatives, allowedByRelation } = await readAllowedRelationProperties([relation], classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    const allowedAlternative = relationAlternatives[0].find((alternative) => isRelationOptionAllowed(allowedByRelation[0], propertyIri, isInverse, alternative.assumptions));
     if (!allowedAlternative) {
-        const wayText = isInverse ? link.toClass + " to " + link.fromClass : link.fromClass + " to " + link.toClass;
+        const wayText = isInverse ? relation.toClass + " to " + relation.fromClass : relation.fromClass + " to " + relation.toClass;
         return { error: "the domain and range of " + propertyIri + " do not fit a relation from " + wayText + " under the superclasses of these classes" };
     }
     return { assumptions: allowedAlternative.assumptions };
 }
 
-// { summary, entryLabel } of one change on one link of step 4, or { error }; the link is found in the view, the change
-// written on the stored link: in its decision for a link of the AI, in place for a link the user added.
+// { summary, entryLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change
+// written on the stored relation: in its decision for a relation of the AI, in place for a relation the user added.
 // allowedAssumptions are the superclasses an added option holds under, read by readAllowedAssumption
-function changeProposalLink(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowedAssumptions) {
-    const linkId = readText(changeInput.link);
-    const link = linkId ? findProposedLink(decidedSemantizer.links, linkId) : null;
-    if (!link) {
-        return { error: "no relation " + JSON.stringify(linkId) + " in the links proposals, name its id" };
+function changeProposalRelation(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowedAssumptions) {
+    const relationId = readText(changeInput.relation);
+    const relation = relationId ? findProposedRelation(decidedSemantizer.relations, relationId) : null;
+    if (!relation) {
+        return { error: "no relation " + JSON.stringify(relationId) + " in the relations proposals, name its id" };
     }
-    const isUserAddition = Boolean(link.isUserAddition);
-    const storedLink = findStoredItem(semantizer.aiProposals.links.items, semantizer.userAdditions.links, link);
+    const isUserAddition = Boolean(relation.isUserAddition);
+    const storedRelation = findStoredItem(semantizer.aiProposals.relations.items, semantizer.userAdditions.relations, relation);
     let summary = null;
-    if (changeName == "apply_link_decision") {
-        const option = findLinkOption(link, changeInput.property);
+    if (changeName == "apply_relation_decision") {
+        const option = findRelationOption(relation, changeInput.property);
         if (!option) {
-            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + link.id };
+            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
         }
-        setChoice(storedLink, isUserAddition, { propertyIri: option.propertyIri }, isUserMade(option));
-        summary = "relation " + link.fromClass + " -> " + link.toClass + " decided: " + option.propertyLabel;
-    } else if (changeName == "undo_link_decision") {
-        if (!link.decision) {
-            return { error: "the relation " + link.id + " is not decided" };
+        setChoice(storedRelation, isUserAddition, { propertyIri: option.propertyIri }, isUserMade(option));
+        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " decided: " + option.propertyLabel;
+    } else if (changeName == "undo_relation_decision") {
+        if (!relation.decision) {
+            return { error: "the relation " + relation.id + " is not decided" };
         }
-        clearChoice(storedLink, isUserAddition);
-        summary = "relation " + link.fromClass + " -> " + link.toClass + " not decided";
-    } else if (changeName == "add_link_property_option") {
+        clearChoice(storedRelation, isUserAddition);
+        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " not decided";
+    } else if (changeName == "add_relation_property_option") {
         const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
         const propertySource = propertyIri && getTermSource(preparedSource, "properties", propertyIri);
         if (!propertySource) {
             return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
         }
-        if (findLinkOption(link, propertyIri)) {
-            return { error: preparedSource.ontologyModels[propertySource].properties[propertyIri].label + " is already an option of " + link.id };
+        if (findRelationOption(relation, propertyIri)) {
+            return { error: preparedSource.ontologyModels[propertySource].properties[propertyIri].label + " is already an option of " + relation.id };
         }
         const addedOption = {
-            id: getUserId([link.propertyOptions]),
+            id: getUserId([relation.propertyOptions]),
             propertyIri: propertyIri,
             propertyLabel: preparedSource.ontologyModels[propertySource].properties[propertyIri].label,
             propertySource: propertySource,
@@ -201,38 +201,38 @@ function changeProposalLink(preparedSource, semantizer, decidedSemantizer, chang
         if (allowedAssumptions.length > 0) {
             addedOption.assumes = allowedAssumptions;
         }
-        const storedOption = toStoredLinkOption(addedOption, getClassIds(decidedSemantizer).classIdByLabel);
+        const storedOption = toStoredRelationOption(addedOption, getClassIds(decidedSemantizer).classIdByLabel);
         if (isUserAddition) {
-            storedLink.propertyOptions.push(storedOption);
+            storedRelation.propertyOptions.push(storedOption);
         } else {
-            const decision = getItemDecision(storedLink);
+            const decision = getItemDecision(storedRelation);
             decision.addedPropertyOptions = (decision.addedPropertyOptions || []).concat([storedOption]);
         }
         const assumptionTexts = allowedAssumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
         const assumptionText = assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "";
-        summary = "property " + addedOption.propertyLabel + " added to the relation " + link.id + assumptionText;
-    } else if (changeName == "remove_link_property_option") {
-        const removedOption = findLinkOption(link, changeInput.property);
+        summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + assumptionText;
+    } else if (changeName == "remove_relation_property_option") {
+        const removedOption = findRelationOption(relation, changeInput.property);
         if (!removedOption) {
-            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + link.id };
+            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
         }
-        const userOptions = isUserAddition ? storedLink.propertyOptions : getItemDecision(storedLink).addedPropertyOptions || [];
+        const userOptions = isUserAddition ? storedRelation.propertyOptions : getItemDecision(storedRelation).addedPropertyOptions || [];
         removeItem(userOptions, removedOption.id, function () {
-            storedLink.decision.removedPropertyOptionIds = (storedLink.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
+            storedRelation.decision.removedPropertyOptionIds = (storedRelation.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
         });
-        if (link.decision?.propertyIri == removedOption.propertyIri) {
-            clearChoice(storedLink, isUserAddition);
+        if (relation.decision?.propertyIri == removedOption.propertyIri) {
+            clearChoice(storedRelation, isUserAddition);
         }
-        summary = "property removed from the relation " + link.id;
-    } else if (changeName == "remove_link") {
-        // the links computed again from the tables find one of the AI by its classes and its key, deleted
-        removeItem(semantizer.userAdditions.links || [], storedLink.id, function () {
-            clearChoice(storedLink, false);
-            getItemDecision(storedLink).status = "deleted";
+        summary = "property removed from the relation " + relation.id;
+    } else if (changeName == "remove_relation") {
+        // the relations computed again from the tables find one of the AI by its classes and its key, deleted
+        removeItem(semantizer.userAdditions.relations || [], storedRelation.id, function () {
+            clearChoice(storedRelation, false);
+            getItemDecision(storedRelation).status = "deleted";
         });
-        summary = "relation " + link.id + " removed";
+        summary = "relation " + relation.id + " removed";
     }
-    return { summary, entryLabel: linkId };
+    return { summary, entryLabel: relationId };
 }
 
-export { getLinkClassLabels, addLink, findProposedLink, readAllowedAssumption, changeProposalLink };
+export { getRelationClassLabels, addRelation, findProposedRelation, readAllowedAssumption, changeProposalRelation };

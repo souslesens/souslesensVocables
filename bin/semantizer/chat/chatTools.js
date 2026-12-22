@@ -2,7 +2,7 @@ import { changeNamesByKind } from "../changes/changeProposal.js";
 import { getTermSource } from "../sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
-import { describeClassAnchors, readAllowedLinkProperties } from "../links/linkProperties.js";
+import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationProperties.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
 
@@ -20,7 +20,7 @@ const superClassOptionInputs = {
 const changeProposalTool = {
     name: "change_proposal",
     description:
-        "Change a proposal of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the links of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
+        "Change a proposal of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the relations of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
         "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
@@ -35,16 +35,16 @@ const changeProposalTool = {
         "- add_entry: add a class (steps 1 and 2) or an orchestration class (step 3) the AI missed (newLabel, definition, tables holding its rows, the main one first, superClassOptions), " +
         "after reading the tables in the data; it is decided as any entry.\n" +
         "- set_entry_tables: change the tables holding the rows of an entry (entry, tables, the main one first); a table whose rows are other things, only naming the class in a column, is not one of them; " +
-        "the links of step 4 are computed again from the tables.\n" +
-        "On step 4 every change names its link by its id:\n" +
-        "- apply_link_decision: decide the link (link), choosing one of its propertyOptions (property = its propertyIri); the decision shows on the link in the graph.\n" +
-        "- undo_link_decision: an undecided link (link).\n" +
-        "- add_link_property_option: add a property of the upper ontologies to the options of the link (link, propertyIri, definition, probability, inverse), " +
+        "the relations of step 4 are computed again from the tables.\n" +
+        "On step 4 every change names its relation by its id:\n" +
+        "- apply_relation_decision: decide the relation (relation), choosing one of its propertyOptions (property = its propertyIri); the decision shows on the relation in the graph.\n" +
+        "- undo_relation_decision: an undecided relation (relation).\n" +
+        "- add_relation_property_option: add a property of the upper ontologies to the options of the relation (relation, propertyIri, definition, probability, inverse), " +
         "chosen among those allowed_properties_between, called first, lists for its two classes.\n" +
-        "- remove_link_property_option: remove one of its options (link, property); the decision on it, if any, is undone.\n" +
-        "- remove_link: remove the link from the proposals (link).\n" +
-        "- add_link: add a link between two classes of steps 1 to 3 (fromClass, toClass), on a foreign key (table, columns, referencedTable, referencedColumns) whose values are checked in the data, " +
-        "or on a row of a table holding both classes (sameRowTable); then add its property with add_link_property_option.\n" +
+        "- remove_relation_property_option: remove one of its options (relation, property); the decision on it, if any, is undone.\n" +
+        "- remove_relation: remove the relation from the proposals (relation).\n" +
+        "- add_relation: add a relation between two classes of steps 1 to 3 (fromClass, toClass), on a foreign key (table, columns, referencedTable, referencedColumns) whose values are checked in the data, " +
+        "or on a row of a table holding both classes (sameRowTable); then add its property with add_relation_property_option.\n" +
         "On step 6 every change names its class by classLabel, as in the mapping proposals:\n" +
         "- apply_class_mapping: apply the mapping of the class: its instance (identifierColumns, uriType, prefixURI, labelColumn) and, per column entry, the option chosen (columnChoices).\n" +
         "- undo_class_mapping: the mapping of the class and the choices of its columns are open again.",
@@ -62,26 +62,26 @@ const changeProposalTool = {
             },
             step: {
                 type: "string",
-                enum: ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"],
+                enum: ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"],
                 description: "The step whose proposals change, the step the user has open when left out.",
             },
             entry: {
                 type: "string",
                 description:
-                    "Label of the master data, of the core reference data, of the orchestration class or, on step 4, of the link, as in the proposals; every change but add_local_class, add_entry and add_link names one.",
+                    "Label of the master data, of the core reference data, of the orchestration class or, on step 4, of the relation, as in the proposals; every change but add_local_class, add_entry and add_relation names one.",
             },
-            link: { type: "string", description: "The id of the link the change acts on, on step 4. Copy it from the links proposals the user sees." },
-            property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the link the change acts on." },
-            propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the link, one allowed_properties_between lists." },
-            inverse: { type: "boolean", description: "On step 4, when the property holds from the other class to the link's one." },
+            relation: { type: "string", description: "The id of the relation the change acts on, on step 4. Copy it from the relations proposals the user sees." },
+            property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the relation the change acts on." },
+            propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the relation, one allowed_properties_between lists." },
+            inverse: { type: "boolean", description: "On step 4, when the property holds from the other class to the relation's one." },
             tables: { type: "array", items: { type: "string" }, description: "On steps 1 to 3, the tables holding the rows of the entry, as the database names them, the main one first." },
-            fromClass: { type: "string", description: "On step 4, add_link: the class the link goes from, as the links name it." },
-            toClass: { type: "string", description: "On step 4, add_link: the class the link goes to." },
-            table: { type: "string", description: "On step 4, add_link: the table of the foreign key columns." },
-            columns: { type: "array", items: { type: "string" }, description: "On step 4, add_link: the foreign key columns of table." },
-            referencedTable: { type: "string", description: "On step 4, add_link: the table the key points at." },
-            referencedColumns: { type: "array", items: { type: "string" }, description: "On step 4, add_link: the columns of referencedTable the key points at, in the order of columns." },
-            sameRowTable: { type: "string", description: "On step 4, add_link: the table whose rows hold both classes, instead of a foreign key." },
+            fromClass: { type: "string", description: "On step 4, add_relation: the class the relation goes from, as the relations name it." },
+            toClass: { type: "string", description: "On step 4, add_relation: the class the relation goes to." },
+            table: { type: "string", description: "On step 4, add_relation: the table of the foreign key columns." },
+            columns: { type: "array", items: { type: "string" }, description: "On step 4, add_relation: the foreign key columns of table." },
+            referencedTable: { type: "string", description: "On step 4, add_relation: the table the key points at." },
+            referencedColumns: { type: "array", items: { type: "string" }, description: "On step 4, add_relation: the columns of referencedTable the key points at, in the order of columns." },
+            sameRowTable: { type: "string", description: "On step 4, add_relation: the table whose rows hold both classes, instead of a foreign key." },
             classLabel: { type: "string", description: "On step 6, the class whose mapping changes, as in the mapping proposals." },
             instance: {
                 type: "object",
@@ -136,12 +136,12 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
     const classStepViews = getClassStepViewList(decidedSemantizer);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
     const classLabels = Object.keys(upperClassesByClass);
-    const linkUpperClassesByClass = {};
-    const linkClasses = [];
+    const relationUpperClassesByClass = {};
+    const relationClasses = [];
     for (const classReference of [String(toolInput.fromClass || ""), String(toolInput.toClass || "")]) {
         const lowerCaseClassReference = classReference.toLowerCase();
         const classLabel = classLabels.find((candidateClassLabel) => candidateClassLabel.toLowerCase() == lowerCaseClassReference);
-        const linkClass = classLabel || classReference;
+        const relationClass = classLabel || classReference;
         const upperClasses = classLabel ? upperClassesByClass[classLabel] : [{ classIri: classReference, superClass: null }];
         for (const upperClass of upperClasses) {
             const isUpperOntologyClass = getTermSource(preparedSource, "classes", upperClass.classIri) !== null;
@@ -152,27 +152,27 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
                 return { error: notUpperClassError };
             }
         }
-        linkUpperClassesByClass[linkClass] = upperClasses;
-        linkClasses.push(linkClass);
+        relationUpperClassesByClass[relationClass] = upperClasses;
+        relationClasses.push(relationClass);
     }
-    const link = { fromClass: linkClasses[0], toClass: linkClasses[1] };
-    const { linkAlternatives, fittingByLink } = await readAllowedLinkProperties([link], linkUpperClassesByClass, preparedSource, source, userContext);
-    const superClassCombinations = linkAlternatives[0].map(function (alternative) {
+    const relation = { fromClass: relationClasses[0], toClass: relationClasses[1] };
+    const { relationAlternatives, fittingByRelation } = await readAllowedRelationProperties([relation], relationUpperClassesByClass, preparedSource, source, userContext);
+    const superClassCombinations = relationAlternatives[0].map(function (alternative) {
         const assumptionTexts = alternative.assumptions.map((assumption) => assumption.class + " subClassOf " + assumption.superClass);
         const superClassCombination = assumptionTexts.join(", ");
         return superClassCombination;
     });
     const fittingByPropertyKey = {};
-    linkAlternatives[0].forEach(function (alternative, alternativeIndex) {
+    relationAlternatives[0].forEach(function (alternative, alternativeIndex) {
         const fromIri = alternative.fromIris[0];
         const toIri = alternative.toIris[0];
         const ways = [{ classPairKey: fromIri + " " + toIri, inverse: false }];
-        // a class linked to itself: the other way lists the same properties
-        if (link.fromClass != link.toClass) {
+        // a class related to itself: the other way lists the same properties
+        if (relation.fromClass != relation.toClass) {
             ways.push({ classPairKey: toIri + " " + fromIri, inverse: true });
         }
         ways.forEach(function (way) {
-            fittingByLink[0][way.classPairKey].forEach(function (propertyIri) {
+            fittingByRelation[0][way.classPairKey].forEach(function (propertyIri) {
                 const propertyKey = propertyIri + " " + way.inverse;
                 if (!fittingByPropertyKey[propertyKey]) {
                     const propertyLabel = getModelLabel(propertyIri, preparedSource.checkedOntologies, preparedSource.ontologyModels);

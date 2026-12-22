@@ -66,8 +66,8 @@ function describeDecidedClassStep(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
     getStepItems(stepView).forEach(function (masterDataEntry) {
-        // left open by the user: the links settle its superclass
-        if (!masterDataEntry.decision || masterDataEntry.decision.isLeftToLinks) {
+        // left open by the user: the relations settle its superclass
+        if (!masterDataEntry.decision || masterDataEntry.decision.isLeftToRelations) {
             decidedLines.push(describeUndecidedEntry(stepView, masterDataEntry));
             return;
         }
@@ -133,7 +133,7 @@ async function readClassStepProposal(prompt, modelPhaseText, answeredListName, d
     return { answer: stepAnswer.answer, stepProposal: stepProposal };
 }
 
-// { decidedSemantizer, droppedLinksText } or { error }: phases 3 and 4 of steps 2 and 3, the readings of the proposed
+// { decidedSemantizer, droppedRelationsText } or { error }: phases 3 and 4 of steps 2 and 3, the readings of the proposed
 // classes laid out and their classes classified, then the proposal written in the mapping in place of the one before
 async function classifyClassStepProposal(step, stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep) {
     const proposedClasses = stepProposal.items;

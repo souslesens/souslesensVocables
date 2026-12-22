@@ -15,43 +15,15 @@ var Semantizer_Classes = (function () {
     // selectedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
-    // a class the server found in none of the upper ontologies keeps its bare label; the prefix is the start of the source
-    // name, or the whole name when another source of the mapping starts the same: sully-iof-2 and sully_table_schema would
-    // both be "sul"
+    // a class the server found in none of the upper ontologies keeps its bare label
     self.getSourcePrefixedLabel = function (source, label) {
-        if (!source) {
-            return label;
-        }
-        var shortPrefix = source.substring(0, 3);
-        var currentSourceConfig = Config.sources[Semantizer.currentSource] || {};
-        var mappingSources = [Semantizer.currentSource].concat(currentSourceConfig.imports || []);
-        var isShortPrefixShared = mappingSources.some((mappingSource) => mappingSource && mappingSource != source && mappingSource.startsWith(shortPrefix));
-        var sourcePrefix = isShortPrefixShared ? source : shortPrefix;
-        var classLabel = sourcePrefix + ":" + label;
+        var classLabel = source ? common.getSourcePrefixedLabel(Semantizer.currentSource, source, label) : label;
         return classLabel;
     };
 
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
-    // rdf:type and rdfs:subClassOf, as MappingModeler draws them
-    self.classEdgeColor = "#00afef";
-
-    // the edge giving a table or a column its class, rdf:type, or a class its parent, rdfs:subClassOf
-    self.getClassEdge = function (fromId, classId, label, type) {
-        var classEdge = {
-            id: common.getRandomHexaId(5),
-            from: fromId,
-            label: label,
-            to: classId,
-            width: 3,
-            data: { type: type },
-            arrows: { to: { enabled: true, type: "arrow" } },
-            color: self.classEdgeColor,
-        };
-        return classEdge;
-    };
-
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
         var itemStepName = Semantizer.classStepAiProposalsKeys.find(function (stepName) {
@@ -81,11 +53,11 @@ var Semantizer_Classes = (function () {
             upperClass: { section: "nodes", label: "Upper class", color: self.classColorByStep.upperClass, swatch: "box" },
             valueColumn: { section: "nodes", label: "Value column", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "box" },
             valueGroup: { section: "nodes", label: "Group of values", color: Semantizer_Mapping.mappingValueNodeColor, swatch: "ellipse" },
-            rdfType: { section: "edges", label: "rdf:type", color: self.classEdgeColor, swatch: "line" },
+            rdfType: { section: "edges", label: "rdf:type", color: common.classEdgeColor, swatch: "line" },
             datatypeProperty: { section: "edges", label: "Datatype property", color: LegendOverlayWidget.defaultColors.edge.DatatypeProperty, swatch: "dashed" },
-            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: self.classEdgeColor, swatch: "dotted" },
-            subClassOf: { section: "edges", label: "Superclass", color: self.classEdgeColor, swatch: "line" },
-            possibleSuperClass: { section: "edges", label: "Possible superclass", color: self.classEdgeColor, swatch: "dashed" },
+            implicitClasses: { section: "edges", label: "Implicit classes, work in progress", color: common.classEdgeColor, swatch: "dotted" },
+            subClassOf: { section: "edges", label: "Superclass", color: common.classEdgeColor, swatch: "line" },
+            possibleSuperClass: { section: "edges", label: "Possible superclass", color: common.classEdgeColor, swatch: "dashed" },
             declared: { section: "edges", label: "Declared key", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "line" },
             ai: { section: "edges", label: "AI key", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "dashed" },
             row: { section: "edges", label: "Same row", color: Semantizer.relationEdgeStyle.focusedColor, swatch: "dotted" },
@@ -228,7 +200,7 @@ var Semantizer_Classes = (function () {
                 borderWidth: isExistingClass ? 3 : 1,
                 data: { label: classNodeLabel, proposalId: proposalItem.id },
             });
-            edges.push(self.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
+            edges.push(common.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
             parentOptions.forEach(function (parentOption, parentOptionIndex) {
                 var superClassNodeId = classNodeId + "|" + parentOption.parentId;
@@ -246,7 +218,7 @@ var Semantizer_Classes = (function () {
                 var isAppliedSuperClass = decision.superClassId == parentOption.parentId;
                 legendKeys.add("upperClass");
                 legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
-                var superClassOptionEdge = self.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
+                var superClassOptionEdge = common.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
                 superClassOptionEdge.dashes = !isAppliedSuperClass;
                 superClassOptionEdge.data.hoverText = [parentOption.definition, parentOption.impact].join("\n");
                 edges.push(superClassOptionEdge);
@@ -266,7 +238,7 @@ var Semantizer_Classes = (function () {
                     y: -400,
                     data: { label: localSuperClassLabel },
                 });
-                edges.push(self.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
+                edges.push(common.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
             });
         });
 

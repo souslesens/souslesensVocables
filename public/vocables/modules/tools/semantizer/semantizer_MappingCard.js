@@ -1,4 +1,4 @@
-import Semantizer from "./semantizer.js";
+import common from "../../shared/common.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 
 /**
@@ -646,7 +646,7 @@ var Semantizer_MappingCard = (function () {
                 callback(null, result.propertyByIri);
             },
             error: function (error) {
-                callback(Semantizer.getErrorText(error));
+                callback(common.getErrorText(error));
             },
         });
     };

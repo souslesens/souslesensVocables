@@ -675,7 +675,7 @@ var AIMappingModeler = (function () {
             if (OntologyModels.isAboveMaxClasses(source)) {
                 return CommonBotFunctions.addSearchClassMatches("suggestionsSelectJstreeDiv", source, word, color, function (matchingClass) {
                     // same label as the classes listed by getAllClasses
-                    var prefixedLabel = self.getClassLabelInTool(source, matchingClass.label);
+                    var prefixedLabel = common.getSourcePrefixedLabel(MainController.currentSource, source, matchingClass.label);
                     self.allResourcesMap[matchingClass.id] = { id: matchingClass.id, label: prefixedLabel, source: source, resourceType: "Class" };
                 });
             }
@@ -1004,7 +1004,7 @@ var AIMappingModeler = (function () {
                     if (!item.label) {
                         item.label = Sparql_common.getLabelFromURI(item.id);
                     }
-                    item.label = self.getClassLabelInTool(item.source, item.label);
+                    item.label = common.getSourcePrefixedLabel(MainController.currentSource, item.source, item.label);
                 });
                 properties = common.array.sort(properties, "label");
                 //To add NewObjects only one time
@@ -1099,7 +1099,7 @@ var AIMappingModeler = (function () {
                 });
                 self.allClasses.forEach(function (item) {
                     if (item.source) {
-                        item.label = self.getClassLabelInTool(item.source, item.label);
+                        item.label = common.getSourcePrefixedLabel(MainController.currentSource, item.source, item.label);
                     }
                 });
                 self.allClasses = common.array.sort(self.allClasses, "label");
@@ -1387,22 +1387,9 @@ var AIMappingModeler = (function () {
         });
     };
 
-    // the start of the source name, or the whole name when another source of the mapping starts the same: sully-iof-2 and
-    // sully_table_schema would both be "sul"
-    self.getClassLabelInTool = function (source, label) {
-        var shortPrefix = source.substring(0, 3);
-        var currentSource = MainController.currentSource;
-        var currentSourceConfig = Config.sources[currentSource] || {};
-        var mappingSources = [currentSource].concat(currentSourceConfig.imports || []);
-        var isShortPrefixShared = mappingSources.some((mappingSource) => mappingSource && mappingSource != source && mappingSource.startsWith(shortPrefix));
-        var sourcePrefix = isShortPrefixShared ? source : shortPrefix;
-        var classLabel = sourcePrefix + ":" + label;
-        return classLabel;
-    };
-
     self.registerCreatedResource = function (resourceType, newObject) {
         var previousLabel = newObject.label;
-        newObject.label = self.getClassLabelInTool(AIMappingModeler.currentSLSsource, newObject.label);
+        newObject.label = common.getSourcePrefixedLabel(MainController.currentSource, AIMappingModeler.currentSLSsource, newObject.label);
         // update Axiom_manager
         newObject.source = AIMappingModeler.currentSLSsource;
         if (resourceType == "Class") {

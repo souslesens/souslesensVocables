@@ -1,4 +1,4 @@
-import Semantizer from "./semantizer.js";
+import common from "../../shared/common.js";
 import ChatBotInterface from "../../shared/chatBotInterface.js";
 import ProgressStream from "../../shared/progressStream.js";
 
@@ -217,7 +217,7 @@ var SemantizerChat = (function () {
             contentType: "application/json",
             dataType: "json",
             error: function (error) {
-                UI.message("the conversation could not be saved: " + Semantizer.getErrorText(error));
+                UI.message("the conversation could not be saved: " + common.getErrorText(error));
             },
         });
     };
@@ -246,7 +246,7 @@ var SemantizerChat = (function () {
                 ChatBotInterface.showHistoryMenu(historyItems);
             },
             error: function (error) {
-                UI.message(Semantizer.getErrorText(error));
+                UI.message(common.getErrorText(error));
             },
         });
     };

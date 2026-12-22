@@ -38,7 +38,7 @@ var AIDatabaseSchemaGraph = (function () {
         $("#" + AIMappingColumnsGraph.graphDiv).css("display", "none");
         $("#" + self.graphDiv).css("display", "block");
         var toolOptions = {
-            mappedColumnsByTable: self.getMappedColumnsByTable(),
+            getMappedColumnsByTable: self.getMappedColumnsByTable,
             onTableClick: self.selectTableInTree,
             showSampleData: AIMappingModeler.showSampleData,
         };

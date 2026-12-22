@@ -2,6 +2,7 @@ import Lineage_createResource from "../lineage/lineage_createResource.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import common from "../../shared/common.js";
+import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 import AIMappingModeler from "./aiMappingModeler.js";
 import AIDataSourceManager from "./aiDataSourcesManager.js";
 import AIMappingColumnsGraph from "./aiMappingColumnsGraph.js";
@@ -28,8 +29,6 @@ var AIColumnClassSuggestion = (function () {
     self.tableReadingsByKey = {};
     // same number of rows as the ontology generation
     self.sampleRowCount = 5;
-    // beyond this the classes of an ontology no longer fit a call answered while the user waits
-    self.maxClassesPerOntology = 1000;
     // the longest answer, the implicit object judgement, reasons at medium effort; the server stops the model when the page gives up
     self.aiAnswerTimeout = 3 * 60 * 1000;
     // the server answers it once it has forgotten the prepared ontologies, after a restart
@@ -42,7 +41,6 @@ var AIColumnClassSuggestion = (function () {
     self.boxPaddingX = 8;
     self.boxRadius = 6;
     // the server brings the probabilities of the readings of a column back to this total
-    self.fullProbability = 100;
     // the readings that map the column to no class: the label of their tree node, and the text of the panel and of the confirmation
     self.noClassKinds = {
         value: { label: "not a class", text: "a value, no class" },
@@ -74,15 +72,11 @@ var AIColumnClassSuggestion = (function () {
     self.measureContext = document.createElement("canvas").getContext("2d");
 
     self.getErrorText = function (error) {
-        if (typeof error == "string") {
-            return error;
-        }
         if (error.statusText == "timeout") {
             var timeoutText = "no answer within " + self.aiAnswerTimeout / (60 * 1000) + " min";
             return timeoutText;
         }
-        var serverMessage = error.responseJSON ? error.responseJSON.error || error.responseJSON.message : null;
-        var errorText = serverMessage || error.responseText || error.statusText || "no answer from the server";
+        var errorText = common.getErrorText(error);
         return errorText;
     };
 
@@ -131,7 +125,7 @@ var AIColumnClassSuggestion = (function () {
                 return;
             }
             var ontologyModel = Config.ontologiesVocabularyModels[importSource];
-            if (ontologyModel && ontologyModel.classesCount > self.maxClassesPerOntology) {
+            if (ontologyModel && ontologyModel.classesCount > common.maxClassesPerOntology) {
                 self.leftOutOntologies.push(importSource);
                 return;
             }
@@ -481,21 +475,19 @@ var AIColumnClassSuggestion = (function () {
             var existingClass = { label: self.getExistingClassLabel(suggestion.classId, suggestion.label), resourceId: suggestion.classId, levelsAboveColumn: isLocalClass ? 1 : 2 };
             return [existingClass];
         }
-        var newClass = { label: AIMappingModeler.getClassLabelInTool(AIMappingModeler.currentSLSsource, suggestion.label), newClassSuggestion: suggestion, levelsAboveColumn: 1 };
+        var newClass = {
+            label: common.getSourcePrefixedLabel(MainController.currentSource, AIMappingModeler.currentSLSsource, suggestion.label),
+            newClassSuggestion: suggestion,
+            levelsAboveColumn: 1,
+        };
         var superClass = { label: self.getExistingClassLabel(suggestion.parentId, suggestion.parentLabel), resourceId: suggestion.parentId, levelsAboveColumn: 2 };
         var drawnClasses = [newClass, superClass];
         return drawnClasses;
     };
 
-    // a reading the model is sure of shows no percentage
-    self.getProbabilityText = function (suggestion) {
-        var probabilityText = suggestion.probability < self.fullProbability ? " " + suggestion.probability + " %" : "";
-        return probabilityText;
-    };
-
     // each probability right after what it qualifies: the reading, then each superclass of a new class
     self.getSuggestionText = function (suggestion) {
-        var probabilityText = self.getProbabilityText(suggestion);
+        var probabilityText = common.getProbabilityText(suggestion);
         var noClassKind = self.noClassKinds[suggestion.columnKind];
         if (noClassKind) {
             var noClassText = noClassKind.text + probabilityText;
@@ -506,7 +498,7 @@ var AIColumnClassSuggestion = (function () {
         }
         var parentOptions = suggestion.parentOptions || [suggestion];
         var parentTexts = parentOptions.map(function (parentOption) {
-            return '"' + parentOption.parentLabel + '"' + self.getProbabilityText(parentOption);
+            return '"' + parentOption.parentLabel + '"' + common.getProbabilityText(parentOption);
         });
         var suggestionText = 'new class "' + suggestion.label + '"' + probabilityText + ", subclass of " + parentTexts.join(" or ");
         return suggestionText;
@@ -542,16 +534,6 @@ var AIColumnClassSuggestion = (function () {
         return isOpen;
     };
 
-    // a label of the model, never read as html, with its definition on hover
-    self.getTreeNodeText = function (label, color, definition) {
-        var nodeSpan = $("<span>")
-            .css("color", color)
-            .attr("title", definition || "")
-            .text(label);
-        var nodeText = nodeSpan[0].outerHTML;
-        return nodeText;
-    };
-
     // the readings of the column the Classes tree maps to, none when it has none: per reading its class with its probability,
     // under it the superclasses of a new class, one per superclass the model hesitated between, each with its probability
     self.getTreeNodes = function () {
@@ -573,14 +555,14 @@ var AIColumnClassSuggestion = (function () {
             treeNodes.push({
                 id: candidateNodeId,
                 parent: self.treeNodeId,
-                text: self.getTreeNodeText(drawnClass.label + self.getProbabilityText(suggestion), candidateColor, suggestion.definition),
+                text: JstreeWidget.getTreeNodeText(drawnClass.label + common.getProbabilityText(suggestion), candidateColor, suggestion.definition),
                 data: { resourceType: "aiClassSuggestion", columnId: columnId, candidateIndex: candidateIndex, describedResource: drawnClass.isNoClass ? null : drawnClass },
             });
             var superclasses = [];
             if (suggestion.parentOptions) {
                 superclasses = suggestion.parentOptions.map(function (parentOption) {
                     var parentLabel = self.getExistingClassLabel(parentOption.parentId, parentOption.parentLabel);
-                    return { resource: { label: parentLabel, resourceId: parentOption.parentId }, text: parentLabel + self.getProbabilityText(parentOption), definition: parentOption.definition };
+                    return { resource: { label: parentLabel, resourceId: parentOption.parentId }, text: parentLabel + common.getProbabilityText(parentOption), definition: parentOption.definition };
                 });
             } else {
                 // a single superclass carries no probability of its own
@@ -593,7 +575,7 @@ var AIColumnClassSuggestion = (function () {
                 treeNodes.push({
                     id: candidateNodeId + "_" + parentIndex,
                     parent: candidateNodeId,
-                    text: self.getTreeNodeText("subclass of " + superclass.text, classColor, superclass.definition),
+                    text: JstreeWidget.getTreeNodeText("subclass of " + superclass.text, classColor, superclass.definition),
                     data: { resourceType: "aiClassSuggestion", columnId: columnId, candidateIndex: candidateIndex, parentIndex: parentIndex, describedResource: superclass.resource },
                 });
             });

@@ -1145,7 +1145,7 @@ str = str.replace(/%2F/gm, "/");*/
         return transitiveImports;
     };
 
-    // same order as the sls-virtual-db-creator plugin, a submodule the tools cannot depend on:
+    // same order as the sls-virtual-db-creator plugin, which keeps its own copy:
     // direct imports, most abstract first, a source sits one level above the deepest source it imports
     self.getImportsSortedByAbstraction = function (source) {
         var transitiveImportsBySource = {};
@@ -1155,31 +1155,82 @@ str = str.replace(/%2F/gm, "/");*/
         });
 
         var levelBySource = {};
-        var getLevel = function (upperSource) {
-            if (levelBySource[upperSource] !== undefined) {
-                return levelBySource[upperSource];
-            }
-            // an import that imports upperSource back is in a cycle with it, not below it
-            var sourcesBelow = transitiveImportsBySource[upperSource].filter(function (importSource) {
-                return transitiveImportsBySource[importSource].indexOf(upperSource) < 0;
-            });
-            var level = 0;
-            sourcesBelow.forEach(function (sourceBelow) {
-                level = Math.max(level, getLevel(sourceBelow) + 1);
-            });
-            levelBySource[upperSource] = level;
-            return level;
-        };
-
         var sortedImports = (Config.sources[source].imports || []).slice();
         sortedImports.sort(function (importSource1, importSource2) {
-            var levelGap = getLevel(importSource1) - getLevel(importSource2);
+            var levelGap = self.getImportLevel(importSource1, transitiveImportsBySource, levelBySource) - self.getImportLevel(importSource2, transitiveImportsBySource, levelBySource);
             if (levelGap != 0) {
                 return levelGap;
             }
             return importSource1.localeCompare(importSource2);
         });
         return sortedImports;
+    };
+
+    // levelBySource: the levels already computed
+    self.getImportLevel = function (upperSource, transitiveImportsBySource, levelBySource) {
+        if (levelBySource[upperSource] !== undefined) {
+            return levelBySource[upperSource];
+        }
+        // an import that imports upperSource back is in a cycle with it, not below it
+        var sourcesBelow = transitiveImportsBySource[upperSource].filter(function (importSource) {
+            return transitiveImportsBySource[importSource].indexOf(upperSource) < 0;
+        });
+        var level = 0;
+        sourcesBelow.forEach(function (sourceBelow) {
+            level = Math.max(level, self.getImportLevel(sourceBelow, transitiveImportsBySource, levelBySource) + 1);
+        });
+        levelBySource[upperSource] = level;
+        return level;
+    };
+
+    // the error of a refused or unanswered ajax call, as a text for the user
+    self.getErrorText = function (error) {
+        if (typeof error == "string") {
+            return error;
+        }
+        var serverMessage = error.responseJSON ? error.responseJSON.error || error.responseJSON.message : null;
+        var errorText = serverMessage || error.responseText || error.statusText || "no answer from the server";
+        return errorText;
+    };
+
+    // a class label prefixed by the start of its source name, or by the whole name when another source of the mapping starts
+    // the same: sully-iof-2 and sully_table_schema would both be "sul"; mappingSource: the source the mapping is made for
+    self.getSourcePrefixedLabel = function (mappingSource, source, label) {
+        var shortPrefix = source.substring(0, 3);
+        var mappingSourceConfig = Config.sources[mappingSource] || {};
+        var mappingSources = [mappingSource].concat(mappingSourceConfig.imports || []);
+        var isShortPrefixShared = mappingSources.some((otherSource) => otherSource && otherSource != source && otherSource.startsWith(shortPrefix));
+        var sourcePrefix = isShortPrefixShared ? source : shortPrefix;
+        var classLabel = sourcePrefix + ":" + label;
+        return classLabel;
+    };
+
+    // rdf:type and rdfs:subClassOf, as MappingModeler draws them
+    self.classEdgeColor = "#00afef";
+
+    // the edge giving a table or a column its class, rdf:type, or a class its parent, rdfs:subClassOf
+    self.getClassEdge = function (fromId, classId, label, type) {
+        var classEdge = {
+            id: self.getRandomHexaId(5),
+            from: fromId,
+            label: label,
+            to: classId,
+            width: 3,
+            data: { type: type },
+            arrows: { to: { enabled: true, type: "arrow" } },
+            color: self.classEdgeColor,
+        };
+        return classEdge;
+    };
+
+    // beyond this the classes of an ontology no longer fit an AI call answered while the user waits
+    self.maxClassesPerOntology = 1000;
+    self.fullProbability = 100;
+
+    // a probability the AI is sure of is not shown
+    self.getProbabilityText = function (proposalOption) {
+        var probabilityText = proposalOption.probability < self.fullProbability ? " " + proposalOption.probability + " %" : "";
+        return probabilityText;
     };
 
     return self;

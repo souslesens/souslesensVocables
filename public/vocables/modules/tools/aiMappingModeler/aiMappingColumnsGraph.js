@@ -204,21 +204,6 @@ var AIMappingColumnsGraph = (function () {
         return columnNode;
     };
 
-    // the edge giving a column its class, rdf:type, or a class its parent, rdfs:subClassOf
-    self.getClassEdge = function (fromId, classId, label, type) {
-        var classEdge = {
-            id: common.getRandomHexaId(5),
-            from: fromId,
-            label: label,
-            to: classId,
-            width: 3,
-            data: { type: type },
-            arrows: { to: { enabled: true, type: "arrow" } },
-            color: "#00afef",
-        };
-        return classEdge;
-    };
-
     /**
      * Draws a new resource node in the Vis.js graph.
      * Positions the node dynamically and links it with existing nodes if necessary.
@@ -284,7 +269,7 @@ var AIMappingColumnsGraph = (function () {
                         type = "rdf:type";
                     }
 
-                    visjsData.edges.push(self.getClassEdge(self.currentGraphNode.id, newResource.id, label, type));
+                    visjsData.edges.push(common.getClassEdge(self.currentGraphNode.id, newResource.id, label, type));
 
                     //  self.updateCurrentGraphNode(visjsNode);
                     if (options.noSave) {

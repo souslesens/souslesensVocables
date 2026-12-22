@@ -1,3 +1,4 @@
+import common from "../../shared/common.js";
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_OWL from "../../sparqlProxies/sparql_OWL.js";
@@ -11,7 +12,6 @@ import Semantizer from "./semantizer.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
 import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
-import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
 
 /**
  * Step 5 of Semantizer: draws the domain ontology of the steps 1 to 4 and writes its classes and restrictions in the source.
@@ -38,7 +38,7 @@ var Semantizer_OntologyBuild = (function () {
             { title: "Most probable option taken", lines: ontologyPlanReport.mostProbableOptionLines },
             { title: "Left out", lines: ontologyPlanReport.notBuiltLines },
         ];
-        Semantizer_MappingBuild.appendReportLists(ontologyPanel, reportLists);
+        self.appendReportLists(ontologyPanel, reportLists);
         var writeButton = $("<button type='button' class='slsv-button-1'>").text("Write the ontology");
         var writeStatusDiv = $("<div>");
         // a relation with no property would be silently left out of the restrictions
@@ -444,7 +444,7 @@ var Semantizer_OntologyBuild = (function () {
     // or leading the error
     self.registerWrittenResource = function (error, createdIri, resourceLabel, resourceIriByLabel, writeReport, callbackEach) {
         if (error) {
-            return callbackEach(resourceLabel + ": " + Semantizer.getErrorText(error));
+            return callbackEach(resourceLabel + ": " + common.getErrorText(error));
         }
         resourceIriByLabel[resourceLabel] = createdIri;
         writeReport.createdResourceLabels.push(resourceLabel);
@@ -459,6 +459,18 @@ var Semantizer_OntologyBuild = (function () {
         }
         var classIri = plannedClass.classIri || resourceIriByLabel[classLabel] || null;
         return classIri;
+    };
+
+    // each { title, lines } as a folded list, skipped when empty
+    self.appendReportLists = function (reportContainer, reportLists) {
+        reportLists.forEach(function (reportList) {
+            if (reportList.lines.length == 0) {
+                return;
+            }
+            var listDetails = $("<details>").append($("<summary>").text(reportList.title + " (" + reportList.lines.length + ")"));
+            reportList.lines.forEach((line) => listDetails.append($("<div>").text("- " + line)));
+            reportContainer.append(listDetails);
+        });
     };
 
     return self;

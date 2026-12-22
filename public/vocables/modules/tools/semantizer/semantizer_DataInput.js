@@ -1,3 +1,4 @@
+import common from "../../shared/common.js";
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
 import DatabaseSchemaGraph from "../../graph/databaseSchemaGraph.js";
 import MappingModeler from "../mappingModeler/mappingModeler.js";
@@ -47,7 +48,7 @@ var Semantizer_DataInput = (function () {
                 if (error.status == 404) {
                     return callback(null, null);
                 }
-                callback("Mapping not read: " + Semantizer.getErrorText(error));
+                callback("Mapping not read: " + common.getErrorText(error));
             },
         });
     };
@@ -127,7 +128,7 @@ var Semantizer_DataInput = (function () {
                         self.addDataSourceToMappingAndOpen("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
                     },
                     error: function (error) {
-                        errorMessageDiv.text("SQL schema file not read: " + Semantizer.getErrorText(error));
+                        errorMessageDiv.text("SQL schema file not read: " + common.getErrorText(error));
                     },
                 });
             };
@@ -184,7 +185,7 @@ var Semantizer_DataInput = (function () {
                     }
                 },
                 error: function (saveError) {
-                    Semantizer.showHelpMessage("Data source not added to the mapping: " + Semantizer.getErrorText(saveError));
+                    Semantizer.showHelpMessage("Data source not added to the mapping: " + common.getErrorText(saveError));
                 },
             });
         });
@@ -273,7 +274,7 @@ var Semantizer_DataInput = (function () {
                 function (callbackSeries) {
                     Semantizer.requestProposals(databaseId, function (error, proposals) {
                         if (error) {
-                            return callbackSeries(Semantizer.getErrorText(error));
+                            return callbackSeries(common.getErrorText(error));
                         }
                         schemaDatabase.proposals = proposals;
                         callbackSeries();
@@ -352,7 +353,7 @@ var Semantizer_DataInput = (function () {
                 callback(null, databaseSchema);
             },
             error: function (error) {
-                callback(Semantizer.getErrorText(error));
+                callback(common.getErrorText(error));
             },
         });
     };

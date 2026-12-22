@@ -326,32 +326,12 @@ var Semantizer_GraphPopupMenu = (function () {
         });
     };
 
-    // the limit the AI Mapping Modeler applies to the upper ontologies it sends to the server
-    self.maxClassesPerOntology = 1000;
-    self.fullProbability = 100;
-
-    // a probability the model is sure of is not shown
-    self.getProbabilityText = function (proposalOption) {
-        var probabilityText = proposalOption.probability < self.fullProbability ? " " + proposalOption.probability + " %" : "";
-        return probabilityText;
-    };
-
-    // a label of the model, never read as html, with its definition on hover
-    self.getTreeNodeText = function (label, color, definition) {
-        var nodeSpan = $("<span>")
-            .css("color", color)
-            .attr("title", definition || "")
-            .text(label);
-        var nodeText = nodeSpan[0].outerHTML;
-        return nodeText;
-    };
-
     // the upper ontologies the proposals are classified in: the imports of the source small enough to be read whole
     self.getUpperOntologies = function () {
         var upperOntologies = [];
         common.getImportsSortedByAbstraction(Semantizer.currentSource).forEach(function (importSource) {
             var ontologyModel = Config.ontologiesVocabularyModels[importSource];
-            if (!Config.sources[importSource] || (ontologyModel && ontologyModel.classesCount > self.maxClassesPerOntology)) {
+            if (!Config.sources[importSource] || (ontologyModel && ontologyModel.classesCount > common.maxClassesPerOntology)) {
                 return;
             }
             upperOntologies.push(importSource);
@@ -390,7 +370,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.openTermChoiceTree = function (title, jstreeNodes, upperOntologies, termKind, treeOptions, fittingDirectionsByIri) {
         upperOntologies.forEach(function (upperOntology) {
-            jstreeNodes.push({ id: upperOntology, parent: "terms", text: self.getTreeNodeText(upperOntology, self.termChoiceTreeColor), data: {} });
+            jstreeNodes.push({ id: upperOntology, parent: "terms", text: JstreeWidget.getTreeNodeText(upperOntology, self.termChoiceTreeColor), data: {} });
             var ontologyModel = Config.ontologiesVocabularyModels[upperOntology];
             var termsByIri = ontologyModel && ontologyModel[termKind] ? ontologyModel[termKind] : {};
             var constraintsByPropertyIri = ontologyModel && ontologyModel.constraints ? ontologyModel.constraints : {};
@@ -410,7 +390,7 @@ var Semantizer_GraphPopupMenu = (function () {
                     // one IRI may be listed by several upper ontologies
                     id: upperOntology + "|" + term.id,
                     parent: upperOntology,
-                    text: self.getTreeNodeText(termText, self.termChoiceTreeColor),
+                    text: JstreeWidget.getTreeNodeText(termText, self.termChoiceTreeColor),
                     data: { termIri: term.id, isInverseOnly: isInverseOnly, fitsBothWays: fitsBothWays },
                 });
             });
@@ -466,17 +446,17 @@ var Semantizer_GraphPopupMenu = (function () {
             aiProposalTreeNodes.push({
                 id: "aiProposal|existingClass",
                 parent: "aiProposal",
-                text: self.getTreeNodeText(existingClassText, self.termChoiceTreeColor),
+                text: JstreeWidget.getTreeNodeText(existingClassText, self.termChoiceTreeColor),
                 data: { isExistingClass: true },
             });
         }
         var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
         parentOptions.forEach(function (parentOption, parentOptionIndex) {
-            var parentOptionText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + self.getProbabilityText(parentOption);
+            var parentOptionText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + common.getProbabilityText(parentOption);
             aiProposalTreeNodes.push({
                 id: "aiProposal|" + parentOptionIndex,
                 parent: "aiProposal",
-                text: self.getTreeNodeText(parentOptionText, self.termChoiceTreeColor, parentOption.definition),
+                text: JstreeWidget.getTreeNodeText(parentOptionText, self.termChoiceTreeColor, parentOption.definition),
                 data: { superClassId: parentOption.parentId },
             });
         });
@@ -569,11 +549,11 @@ var Semantizer_GraphPopupMenu = (function () {
                 Semantizer_Relations.getSuperClassAssumptionText(propertyOption) +
                 Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) +
                 (propertyOption.inverse ? " (inverse)" : "") +
-                self.getProbabilityText(propertyOption);
+                common.getProbabilityText(propertyOption);
             var aiProposalTreeNode = {
                 id: "aiProposal|" + propertyOptionIndex,
                 parent: "aiProposal",
-                text: self.getTreeNodeText(optionText, propertyColor, propertyOption.reason),
+                text: JstreeWidget.getTreeNodeText(optionText, propertyColor, propertyOption.reason),
                 data: { propertyIri: propertyOption.propertyIri },
             };
             return aiProposalTreeNode;

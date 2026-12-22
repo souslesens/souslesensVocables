@@ -15,7 +15,7 @@ socket.on("disconnect", () => {
 
 // the controller of the tool open, none before a tool is chosen
 var getCurrentToolController = function () {
-    var currentTool = Config.userTools[MainController.currentTool];
+    var currentTool = Config.userTools ? Config.userTools[MainController.currentTool] : null;
     var currentToolController = currentTool ? currentTool.controller : null;
     return currentToolController;
 };

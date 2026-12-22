@@ -1,3 +1,4 @@
+import common from "../../shared/common.js";
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
 import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
@@ -235,7 +236,7 @@ var Semantizer_Mapping = (function () {
         var datatypePropertyColor = LegendOverlayWidget.defaultColors.edge.DatatypeProperty;
         var columnLegendItem = Semantizer_Classes.getMappingGraphLegendItem("Column");
         var rowIndexLegendItem = Semantizer_Classes.getMappingGraphLegendItem("RowIndex");
-        var rdfTypeEdgeColor = Semantizer_Classes.classEdgeColor;
+        var rdfTypeEdgeColor = common.classEdgeColor;
         var identifierColumnsText = mappingCard.instance.identifierColumns.join(", ");
         var nodes = [];
         var edges = [];
@@ -343,7 +344,7 @@ var Semantizer_Mapping = (function () {
             nodes.push(tableNode);
             tableNodeXs.push(tableNode.x);
             legendKeys.add(hasIdentifierColumns || !isOwnTable ? "mappingColumn" : "rowIndex");
-            edges.push(Semantizer_Classes.getClassEdge(tableNodeId, classNodeId, "", "rdf:type"));
+            edges.push(common.getClassEdge(tableNodeId, classNodeId, "", "rdf:type"));
             nextX += layout.tableGap;
         });
         var classX = (tableNodeXs[0] + tableNodeXs[tableNodeXs.length - 1]) / 2;

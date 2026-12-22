@@ -917,7 +917,8 @@ const VisjsGraphClass = function (graphDiv, data, options) {
                 var node = self.data.nodes.get(button.attr("data-node-id"));
                 var nodePosition = node ? self.network.getPositions([node.id])[node.id] : null;
                 if (!nodePosition || node.hidden) {
-                    return button.hide();
+                    button.hide();
+                    return;
                 }
                 var labelWidth = VisjsGraphClass.getLabelWidth(node.label || "", buttonLayout.labelFont);
                 var buttonPosition = self.network.canvasToDOM({ x: nodePosition.x + labelWidth / 2 + buttonLayout.gap, y: nodePosition.y });
@@ -1800,8 +1801,12 @@ const VisjsGraphClass = function (graphDiv, data, options) {
  * @param {string} font - a canvas font, "14px arial,verdana,sans-serif"
  * @returns {number}
  */
+VisjsGraphClass.labelMeasureContext = null;
 VisjsGraphClass.getLabelWidth = function (label, font) {
-    var canvasContext = document.createElement("canvas").getContext("2d");
+    if (!VisjsGraphClass.labelMeasureContext) {
+        VisjsGraphClass.labelMeasureContext = document.createElement("canvas").getContext("2d");
+    }
+    var canvasContext = VisjsGraphClass.labelMeasureContext;
     canvasContext.font = font;
     var labelLines = label.split("\n");
     var lineWidths = labelLines.map((labelLine) => canvasContext.measureText(labelLine).width);

@@ -120,7 +120,7 @@ var Semantizer_MappingBuild = (function () {
                             callbackSeries();
                         },
                         error: function (saveError) {
-                            callbackSeries("Mapping not saved: " + Semantizer.getErrorText(saveError));
+                            callbackSeries("Mapping not saved: " + common.getErrorText(saveError));
                         },
                     });
                 },
@@ -408,7 +408,7 @@ var Semantizer_MappingBuild = (function () {
             level: 3,
             data: { id: classIri, label: classLabel, type: "Class", source: classSource },
         });
-        mappingGraph.edges.push(Semantizer_Classes.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
+        mappingGraph.edges.push(common.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
         return columnNode;
     };
 
@@ -473,24 +473,12 @@ var Semantizer_MappingBuild = (function () {
             { title: "Most probable option taken", lines: buildReport.mostProbableOptionLines },
             { title: "To do by hand in MappingModeler", lines: buildReport.notBuiltLines },
         ];
-        self.appendReportLists(reportDiv, reportLists);
+        Semantizer_OntologyBuild.appendReportLists(reportDiv, reportLists);
         var openMappingModelerButton = $("<button type='button' class='slsv-button-1'>").text("Open in MappingModeler");
         openMappingModelerButton.on("click", function () {
             MainController.onToolSelect("MappingModeler");
         });
         reportDiv.append(openMappingModelerButton);
-    };
-
-    // each { title, lines } as a folded list, skipped when empty
-    self.appendReportLists = function (reportContainer, reportLists) {
-        reportLists.forEach(function (reportList) {
-            if (reportList.lines.length == 0) {
-                return;
-            }
-            var listDetails = $("<details>").append($("<summary>").text(reportList.title + " (" + reportList.lines.length + ")"));
-            reportList.lines.forEach((line) => listDetails.append($("<div>").text("- " + line)));
-            reportContainer.append(listDetails);
-        });
     };
 
     return self;

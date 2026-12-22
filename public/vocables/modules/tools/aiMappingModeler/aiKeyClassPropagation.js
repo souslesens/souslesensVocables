@@ -1,5 +1,6 @@
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
+import common from "../../shared/common.js";
 import AIDataSourceManager from "./aiDataSourcesManager.js";
 import AIMappingColumnsGraph from "./aiMappingColumnsGraph.js";
 import AIMappingsDetails from "./aiMappingsDetails.js";
@@ -600,7 +601,7 @@ var AIKeyClassPropagation = (function () {
                 graphData.nodes.add(columnNode);
                 graphData.edges.add(AIMappingColumnsGraph.getTableColumnEdge(proposal.table, columnNode.id));
             }
-            graphData.edges.add(AIMappingColumnsGraph.getClassEdge(columnNode.id, propagation.classNode.id, "", "rdf:type"));
+            graphData.edges.add(common.getClassEdge(columnNode.id, propagation.classNode.id, "", "rdf:type"));
             if (proposal.isMainColumn) {
                 columnNode.data.isMainColumn = true;
                 delete columnNode.data.definedInColumn;

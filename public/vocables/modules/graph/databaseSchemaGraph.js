@@ -128,7 +128,7 @@ var DatabaseSchemaGraph = (function () {
     };
 
     // toolOptions, each optional: focusTable, the table centered instead of the most linked one; isFocusTableOnly, only it and
-    // the tables its keys join; mappedColumnsByTable, the columns the tool maps, per table; onTableClick(tableNode);
+    // the tables its keys join; getMappedColumnsByTable(), the columns the tool maps, per table; onTableClick(tableNode);
     // showSampleData(tableTreeNode), given a node shaped as a table of the data sources tree
     self.drawDatabaseSchema = function (schemaGraphDiv, dataSource, toolOptions) {
         self.currentDataSource = dataSource;
@@ -136,7 +136,7 @@ var DatabaseSchemaGraph = (function () {
         var focusTable = toolOptions.focusTable;
         var isFocusTableOnly = toolOptions.isFocusTableOnly;
         var proposals = dataSource.proposals || { foreignKeys: [], decidedSemantizer: null };
-        var mappedColumnsByTable = toolOptions.mappedColumnsByTable || {};
+        var mappedColumnsByTable = toolOptions.getMappedColumnsByTable ? toolOptions.getMappedColumnsByTable() : {};
 
         // a composite foreign key is one edge carrying all its column pairs
         var foreignKeyEdges = {};
@@ -291,7 +291,7 @@ var DatabaseSchemaGraph = (function () {
             // after the canvas of vis.js, which would cover a legend added before it
             LegendOverlayWidget.destroy(schemaGraphDiv);
             var legendNodes = [{ type: "table", label: "Table", color: self.tableColor.background, swatch: "box" }];
-            if (toolOptions.mappedColumnsByTable) {
+            if (toolOptions.getMappedColumnsByTable) {
                 legendNodes.push({ type: "mappedTable", label: "Mapped table, its mapped columns in green", color: self.mappedTableColor.background, swatch: "box" });
             }
             LegendOverlayWidget.render(schemaGraphDiv, {
@@ -452,7 +452,7 @@ var DatabaseSchemaGraph = (function () {
     // every column of the table with its key, its type and whether it is mapped; the AI reason of a key on hover
     self.showTableDetails = function () {
         var table = self.currentTableNode.id;
-        var mappedColumnsByTable = self.currentToolOptions.mappedColumnsByTable || {};
+        var mappedColumnsByTable = self.currentToolOptions.getMappedColumnsByTable ? self.currentToolOptions.getMappedColumnsByTable() : {};
         var mappedColumns = mappedColumnsByTable[table] || [];
         var columnsTable = $("<table style='border-collapse: collapse; font-family: " + self.fontFace + "'>");
         var headerRow = $("<tr>");

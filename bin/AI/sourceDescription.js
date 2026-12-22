@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import Ask from "../ask.js";
-import { getValidatedOntologyModelText, wellKnownPrefixes } from "./ontologyFromDb/ontologyModelText.js";
+import { getValidatedOntologyModelText, wellKnownPrefixes } from "./ontologyModelText.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const sourceDescriptionPromptPath = join(currentDirectory, "prompts/source_description.md");

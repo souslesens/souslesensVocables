@@ -1,5 +1,5 @@
-import BotEngineClass from "./_botEngineClass.js";
-import AIMappingColumnsGraph from "../tools/aiMappingModeler/aiMappingColumnsGraph.js";
+import BotEngineClass from "../../bots/_botEngineClass.js";
+import AIMappingColumnsGraph from "./aiMappingColumnsGraph.js";
 
 var AILookups_bot = (function () {
     var self = {};

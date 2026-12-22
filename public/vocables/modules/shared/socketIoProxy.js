@@ -1,9 +1,6 @@
 import KGcreator_run from "../tools/KGcreator/KGcreator_run.js";
 import MappingModeler from "../tools/mappingModeler/mappingModeler.js";
-import AIMappingModeler from "../tools/aiMappingModeler/aiMappingModeler.js";
-import AIDataSourceManager from "../tools/aiMappingModeler/aiDataSourcesManager.js";
 import Admin from "../tools/admin/admin.js";
-import Semantizer from "../tools/semantizer/semantizer.js";
 
 const socket = io();
 // client-side
@@ -16,23 +13,27 @@ socket.on("disconnect", () => {
     //  console.log(socket.id); // undefined
 });
 
+// the controller of the tool open, none before a tool is chosen
+var getCurrentToolController = function () {
+    var currentTool = Config.userTools[MainController.currentTool];
+    var currentToolController = currentTool ? currentTool.controller : null;
+    return currentToolController;
+};
+
 socket.on("KGbuilder", function (message) {
-    if (MainController.currentTool == "AIMappingModeler") {
-        AIMappingModeler.socketMessage(message);
+    var currentToolController = getCurrentToolController();
+    if (currentToolController && currentToolController.socketMessage) {
+        currentToolController.socketMessage(message);
         return;
     }
     MappingModeler.socketMessage(message);
 });
 
 socket.on("aiDatabaseAnalysis", function (databaseAnalysisStep) {
-    if (MainController.currentTool == "Semantizer") {
-        Semantizer.showDatabaseAnalysisStep(databaseAnalysisStep);
-        return;
+    var currentToolController = getCurrentToolController();
+    if (currentToolController && currentToolController.showDatabaseAnalysisStep) {
+        currentToolController.showDatabaseAnalysisStep(databaseAnalysisStep);
     }
-    if (databaseAnalysisStep.isFinished) {
-        return;
-    }
-    AIDataSourceManager.showKeyDetectionStep(databaseAnalysisStep);
 });
 
 socket.on("adminSnapshots", function (message) {

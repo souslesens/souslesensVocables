@@ -1,5 +1,4 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
-import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
 import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
@@ -344,7 +343,7 @@ var Semantizer_Mapping = (function () {
             nodes.push(tableNode);
             tableNodeXs.push(tableNode.x);
             legendKeys.add(hasIdentifierColumns || !isOwnTable ? "mappingColumn" : "rowIndex");
-            edges.push(AIMappingColumnsGraph.getClassEdge(tableNodeId, classNodeId, "", "rdf:type"));
+            edges.push(Semantizer_Classes.getClassEdge(tableNodeId, classNodeId, "", "rdf:type"));
             nextX += layout.tableGap;
         });
         var classX = (tableNodeXs[0] + tableNodeXs[tableNodeXs.length - 1]) / 2;

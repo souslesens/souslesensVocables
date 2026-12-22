@@ -1,4 +1,4 @@
-import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
+import DatabaseSchemaGraph from "../../graph/databaseSchemaGraph.js";
 
 /**
  * Step 4 of Semantizer: the card of one relation and the choice of its property.
@@ -102,7 +102,7 @@ var Semantizer_RelationCard = (function () {
             if (tableMultiplicity && referencedTableMultiplicity) {
                 var multiplicityOriginText = foreignKey.multiplicities ? "read in the schema" : "proposed by the AI";
                 var multiplicityText =
-                    AIDatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
+                    DatabaseSchemaGraph.getMultiplicityText(foreignKey.table, foreignKey.referencedTable, tableMultiplicity, referencedTableMultiplicity) + "\n(" + multiplicityOriginText + ")";
                 joinLine.attr("title", multiplicityText);
             }
             joinPanel.append(

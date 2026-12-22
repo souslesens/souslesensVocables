@@ -1,4 +1,4 @@
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+import Semantizer from "./semantizer.js";
 import ChatBotInterface from "../../shared/chatBotInterface.js";
 import ProgressStream from "../../shared/progressStream.js";
 
@@ -217,7 +217,7 @@ var SemantizerChat = (function () {
             contentType: "application/json",
             dataType: "json",
             error: function (error) {
-                UI.message("the conversation could not be saved: " + AIColumnClassSuggestion.getErrorText(error));
+                UI.message("the conversation could not be saved: " + Semantizer.getErrorText(error));
             },
         });
     };
@@ -246,7 +246,7 @@ var SemantizerChat = (function () {
                 ChatBotInterface.showHistoryMenu(historyItems);
             },
             error: function (error) {
-                UI.message(AIColumnClassSuggestion.getErrorText(error));
+                UI.message(Semantizer.getErrorText(error));
             },
         });
     };

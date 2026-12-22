@@ -4,8 +4,6 @@ import OntologyModels from "../../shared/ontologyModels.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_generic from "../../sparqlProxies/sparql_generic.js";
 import MappingColumnsGraph from "../mappingModeler/mappingColumnsGraph.js";
-import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import Semantizer from "./semantizer.js";
 import Semantizer_DataInput from "./semantizer_DataInput.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
@@ -122,7 +120,7 @@ var Semantizer_MappingBuild = (function () {
                             callbackSeries();
                         },
                         error: function (saveError) {
-                            callbackSeries("Mapping not saved: " + AIColumnClassSuggestion.getErrorText(saveError));
+                            callbackSeries("Mapping not saved: " + Semantizer.getErrorText(saveError));
                         },
                     });
                 },
@@ -410,7 +408,7 @@ var Semantizer_MappingBuild = (function () {
             level: 3,
             data: { id: classIri, label: classLabel, type: "Class", source: classSource },
         });
-        mappingGraph.edges.push(AIMappingColumnsGraph.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
+        mappingGraph.edges.push(Semantizer_Classes.getClassEdge(columnNode.id, classIri, "", "rdf:type"));
         return columnNode;
     };
 

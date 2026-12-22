@@ -1,7 +1,6 @@
 import Export from "../../shared/export.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
-import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+import MappingModeler from "../mappingModeler/mappingModeler.js";
 import SemantizerChat from "./semantizerChat.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 import Semantizer_MappingBuild from "./semantizer_MappingBuild.js";
@@ -133,7 +132,7 @@ var Semantizer = (function () {
                 $("#semantizer_deleteAllButton").on("click", self.deleteSemantizer);
                 Semantizer_DataInput.loadMappingDataSources(function (error) {
                     if (error) {
-                        return self.showHelpMessage("Mapping of " + self.currentSource + " not read: " + AIColumnClassSuggestion.getErrorText(error));
+                        return self.showHelpMessage("Mapping of " + self.currentSource + " not read: " + self.getErrorText(error));
                     }
                     Semantizer_DataInput.loadDataSourcesJstree();
                     var databaseIds = Object.keys(self.databaseSources);
@@ -342,7 +341,7 @@ var Semantizer = (function () {
             databaseId,
             function (error) {
                 if (error) {
-                    return MainController.errorAlert(AIColumnClassSuggestion.getErrorText(error));
+                    return MainController.errorAlert(self.getErrorText(error));
                 }
                 Semantizer_DataInput.openDatabase(databaseId);
                 self.showAiWaitStep("Everything deleted on " + databaseName + ", the AI starts again");
@@ -371,7 +370,7 @@ var Semantizer = (function () {
                 }
             },
             error: function (error) {
-                var preparationError = AIColumnClassSuggestion.getErrorText(error);
+                var preparationError = self.getErrorText(error);
                 self.endAiWait("Preparation failed: " + preparationError);
                 if (callback) {
                     callback(preparationError);
@@ -400,7 +399,7 @@ var Semantizer = (function () {
     self.readProposals = function (databaseId) {
         self.requestProposals(databaseId, function (error, proposals) {
             if (error) {
-                return self.showHelpMessage("Proposals of the database not read: " + AIColumnClassSuggestion.getErrorText(error));
+                return self.showHelpMessage("Proposals of the database not read: " + self.getErrorText(error));
             }
             // another database was opened meanwhile
             if (self.currentDatabaseId != databaseId) {
@@ -444,7 +443,7 @@ var Semantizer = (function () {
                 return;
             }
             if (error) {
-                return UI.message(CommonBotFunctions.escapeHtml("Relations proposed again, not read: " + AIColumnClassSuggestion.getErrorText(error)));
+                return UI.message(CommonBotFunctions.escapeHtml("Relations proposed again, not read: " + self.getErrorText(error)));
             }
             self.replaceStepProposals("links", proposals.decidedSemantizer);
             UI.message(CommonBotFunctions.escapeHtml(linksProposedAgainText));
@@ -468,7 +467,7 @@ var Semantizer = (function () {
     };
 
     self.showAiWaitMessage = function () {
-        var elapsedTime = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
+        var elapsedTime = MappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
         UI.message(CommonBotFunctions.escapeHtml(self.aiWaitMessage.stepText + ", elapsed time " + elapsedTime));
     };
 
@@ -622,7 +621,7 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 self.endAiWait("");
-                self.showHelpMessage("The " + workflowStep.entryNoun + " are not proposed: " + AIColumnClassSuggestion.getErrorText(error));
+                self.showHelpMessage("The " + workflowStep.entryNoun + " are not proposed: " + self.getErrorText(error));
             },
         });
     };
@@ -631,7 +630,7 @@ var Semantizer = (function () {
         var workflowStep = self.workflowSteps[self.currentStepIndex];
         // proposals drawn at the end of an operation, not on a change of step
         if (self.aiWaitMessage.startTime) {
-            var totalDuration = AIMappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
+            var totalDuration = MappingModeler.formatDuration(Date.now() - self.aiWaitMessage.startTime);
             self.endAiWait(workflowStep.label + " proposed in " + totalDuration);
         }
         var helpPanel = $("<div class='semantizer-panel'>");
@@ -732,7 +731,7 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 cardButtons.prop("disabled", false);
-                MainController.errorAlert(AIColumnClassSuggestion.getErrorText(error));
+                MainController.errorAlert(self.getErrorText(error));
             },
         });
     };
@@ -750,6 +749,16 @@ var Semantizer = (function () {
             isChosenInLinks: Boolean(decision.isChosenInLinks),
         };
         self.changeProposalByHand("apply_decision", decideInput, callback);
+    };
+
+    // the Semantizer calls set no timeout, an error is a refusal of the server or no answer at all
+    self.getErrorText = function (error) {
+        if (typeof error == "string") {
+            return error;
+        }
+        var serverMessage = error.responseJSON ? error.responseJSON.error || error.responseJSON.message : null;
+        var errorText = serverMessage || error.responseText || error.statusText || "no answer from the server";
+        return errorText;
     };
 
     // the option of highest probability; equal ones are told apart by getTieBreakValue, never by the order of the answer

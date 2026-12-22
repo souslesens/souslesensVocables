@@ -1,8 +1,8 @@
 import JstreeWidget from "../../uiWidgets/jstreeWidget.js";
-import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
-import AIDataSourceManager from "../aiMappingModeler/aiDataSourcesManager.js";
-import AIDatabaseSchemaGraph from "../aiMappingModeler/aiDatabaseSchemaGraph.js";
+import DatabaseSchemaGraph from "../../graph/databaseSchemaGraph.js";
+import MappingModeler from "../mappingModeler/mappingModeler.js";
+import DataSourceManager from "../mappingModeler/dataSourcesManager.js";
+import Semantizer from "./semantizer.js";
 import SemantizerChat from "./semantizerChat.js";
 
 /**
@@ -47,7 +47,7 @@ var Semantizer_DataInput = (function () {
                 if (error.status == 404) {
                     return callback(null, null);
                 }
-                callback("Mapping not read: " + AIColumnClassSuggestion.getErrorText(error));
+                callback("Mapping not read: " + Semantizer.getErrorText(error));
             },
         });
     };
@@ -127,7 +127,7 @@ var Semantizer_DataInput = (function () {
                         self.addDataSourceToMappingAndOpen("databaseSources", savedSchemaFile.id, { name: savedSchemaFile.name, schemaFile: savedSchemaFile.schemaFile });
                     },
                     error: function (error) {
-                        errorMessageDiv.text("SQL schema file not read: " + AIColumnClassSuggestion.getErrorText(error));
+                        errorMessageDiv.text("SQL schema file not read: " + Semantizer.getErrorText(error));
                     },
                 });
             };
@@ -184,7 +184,7 @@ var Semantizer_DataInput = (function () {
                     }
                 },
                 error: function (saveError) {
-                    Semantizer.showHelpMessage("Data source not added to the mapping: " + AIColumnClassSuggestion.getErrorText(saveError));
+                    Semantizer.showHelpMessage("Data source not added to the mapping: " + Semantizer.getErrorText(saveError));
                 },
             });
         });
@@ -254,13 +254,7 @@ var Semantizer_DataInput = (function () {
         });
     };
 
-    // AIMappingModeler empties that config when it opens
-    self.setAiDataSourceManagerConfig = function (currentDataSource) {
-        AIDataSourceManager.currentSlsvSource = Semantizer.currentSource;
-        AIDataSourceManager.currentConfig = { csvSources: self.csvSources, currentDataSource: currentDataSource };
-    };
-
-    // the schema graph of the AI Mapping Modeler in a dialog: the tables, their declared keys and the keys the AI found;
+    // the schema graph in a dialog: the tables, their declared keys and the keys the AI found;
     // focusTableName centers it, isFocusTableOnly keeps that table and the tables its keys join, over the dialog opened
     self.showDatabaseSchema = function (databaseId, focusTableName, isFocusTableOnly) {
         var schemaDatabase = { id: databaseId, schemaFile: Semantizer.databaseSources[databaseId].schemaFile, tables: null, columnTypes: null, proposals: null };
@@ -279,7 +273,7 @@ var Semantizer_DataInput = (function () {
                 function (callbackSeries) {
                     Semantizer.requestProposals(databaseId, function (error, proposals) {
                         if (error) {
-                            return callbackSeries(AIColumnClassSuggestion.getErrorText(error));
+                            return callbackSeries(Semantizer.getErrorText(error));
                         }
                         schemaDatabase.proposals = proposals;
                         callbackSeries();
@@ -293,24 +287,24 @@ var Semantizer_DataInput = (function () {
                 if (focusTableName && !schemaDatabase.tables[focusTableName]) {
                     return UI.message("No table " + focusTableName + " in the database");
                 }
-                self.setAiDataSourceManagerConfig(schemaDatabase);
                 var schemaDialogDivId = isFocusTableOnly ? "smallDialogDiv" : "mainDialogDiv";
                 var schemaGraphDivId = isFocusTableOnly ? "semantizer_tableSchemaGraphDiv" : "semantizer_schemaGraphDiv";
                 var schemaGraphSizeStyle = isFocusTableOnly ? "width: 60vw; height: 60vh" : "width: 90vw; height: 80vh";
                 $("#" + schemaDialogDivId).html("<div id='" + schemaGraphDivId + "' style='" + schemaGraphSizeStyle + "'></div>");
                 var schemaTitle = isFocusTableOnly ? "Table " + focusTableName + " and its keys" : "Schema of " + Semantizer.getDatabaseName(databaseId);
                 UI.openDialog(schemaDialogDivId, { title: schemaTitle });
-                AIDatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, focusTableName, isFocusTableOnly);
+                var toolOptions = { focusTable: focusTableName, isFocusTableOnly: isFocusTableOnly, showSampleData: self.showSampleData };
+                DatabaseSchemaGraph.drawDatabaseSchema(schemaGraphDivId, schemaDatabase, toolOptions);
             },
         );
     };
 
-    // tableOrCsvTreeNode: a table of a database or a CSV file of the tree
+    // tableOrCsvTreeNode: a table of a database, its parent, or a CSV file of the tree; MappingModeler reads the CSV files
+    // of its own config, loaded again when it opens
     self.showSampleData = function (tableOrCsvTreeNode) {
-        // the schema dialog may still be open, reading its sample rows from the database it set
-        var schemaDialogDatabase = AIDataSourceManager.currentConfig && AIDataSourceManager.currentConfig.currentDataSource;
-        self.setAiDataSourceManagerConfig(schemaDialogDatabase);
-        AIMappingModeler.showSampleData(tableOrCsvTreeNode);
+        DataSourceManager.currentSlsvSource = Semantizer.currentSource;
+        DataSourceManager.currentConfig = { csvSources: self.csvSources };
+        MappingModeler.showSampleData(tableOrCsvTreeNode);
     };
 
     self.openDatabase = function (databaseId) {
@@ -358,7 +352,7 @@ var Semantizer_DataInput = (function () {
                 callback(null, databaseSchema);
             },
             error: function (error) {
-                callback(AIColumnClassSuggestion.getErrorText(error));
+                callback(Semantizer.getErrorText(error));
             },
         });
     };

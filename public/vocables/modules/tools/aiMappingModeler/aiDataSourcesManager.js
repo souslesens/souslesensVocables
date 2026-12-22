@@ -3,6 +3,7 @@ import AIMappingModeler from "./aiMappingModeler.js";
 import AIUIcontroller from "./aiUiController.js";
 import AIMappingColumnsGraph from "./aiMappingColumnsGraph.js";
 import AIDatabaseSchemaGraph from "./aiDatabaseSchemaGraph.js";
+import DatabaseSchemaGraph from "../../graph/databaseSchemaGraph.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
 
@@ -433,60 +434,19 @@ var AIDataSourceManager = (function () {
     // between two readings of the keys while the AI detects the ones the schema does not declare
     self.keyDetectionPollDelay = 15000;
 
-    // the keys the AI found in the data for this column, those the user deleted left out: { primaryKey, foreignKey }, each
-    // null when it found none
+    // the key helpers of the schema graph, on the data source open in this tool
     self.getColumnProposedKeys = function (table, column) {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        var decidedSemantizer = proposals ? proposals.decidedSemantizer : null;
-        if (!decidedSemantizer) {
-            return { primaryKey: null, foreignKey: null };
-        }
-        var primaryKey = decidedSemantizer.primaryKeys.find(function (aiPrimaryKey) {
-            return aiPrimaryKey.table == table && aiPrimaryKey.columns.indexOf(column) > -1;
-        });
-        var foreignKey = decidedSemantizer.foreignKeys.find(function (aiForeignKey) {
-            return aiForeignKey.table == table && aiForeignKey.column == column;
-        });
-        var columnProposedKeys = { primaryKey: primaryKey || null, foreignKey: foreignKey || null };
+        var columnProposedKeys = DatabaseSchemaGraph.getColumnProposedKeys(self.currentConfig.currentDataSource, table, column);
         return columnProposedKeys;
     };
 
-    // "PK", "FK", "AI PK", "AI FK" and their combinations, or "" for a column outside every key, a csv column, or keys not read
     self.getColumnKeyText = function (table, column) {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals) {
-            return "";
-        }
-        var isColumnKey = function (keyColumn) {
-            return keyColumn.table_name == table && keyColumn.column_name == column;
-        };
-        var columnProposedKeys = self.getColumnProposedKeys(table, column);
-        var keyKinds = [];
-        if (proposals.primaryKeys.some(isColumnKey)) {
-            keyKinds.push("PK");
-        } else if (columnProposedKeys.primaryKey) {
-            keyKinds.push("AI PK");
-        }
-        if (proposals.foreignKeys.some(isColumnKey)) {
-            keyKinds.push("FK");
-        } else if (columnProposedKeys.foreignKey) {
-            keyKinds.push("AI FK");
-        }
-        var columnKeyText = keyKinds.join(" ");
+        var columnKeyText = DatabaseSchemaGraph.getColumnKeyText(self.currentConfig.currentDataSource, table, column);
         return columnKeyText;
     };
 
-    // why the AI holds the column a key, shown on hover; "" when it found no key on it
     self.getColumnAiKeyReason = function (table, column) {
-        var columnProposedKeys = self.getColumnProposedKeys(table, column);
-        var reasonTexts = [];
-        if (columnProposedKeys.primaryKey) {
-            reasonTexts.push("AI PK: " + columnProposedKeys.primaryKey.reason);
-        }
-        if (columnProposedKeys.foreignKey) {
-            reasonTexts.push("AI FK -> " + columnProposedKeys.foreignKey.referencedTable + "." + columnProposedKeys.foreignKey.referencedColumn + ": " + columnProposedKeys.foreignKey.reason);
-        }
-        var columnAiKeyReason = reasonTexts.join("\n");
+        var columnAiKeyReason = DatabaseSchemaGraph.getColumnAiKeyReason(self.currentConfig.currentDataSource, table, column);
         return columnAiKeyReason;
     };
 
@@ -534,18 +494,8 @@ var AIDataSourceManager = (function () {
         return isUndecided;
     };
 
-    // a declared foreign key wins over the one the AI found on the same column, as in the column tree
     self.getUndeclaredAiForeignKeys = function () {
-        var proposals = self.currentConfig.currentDataSource ? self.currentConfig.currentDataSource.proposals : null;
-        if (!proposals || !proposals.decidedSemantizer) {
-            return [];
-        }
-        var undeclaredAiForeignKeys = proposals.decidedSemantizer.foreignKeys.filter(function (aiForeignKey) {
-            var isDeclared = proposals.foreignKeys.some(function (foreignKey) {
-                return foreignKey.table_name == aiForeignKey.table && foreignKey.column_name == aiForeignKey.column;
-            });
-            return !isDeclared;
-        });
+        var undeclaredAiForeignKeys = DatabaseSchemaGraph.getUndeclaredAiForeignKeys(self.currentConfig.currentDataSource);
         return undeclaredAiForeignKeys;
     };
 

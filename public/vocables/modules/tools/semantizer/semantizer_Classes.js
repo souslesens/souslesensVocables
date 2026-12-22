@@ -1,6 +1,6 @@
 import VisjsGraphClass from "../../graph/VisjsGraphClass.js";
-import AIMappingModeler from "../aiMappingModeler/aiMappingModeler.js";
-import AIMappingColumnsGraph from "../aiMappingModeler/aiMappingColumnsGraph.js";
+import common from "../../shared/common.js";
+import MappingModeler from "../mappingModeler/mappingModeler.js";
 import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 
 /**
@@ -15,9 +15,19 @@ var Semantizer_Classes = (function () {
     // selectedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
-    // a class the server found in none of the upper ontologies keeps its bare label
+    // a class the server found in none of the upper ontologies keeps its bare label; the prefix is the start of the source
+    // name, or the whole name when another source of the mapping starts the same: sully-iof-2 and sully_table_schema would
+    // both be "sul"
     self.getSourcePrefixedLabel = function (source, label) {
-        var classLabel = source ? AIMappingModeler.getClassLabelInTool(source, label) : label;
+        if (!source) {
+            return label;
+        }
+        var shortPrefix = source.substring(0, 3);
+        var currentSourceConfig = Config.sources[Semantizer.currentSource] || {};
+        var mappingSources = [Semantizer.currentSource].concat(currentSourceConfig.imports || []);
+        var isShortPrefixShared = mappingSources.some((mappingSource) => mappingSource && mappingSource != source && mappingSource.startsWith(shortPrefix));
+        var sourcePrefix = isShortPrefixShared ? source : shortPrefix;
+        var classLabel = sourcePrefix + ":" + label;
         return classLabel;
     };
 
@@ -26,6 +36,21 @@ var Semantizer_Classes = (function () {
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
     // rdf:type and rdfs:subClassOf, as MappingModeler draws them
     self.classEdgeColor = "#00afef";
+
+    // the edge giving a table or a column its class, rdf:type, or a class its parent, rdfs:subClassOf
+    self.getClassEdge = function (fromId, classId, label, type) {
+        var classEdge = {
+            id: common.getRandomHexaId(5),
+            from: fromId,
+            label: label,
+            to: classId,
+            width: 3,
+            data: { type: type },
+            arrows: { to: { enabled: true, type: "arrow" } },
+            color: self.classEdgeColor,
+        };
+        return classEdge;
+    };
 
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
@@ -89,7 +114,7 @@ var Semantizer_Classes = (function () {
 
     // the nodes look as the mapping graph draws a column and a class
     self.getMappingGraphLegendItem = function (nodeType) {
-        var legendItem = AIMappingModeler.legendItemsArray.find((legendItemOfMapping) => legendItemOfMapping.label == nodeType);
+        var legendItem = MappingModeler.legendItemsArray.find((legendItemOfMapping) => legendItemOfMapping.label == nodeType);
         return legendItem;
     };
 
@@ -203,7 +228,7 @@ var Semantizer_Classes = (function () {
                 borderWidth: isExistingClass ? 3 : 1,
                 data: { label: classNodeLabel, proposalId: proposalItem.id },
             });
-            edges.push(AIMappingColumnsGraph.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
+            edges.push(self.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
             parentOptions.forEach(function (parentOption, parentOptionIndex) {
                 var superClassNodeId = classNodeId + "|" + parentOption.parentId;
@@ -221,7 +246,7 @@ var Semantizer_Classes = (function () {
                 var isAppliedSuperClass = decision.superClassId == parentOption.parentId;
                 legendKeys.add("upperClass");
                 legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
-                var superClassOptionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
+                var superClassOptionEdge = self.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
                 superClassOptionEdge.dashes = !isAppliedSuperClass;
                 superClassOptionEdge.data.hoverText = [parentOption.definition, parentOption.impact].join("\n");
                 edges.push(superClassOptionEdge);
@@ -241,7 +266,7 @@ var Semantizer_Classes = (function () {
                     y: -400,
                     data: { label: localSuperClassLabel },
                 });
-                edges.push(AIMappingColumnsGraph.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
+                edges.push(self.getClassEdge(superClassNodeId, localSuperClassNodeId, "", "rdfs:subClassOf"));
             });
         });
 

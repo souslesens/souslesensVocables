@@ -1,4 +1,4 @@
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
+import Semantizer from "./semantizer.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 
 /**
@@ -646,7 +646,7 @@ var Semantizer_MappingCard = (function () {
                 callback(null, result.propertyByIri);
             },
             error: function (error) {
-                callback(AIColumnClassSuggestion.getErrorText(error));
+                callback(Semantizer.getErrorText(error));
             },
         });
     };

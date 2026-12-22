@@ -3,7 +3,6 @@ import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import Sparql_OWL from "../../sparqlProxies/sparql_OWL.js";
 import Sparql_proxy from "../../sparqlProxies/sparql_proxy.js";
 import Lineage_createResource from "../lineage/lineage_createResource.js";
-import AIColumnClassSuggestion from "../aiMappingModeler/aiColumnClassSuggestion.js";
 import Lineage_createRelation from "../lineage/lineage_createRelation.js";
 import Lineage_decoration from "../lineage/lineage_decoration.js";
 import Lineage_sources from "../lineage/lineage_sources.js";
@@ -445,7 +444,7 @@ var Semantizer_OntologyBuild = (function () {
     // or leading the error
     self.registerWrittenResource = function (error, createdIri, resourceLabel, resourceIriByLabel, writeReport, callbackEach) {
         if (error) {
-            return callbackEach(resourceLabel + ": " + AIColumnClassSuggestion.getErrorText(error));
+            return callbackEach(resourceLabel + ": " + Semantizer.getErrorText(error));
         }
         resourceIriByLabel[resourceLabel] = createdIri;
         writeReport.createdResourceLabels.push(resourceLabel);

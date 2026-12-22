@@ -17,6 +17,8 @@ import AIMappingsDetails from "./aiMappingsDetails.js";
 import Sparql_common from "../../sparqlProxies/sparql_common.js";
 import AIDataSourceManager from "./aiDataSourcesManager.js";
 import AIUIcontroller from "./aiUiController.js";
+import AIMappingModeler_bot from "./aiMappingModeler_bot.js";
+import "./aiMappingModeler_lookups_bot.js";
 import PlantUmlTransformer from "../../graph/plantUmlTransformer.js";
 import aiMappingModeler from "./aiMappingModeler.js";
 import aiMappingColumnsGraph from "./aiMappingColumnsGraph.js";
@@ -1898,6 +1900,14 @@ var AIMappingModeler = (function () {
             return seconds + "s";
         }
         return minutes + "m " + seconds + "s";
+    };
+
+    // the steps of the key detection; its end is read by the polling of setTableKeys
+    self.showDatabaseAnalysisStep = function (databaseAnalysisStep) {
+        if (databaseAnalysisStep.isFinished) {
+            return;
+        }
+        AIDataSourceManager.showKeyDetectionStep(databaseAnalysisStep);
     };
 
     self.socketMessage = function (message) {

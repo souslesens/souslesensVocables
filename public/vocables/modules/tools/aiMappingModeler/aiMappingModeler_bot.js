@@ -1,7 +1,7 @@
-import BotEngineClass from "./_botEngineClass.js";
-import CommonBotFunctions from "./_commonBotFunctions.js";
-import CreateResource_bot from "./createResource_bot.js";
-import AIMappingsDetails from "../tools/aiMappingModeler/aiMappingsDetails.js";
+import BotEngineClass from "../../bots/_botEngineClass.js";
+import CommonBotFunctions from "../../bots/_commonBotFunctions.js";
+import CreateResource_bot from "../../bots/createResource_bot.js";
+import AIMappingsDetails from "./aiMappingsDetails.js";
 
 var AIMappingModeler_bot = (function () {
     var self = {};

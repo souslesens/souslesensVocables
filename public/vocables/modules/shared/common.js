@@ -1127,6 +1127,61 @@ str = str.replace(/%2F/gm, "/");*/
         return string.charAt(0).toUpperCase() + string.slice(1);
     };
 
+    self.getTransitiveImports = function (source) {
+        var transitiveImports = [];
+        var sourcesToWalk = [source];
+        while (sourcesToWalk.length > 0) {
+            var walkedSource = sourcesToWalk.pop();
+            // an import outside the user's profile is listed but not walked
+            var walkedSourceConfig = Config.sources[walkedSource];
+            var imports = (walkedSourceConfig && walkedSourceConfig.imports) || [];
+            imports.forEach(function (importSource) {
+                if (transitiveImports.indexOf(importSource) < 0) {
+                    transitiveImports.push(importSource);
+                    sourcesToWalk.push(importSource);
+                }
+            });
+        }
+        return transitiveImports;
+    };
+
+    // same order as the sls-virtual-db-creator plugin, a submodule the tools cannot depend on:
+    // direct imports, most abstract first, a source sits one level above the deepest source it imports
+    self.getImportsSortedByAbstraction = function (source) {
+        var transitiveImportsBySource = {};
+        transitiveImportsBySource[source] = self.getTransitiveImports(source);
+        transitiveImportsBySource[source].forEach(function (importSource) {
+            transitiveImportsBySource[importSource] = self.getTransitiveImports(importSource);
+        });
+
+        var levelBySource = {};
+        var getLevel = function (upperSource) {
+            if (levelBySource[upperSource] !== undefined) {
+                return levelBySource[upperSource];
+            }
+            // an import that imports upperSource back is in a cycle with it, not below it
+            var sourcesBelow = transitiveImportsBySource[upperSource].filter(function (importSource) {
+                return transitiveImportsBySource[importSource].indexOf(upperSource) < 0;
+            });
+            var level = 0;
+            sourcesBelow.forEach(function (sourceBelow) {
+                level = Math.max(level, getLevel(sourceBelow) + 1);
+            });
+            levelBySource[upperSource] = level;
+            return level;
+        };
+
+        var sortedImports = (Config.sources[source].imports || []).slice();
+        sortedImports.sort(function (importSource1, importSource2) {
+            var levelGap = getLevel(importSource1) - getLevel(importSource2);
+            if (levelGap != 0) {
+                return levelGap;
+            }
+            return importSource1.localeCompare(importSource2);
+        });
+        return sortedImports;
+    };
+
     return self;
 })();
 

@@ -18,8 +18,6 @@ const bracketedIriRegex = /<((?:https?|nodeID):[^>\s]+)>/g;
 const indent = "    ";
 const lineBreakRegex = /\s*[\r\n]+\s*/g;
 const annotationLocalNameRegex = /[^/#]+$/;
-// the namespace of the markers Sparql_generic.getSourceTaxonomy puts above a class with several named superclasses or in a loop
-const taxonomyAnomalyNamespace = "http://souslesens.org/anomaly/";
 
 // the prefixed name of an IRI, its namespace getting a prefix the first time it is met
 function getPrefixedName(iri, prefixes, prefixesByNamespace, usedPrefixes) {
@@ -59,101 +57,6 @@ function getTermEntry(termIri, label, valuesByFieldLabel) {
 
 function bracketIri(iri) {
     return iri ? ["<" + iri + ">"] : [];
-}
-
-// depth first on the parents of the Lineage tree; the branches of an ontology hang under classes written for an ontology above it
-function getTreeOrderedClassIris(enrichedModel, writtenTerms) {
-    const modelClassIris = Object.keys(enrichedModel.classes);
-    const unwrittenClassIris = modelClassIris.filter((classIri) => !writtenTerms.has(classIri));
-    const writtenTermList = [...writtenTerms];
-    const getSortLabel = (classIri) => enrichedModel.classes[classIri].label || classIri;
-    const compareByLabel = (leftIri, rightIri) => getSortLabel(leftIri).localeCompare(getSortLabel(rightIri)) || leftIri.localeCompare(rightIri);
-
-    const childIrisByParent = {};
-    const branchRankByTop = {};
-    for (const classIri of unwrittenClassIris) {
-        const parents = enrichedModel.classes[classIri].parents;
-        // parents[0] is the source label
-        const directParent = parents.length > 1 ? parents[parents.length - 1] : null;
-        if (enrichedModel.classes[directParent] && !writtenTerms.has(directParent)) {
-            if (!childIrisByParent[directParent]) {
-                childIrisByParent[directParent] = [];
-            }
-            childIrisByParent[directParent].push(classIri);
-            continue;
-        }
-        const isUnderAnomaly = Boolean(directParent) && directParent.startsWith(taxonomyAnomalyNamespace);
-        // a root, or a class whose parent no ontology of the text holds, ranks -1, before every written class
-        branchRankByTop[classIri] = isUnderAnomaly ? writtenTermList.length : writtenTermList.indexOf(directParent);
-    }
-    const branchTopIris = Object.keys(branchRankByTop);
-    branchTopIris.sort((leftIri, rightIri) => branchRankByTop[leftIri] - branchRankByTop[rightIri] || compareByLabel(leftIri, rightIri));
-
-    const orderedClassIris = [];
-    const addBranch = function (classIri) {
-        orderedClassIris.push(classIri);
-        const childIris = childIrisByParent[classIri] || [];
-        childIris.sort(compareByLabel);
-        childIris.forEach(addBranch);
-    };
-    branchTopIris.forEach(addBranch);
-    return orderedClassIris;
-}
-
-// a term imported by several ontologies is written under the first
-function getUnwrittenClassEntries(enrichedModel, writtenTerms) {
-    const classEntries = [];
-    const orderedClassIris = getTreeOrderedClassIris(enrichedModel, writtenTerms);
-    for (const classIri of orderedClassIris) {
-        writtenTerms.add(classIri);
-        const ontologyClass = enrichedModel.classes[classIri];
-        classEntries.push(
-            getTermEntry(classIri, ontologyClass.label, [
-                ["Definition", ontologyClass.definitions],
-                ["Example", ontologyClass.examples],
-                ["SubClassOf", ontologyClass.axioms.subClassOf],
-                ["EquivalentTo", ontologyClass.axioms.equivalentTo],
-                ["DisjointWith", ontologyClass.axioms.disjointWith],
-                ["DisjointUnionOf", ontologyClass.axioms.disjointUnionOf],
-            ]),
-        );
-    }
-    return classEntries;
-}
-
-// the enriched model of each upper ontology, most abstract first, as compact text: IRIs as prefixed names,
-// a term imported by several of them written under the first, with the prefixes it uses
-async function getUpperOntologyModelText(upperOntologies, userContext) {
-    const writtenTerms = new Set();
-    let modelText = "";
-    for (const upperOntology of upperOntologies) {
-        const enrichedModel = await getEnrichedOntologyModel(upperOntology, userContext);
-        const classEntries = getUnwrittenClassEntries(enrichedModel, writtenTerms);
-        const propertyEntries = [];
-        const sortedPropertyIris = Object.keys(enrichedModel.properties).sort();
-        for (const propertyIri of sortedPropertyIris) {
-            if (writtenTerms.has(propertyIri)) {
-                continue;
-            }
-            writtenTerms.add(propertyIri);
-            const property = enrichedModel.properties[propertyIri];
-            const constraint = enrichedModel.constraints[propertyIri] || {};
-            propertyEntries.push(
-                getTermEntry(propertyIri, property.label, [
-                    ["Definition", property.definitions],
-                    ["Example", property.examples],
-                    ["Domain", bracketIri(constraint.domain)],
-                    ["Range", bracketIri(constraint.range)],
-                    ["InverseOf", bracketIri(property.inverseProp)],
-                    ["SubPropertyOf", bracketIri(property.superProp)],
-                ]),
-            );
-        }
-        modelText +=
-            "\n## " + upperOntology + " (graph " + enrichedModel.graphUri + ")\n\n### Classes\n\n" + classEntries.join("\n") + "\n\n### Object properties\n\n" + propertyEntries.join("\n") + "\n";
-    }
-    const prefixedModel = getPrefixedModelText(modelText, {});
-    return prefixedModel;
 }
 
 // the bracketed IRIs of a model text as prefixed names, and the prefixes they use; a declared prefix named like a well-known one is not used
@@ -205,23 +108,6 @@ async function getLocalAnnotationValues(graphUri, localAnnotationIris, userConte
         Object.values(termValuesByAnnotation).forEach((annotationValues) => annotationValues.sort());
     }
     return valuesByAnnotationByTerm;
-}
-
-// the classes alone of each upper ontology, with what it takes to read back an answer naming one of them
-async function getUpperOntologyClassesText(upperOntologies, userContext) {
-    const writtenTerms = new Set();
-    const classLabelByIri = {};
-    let modelText = "";
-    for (const upperOntology of upperOntologies) {
-        const enrichedModel = await getEnrichedOntologyModel(upperOntology, userContext);
-        const classEntries = getUnwrittenClassEntries(enrichedModel, writtenTerms);
-        for (const [classIri, ontologyClass] of Object.entries(enrichedModel.classes)) {
-            classLabelByIri[classIri] = ontologyClass.label || classIri;
-        }
-        modelText += "\n## " + upperOntology + "\n\n" + classEntries.join("\n") + "\n";
-    }
-    const prefixedModel = getPrefixedModelText(modelText, {});
-    return { text: prefixedModel.text, prefixes: prefixedModel.prefixes, classLabelByIri: classLabelByIri };
 }
 
 // an expression the Manchester conversion left as an anonymous node
@@ -281,7 +167,7 @@ function getCompactedDefinitions(definitions, compaction) {
     return compactedDefinitions;
 }
 
-// read from the graph, whatever answer format produced the version and whatever was edited in it since; each compaction option is off by default
+// read from the graph; each compaction option is off by default
 async function getValidatedOntologyModelText(tboxSource, termNamespace, termPrefix, userContext, compaction = {}) {
     const enrichedModel = await getEnrichedOntologyModel(tboxSource, userContext);
     if (!enrichedModel) {
@@ -368,4 +254,4 @@ async function getValidatedOntologyModelText(tboxSource, termNamespace, termPref
     return { text: prefixedModel.text, prefixes: prefixedModel.prefixes, classLabelByIri: classLabelByIri, datatypePropertyIris: datatypePropertyIris };
 }
 
-export { wellKnownPrefixes, getDatatypePropertyIris, getUpperOntologyModelText, getUpperOntologyClassesText, getValidatedOntologyModelText };
+export { wellKnownPrefixes, getValidatedOntologyModelText };

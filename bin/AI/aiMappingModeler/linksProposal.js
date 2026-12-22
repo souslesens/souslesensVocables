@@ -33,7 +33,7 @@ import { readFittingPropertiesByClassPair } from "./columnRestrictionSuggestion.
 import { getDecidedSemantizer, getDecidedClassLabel, getDecidedReading, getClassIds, getIds, assignIds, getStepItems } from "./semantizerView.js";
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
-const eventsPromptPath = join(currentDirectory, "prompts/events_proposal.md");
+const orchestrationsPromptPath = join(currentDirectory, "prompts/orchestrations_proposal.md");
 const linkPropertiesPromptPath = join(currentDirectory, "prompts/link_properties.md");
 // per combination of superclasses the ends of a link may take
 const maxPropertyOptions = 3;
@@ -77,20 +77,20 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataView, co
 // the tables and columns carrying each class of step 3: an explicit one keeps the existing tables, one listed for a class
 // of steps 1 and 2 included; a table two associations claim goes to neither and is named in contestedTables; an implicit
 // one keeps the columns of a table of a class. A class carried by nothing stays, marked hasNoData, with no link
-function attachEventSupports(eventClasses, answeredEvents, columnsByTable, classTables) {
+function attachOrchestrationSupports(orchestrationClasses, answeredOrchestrations, columnsByTable, classTables) {
     const tablesHeldByClasses = new Set();
     Object.values(classTables).forEach(function (classTablesOfSource) {
         classTablesOfSource.forEach((table) => tablesHeldByClasses.add(table));
     });
-    const writtenTablesByEvent = {};
+    const writtenTablesByOrchestration = {};
     const claimCountByTable = {};
-    eventClasses.forEach(function (eventClass) {
-        const answeredEvent = answeredEvents.find((candidateEvent) => readText(candidateEvent?.label).toLowerCase() == eventClass.label.toLowerCase());
-        const writtenTables = (Array.isArray(answeredEvent?.tables) ? answeredEvent.tables : []).map((tableName) => String(tableName || "").trim());
+    orchestrationClasses.forEach(function (orchestrationClass) {
+        const answeredOrchestration = answeredOrchestrations.find((candidateOrchestration) => readText(candidateOrchestration?.label).toLowerCase() == orchestrationClass.label.toLowerCase());
+        const writtenTables = (Array.isArray(answeredOrchestration?.tables) ? answeredOrchestration.tables : []).map((tableName) => String(tableName || "").trim());
         const existingTables = writtenTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
-        writtenTablesByEvent[eventClass.label] = existingTables;
+        writtenTablesByOrchestration[orchestrationClass.label] = existingTables;
         existingTables.forEach((tableName) => (claimCountByTable[tableName] = (claimCountByTable[tableName] || 0) + 1));
-        const writtenColumns = Array.isArray(answeredEvent?.columns) ? answeredEvent.columns : [];
+        const writtenColumns = Array.isArray(answeredOrchestration?.columns) ? answeredOrchestration.columns : [];
         const columns = [];
         writtenColumns.forEach(function (tableColumn) {
             const trimmedTableColumn = String(tableColumn || "").trim();
@@ -100,27 +100,27 @@ function attachEventSupports(eventClasses, answeredEvents, columnsByTable, class
                 columns.push(tableName + "." + columnName);
             }
         });
-        eventClass.columns = columns;
-        const answeredJoins = Array.isArray(answeredEvent?.joins) ? answeredEvent.joins : [];
+        orchestrationClass.columns = columns;
+        const answeredJoins = Array.isArray(answeredOrchestration?.joins) ? answeredOrchestration.joins : [];
         const joins = answeredJoins.map(readText);
-        eventClass.joins = joins.filter(Boolean);
+        orchestrationClass.joins = joins.filter(Boolean);
     });
-    eventClasses.forEach(function (eventClass) {
-        const existingTables = writtenTablesByEvent[eventClass.label];
+    orchestrationClasses.forEach(function (orchestrationClass) {
+        const existingTables = writtenTablesByOrchestration[orchestrationClass.label];
         const tables = existingTables.filter((tableName) => claimCountByTable[tableName] == 1);
         const contestedTables = existingTables.filter((tableName) => claimCountByTable[tableName] > 1);
         if (tables.length > 0) {
-            eventClass.tables = tables;
-            delete eventClass.columns;
+            orchestrationClass.tables = tables;
+            delete orchestrationClass.columns;
         } else {
-            delete eventClass.tables;
+            delete orchestrationClass.tables;
         }
-        if (!eventClass.tables && eventClass.columns.length == 0) {
-            delete eventClass.columns;
-            eventClass.hasNoData = true;
+        if (!orchestrationClass.tables && orchestrationClass.columns.length == 0) {
+            delete orchestrationClass.columns;
+            orchestrationClass.hasNoData = true;
         }
         if (contestedTables.length > 0) {
-            eventClass.contestedTables = contestedTables;
+            orchestrationClass.contestedTables = contestedTables;
         }
     });
 }
@@ -153,12 +153,12 @@ function getForeignKeyGroups(schema, proposedKeys) {
     return Object.values(keyGroups);
 }
 
-function getNewLink(linkId, fromClass, toClass, viaEvent) {
+function getNewLink(linkId, fromClass, toClass, viaOrchestration) {
     const link = {
         id: linkId,
         fromClass: fromClass,
         toClass: toClass,
-        viaEvent: viaEvent,
+        viaOrchestration: viaOrchestration,
         foreignKey: null,
         rowColumns: null,
         sameRowTable: null,
@@ -173,8 +173,9 @@ function getNewLink(linkId, fromClass, toClass, viaEvent) {
 }
 
 // one link per foreign key between the classes of its tables, named by the class label as every class. An implicit
-// association takes the foreign keys among its columns. viaEvent names the association entry, removed with it
-function computeLinks(schema, decidedSemantizer, eventsView) {
+// association takes the foreign keys among its columns. viaOrchestration names the orchestration class entry, removed
+// with it
+function computeLinks(schema, decidedSemantizer, orchestrationsView) {
     const classesByTable = {};
     const mainClassesByTable = {};
     const addTableClass = function (table, tableClass, isMainTable) {
@@ -188,30 +189,30 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
     const associationMainTables = new Set();
     const associationTables = new Set();
     const classCountByTable = {};
-    eventsView.eventClasses.forEach(function (eventClass) {
-        if (eventClass.tables) {
-            associationMainTables.add(eventClass.tables[0]);
+    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+        if (orchestrationClass.tables) {
+            associationMainTables.add(orchestrationClass.tables[0]);
         }
-        (eventClass.tables || []).forEach(function (table) {
+        (orchestrationClass.tables || []).forEach(function (table) {
             associationTables.add(table);
             classCountByTable[table] = (classCountByTable[table] || 0) + 1;
         });
     });
-    Object.values(eventsView.classTables).forEach(function (tables) {
+    Object.values(orchestrationsView.classTables).forEach(function (tables) {
         tables.forEach((table) => (classCountByTable[table] = (classCountByTable[table] || 0) + 1));
     });
     // a class with no table of its own, as a work center listed with the equipment and location tables naming it in a
     // column, is only named in their rows: main table of none
     const classesWithOwnTable = new Set();
-    Object.entries(eventsView.classTables).forEach(function ([classLabel, tables]) {
+    Object.entries(orchestrationsView.classTables).forEach(function ([classLabel, tables]) {
         if (tables.some((table) => classCountByTable[table] == 1)) {
             classesWithOwnTable.add(classLabel);
         }
     });
-    Object.entries(eventsView.classTables).forEach(function ([classLabel, tables]) {
+    Object.entries(orchestrationsView.classTables).forEach(function ([classLabel, tables]) {
         tables.forEach(function (table, tableIndex) {
             const isMainTable = tableIndex == 0 && classesWithOwnTable.has(classLabel) && !associationMainTables.has(table);
-            addTableClass(table, { label: classLabel, eventLabel: null }, isMainTable);
+            addTableClass(table, { label: classLabel, orchestrationLabel: null }, isMainTable);
         });
     });
     // a table no such class lists first, as a navigator export listed last by the functional location, goes to the
@@ -225,11 +226,11 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
             mainClassesByTable[table] = ownerClasses;
         }
     });
-    const implicitEventByColumn = {};
-    eventsView.eventClasses.forEach(function (eventClass) {
-        const eventTableClass = { label: getDecidedClassLabel(eventClass, eventsView), eventLabel: eventClass.label };
-        (eventClass.tables || []).forEach((table, tableIndex) => addTableClass(table, eventTableClass, tableIndex == 0));
-        (eventClass.columns || []).forEach((tableColumn) => (implicitEventByColumn[tableColumn] = eventTableClass));
+    const implicitOrchestrationByColumn = {};
+    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+        const orchestrationTableClass = { label: getDecidedClassLabel(orchestrationClass, orchestrationsView), orchestrationLabel: orchestrationClass.label };
+        (orchestrationClass.tables || []).forEach((table, tableIndex) => addTableClass(table, orchestrationTableClass, tableIndex == 0));
+        (orchestrationClass.columns || []).forEach((tableColumn) => (implicitOrchestrationByColumn[tableColumn] = orchestrationTableClass));
     });
     // a key names a row, so the class whose main table it is; each class of a table main for none
     const getRowClasses = function (table) {
@@ -239,8 +240,8 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
     const multiplicitiesByForeignKey = getDeclaredKeyMultiplicities(schema);
     const links = [];
     getForeignKeyGroups(schema, decidedSemantizer).forEach(function (keyGroup) {
-        const implicitEvent = implicitEventByColumn[keyGroup.table + "." + keyGroup.columns[0]];
-        const fromClasses = implicitEvent ? [implicitEvent] : getRowClasses(keyGroup.table);
+        const implicitOrchestration = implicitOrchestrationByColumn[keyGroup.table + "." + keyGroup.columns[0]];
+        const fromClasses = implicitOrchestration ? [implicitOrchestration] : getRowClasses(keyGroup.table);
         const toClasses = getRowClasses(keyGroup.referencedTable);
         const isSharedKey = fromClasses.length > 1 || toClasses.length > 1;
         const foreignKeyId = keyGroup.table + ".(" + keyGroup.columns.join(", ") + ")->" + keyGroup.referencedTable + ".(" + keyGroup.referencedColumns.join(", ") + ")";
@@ -252,7 +253,7 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
                     return;
                 }
                 const linkId = isSharedKey ? foreignKeyId + " " + fromClass.label + "->" + toClass.label : foreignKeyId;
-                const link = getNewLink(linkId, fromClass.label, toClass.label, fromClass.eventLabel || toClass.eventLabel);
+                const link = getNewLink(linkId, fromClass.label, toClass.label, fromClass.orchestrationLabel || toClass.orchestrationLabel);
                 link.foreignKey = {
                     table: keyGroup.table,
                     columns: keyGroup.columns,
@@ -265,18 +266,18 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
             });
         });
     });
-    eventsView.eventClasses.forEach(function (eventClass) {
-        const columnsByEventTable = {};
-        (eventClass.columns || []).forEach(function (tableColumn) {
+    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+        const columnsByOrchestrationTable = {};
+        (orchestrationClass.columns || []).forEach(function (tableColumn) {
             const tableName = tableColumn.split(".")[0];
-            columnsByEventTable[tableName] = (columnsByEventTable[tableName] || []).concat([tableColumn]);
+            columnsByOrchestrationTable[tableName] = (columnsByOrchestrationTable[tableName] || []).concat([tableColumn]);
         });
         // an association read in several tables of one class gives one link per table
-        const isEventInSeveralTables = Object.keys(columnsByEventTable).length > 1;
-        Object.entries(columnsByEventTable).forEach(function ([tableName, rowColumns]) {
+        const isOrchestrationInSeveralTables = Object.keys(columnsByOrchestrationTable).length > 1;
+        Object.entries(columnsByOrchestrationTable).forEach(function ([tableName, rowColumns]) {
             getRowClasses(tableName).forEach(function (rowClass) {
-                const eventLinkId = eventClass.label + "->" + rowClass.label + (isEventInSeveralTables ? " (" + tableName + ")" : "");
-                const link = getNewLink(eventLinkId, getDecidedClassLabel(eventClass, eventsView), rowClass.label, eventClass.label);
+                const orchestrationLinkId = orchestrationClass.label + "->" + rowClass.label + (isOrchestrationInSeveralTables ? " (" + tableName + ")" : "");
+                const link = getNewLink(orchestrationLinkId, getDecidedClassLabel(orchestrationClass, orchestrationsView), rowClass.label, orchestrationClass.label);
                 link.rowColumns = rowColumns;
                 links.push(link);
             });
@@ -296,7 +297,7 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
                 if (keyJoinedPairs.has(table + "|" + mainClass.label + "|" + otherClass.label)) {
                     return;
                 }
-                const link = getNewLink(table + " row " + mainClass.label + "->" + otherClass.label, mainClass.label, otherClass.label, mainClass.eventLabel || otherClass.eventLabel);
+                const link = getNewLink(table + " row " + mainClass.label + "->" + otherClass.label, mainClass.label, otherClass.label, mainClass.orchestrationLabel || otherClass.orchestrationLabel);
                 link.sameRowTable = table;
                 links.push(link);
             });
@@ -305,15 +306,15 @@ function computeLinks(schema, decidedSemantizer, eventsView) {
     return links;
 }
 
-// a link the view names by class labels as the semantizer stores it: its classes and its event by id, without the id
-// computeLinks gave it, its own given when stored
+// a link the view names by class labels as the semantizer stores it: its classes and its orchestration class by id,
+// without the id computeLinks gave it, its own given when stored
 function toStoredLink(link, classIds) {
-    const { id: _computedId, fromClass, toClass, viaEvent, decision: _decision, ...linkFields } = link;
+    const { id: _computedId, fromClass, toClass, viaOrchestration, decision: _decision, ...linkFields } = link;
     const storedLink = {
         ...linkFields,
         fromClassId: classIds.classIdByLabel[fromClass],
         toClassId: classIds.classIdByLabel[toClass],
-        viaEventId: viaEvent ? classIds.eventIdByLabel[viaEvent] : null,
+        viaOrchestrationId: viaOrchestration ? classIds.orchestrationIdByLabel[viaOrchestration] : null,
         propertyOptions: link.propertyOptions.map((option) => toStoredLinkOption(option, classIds.classIdByLabel)),
     };
     return storedLink;
@@ -650,7 +651,16 @@ async function proposeLinkProperties(links, classAnchors, domain, preparedSource
         return propertyText;
     };
     const linkLines = links.map(function (link, linkIndex) {
-        const linkLine = "Link " + (linkIndex + 1) + ": " + link.fromClass + " -> " + link.toClass + (link.viaEvent ? ", participation in " + link.viaEvent : "") + ", " + describeLinkEvidence(link);
+        const linkLine =
+            "Link " +
+            (linkIndex + 1) +
+            ": " +
+            link.fromClass +
+            " -> " +
+            link.toClass +
+            (link.viaOrchestration ? ", participation in " + link.viaOrchestration : "") +
+            ", " +
+            describeLinkEvidence(link);
         const anchorLines = [classAnchors.anchorTexts[link.fromClass], classAnchors.anchorTexts[link.toClass]].filter(Boolean);
         linkAlternatives[linkIndex].forEach(function (alternative, alternativeIndex) {
             const allowedProperties = allowedByLink[linkIndex][getAssumptionKey(alternative.assumptions)];
@@ -702,9 +712,9 @@ function getClassStepViews(decidedSemantizer) {
 }
 
 // { decidedSemantizer, droppedLinksText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
-// 2, then the event, process and association classes of the business joining them, explicit or implicit, read and
-// classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
-async function generateEventProposals(source, databaseId, userInfo, tellStep) {
+// 2, then the orchestration classes of the business joining them (events, processes, relationships), explicit or
+// implicit, read and classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
+async function generateOrchestrationProposals(source, databaseId, userInfo, tellStep) {
     const decidedSemantizer = getDecidedSemantizer((await getDatabaseAnalysis(source, databaseId)).semantizer);
     const classStepViews = getClassStepViews(decidedSemantizer);
     if (classStepViews.error) {
@@ -720,8 +730,8 @@ async function generateEventProposals(source, databaseId, userInfo, tellStep) {
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const domain = masterDataView.domain;
     const changeLogLines = describedMasterData.changeLogLines.concat(describedCoreReferenceData.changeLogLines);
-    const eventsPrompt =
-        readFileSync(eventsPromptPath, "utf8") +
+    const orchestrationsPrompt =
+        readFileSync(orchestrationsPromptPath, "utf8") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Master data\n\n" +
@@ -733,14 +743,14 @@ async function generateEventProposals(source, databaseId, userInfo, tellStep) {
         "\n\n# Database\n\n" +
         describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
     getProposalPhaseStep(tellStep, 1)("the model names the tables of the classes and the associations, about a minute");
-    const eventsAnswer = await askKeyModel(eventsPrompt);
-    if (eventsAnswer.error) {
-        return { error: eventsAnswer.error };
+    const orchestrationsAnswer = await askKeyModel(orchestrationsPrompt);
+    if (orchestrationsAnswer.error) {
+        return { error: orchestrationsAnswer.error };
     }
-    const classTables = readClassTables(eventsAnswer.answer?.classTables, columnsByTable, masterDataView, coreReferenceDataView);
-    const answeredEvents = Array.isArray(eventsAnswer.answer?.eventClasses) ? eventsAnswer.answer.eventClasses : [];
-    const eventClasses = await readProposedItems(answeredEvents, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getProposalPhaseStep(tellStep, 2));
-    attachEventSupports(eventClasses, answeredEvents, columnsByTable, classTables);
+    const classTables = readClassTables(orchestrationsAnswer.answer?.classTables, columnsByTable, masterDataView, coreReferenceDataView);
+    const answeredOrchestrations = Array.isArray(orchestrationsAnswer.answer?.orchestrationClasses) ? orchestrationsAnswer.answer.orchestrationClasses : [];
+    const orchestrationClasses = await readProposedItems(answeredOrchestrations, connection, databaseModel.getClientDriver(database.driver), columnsByTable, getProposalPhaseStep(tellStep, 2));
+    attachOrchestrationSupports(orchestrationClasses, answeredOrchestrations, columnsByTable, classTables);
     const tablesByClassId = {};
     [masterDataView, coreReferenceDataView].forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
@@ -750,17 +760,17 @@ async function generateEventProposals(source, databaseId, userInfo, tellStep) {
             }
         });
     });
-    const eventsProposal = { items: eventClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: semantizerModelId, proposedAt: new Date().toISOString() };
-    if (eventClasses.length > 0) {
-        await layOutReadings(eventClasses, domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
+    const orchestrationsProposal = { items: orchestrationClasses, classificationByClass: {}, tablesByClassId: tablesByClassId, model: semantizerModelId, proposedAt: new Date().toISOString() };
+    if (orchestrationClasses.length > 0) {
+        await layOutReadings(orchestrationClasses, domain, connection, databaseModel.getClientDriver(database.driver), getProposalPhaseStep(tellStep, 3));
         const decidedClasses = describedMasterData.decidedClasses.concat(describedCoreReferenceData.decidedClasses);
-        const classified = await classifyClasses(source, domain, eventClasses, decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
+        const classified = await classifyClasses(source, domain, orchestrationClasses, decidedClasses, preparedSource, getProposalPhaseStep(tellStep, 4));
         if (classified.error) {
             return { error: classified.error };
         }
-        eventsProposal.classificationByClass = classified.classificationByLabel;
+        orchestrationsProposal.classificationByClass = classified.classificationByLabel;
     }
-    const proposedAgain = await saveStepProposedAgain(source, databaseId, "events", eventsProposal, schema);
+    const proposedAgain = await saveStepProposedAgain(source, databaseId, "orchestrations", orchestrationsProposal, schema);
     return proposedAgain;
 }
 
@@ -773,8 +783,8 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
     if (classStepViews.error) {
         return classStepViews;
     }
-    const eventsView = decidedSemantizer.events;
-    if (!eventsView) {
+    const orchestrationsView = decidedSemantizer.orchestrations;
+    if (!orchestrationsView) {
         return { error: "the associations of this database are not proposed" };
     }
     const preparedSource = await getPreparedSource(source);
@@ -782,8 +792,8 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
         return { error: getNotPreparedError(source) };
     }
     const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
-    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, eventsView];
-    const links = computeLinks(schema, decidedSemantizer, eventsView);
+    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, orchestrationsView];
+    const links = computeLinks(schema, decidedSemantizer, orchestrationsView);
     const userContext = { user: userInfo, userSources: userSources };
     const propertiesError = await proposeLinkProperties(links, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);
     if (propertiesError) {
@@ -800,10 +810,10 @@ async function generateLinkProposals(source, databaseId, userInfo, userSources, 
 // the relations of the AI touching a decided class whose options were not proposed under its superclass, its own or one
 // the user chose, with every superclass the other end may take. A relation added by hand keeps the options of its user
 function getLinksToProposeAgain(decidedSemantizer, classLabel) {
-    if (!decidedSemantizer.links || !decidedSemantizer.events) {
+    if (!decidedSemantizer.links || !decidedSemantizer.orchestrations) {
         return [];
     }
-    const upperClassesByClass = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events]).upperClassesByClass;
+    const upperClassesByClass = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations]).upperClassesByClass;
     const upperClasses = upperClassesByClass[classLabel] || [];
     const isDecided = upperClasses.length == 1 && !upperClasses[0].superClass;
     if (!isDecided) {
@@ -850,7 +860,7 @@ async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds
     if (!preparedSource) {
         return { error: getNotPreparedError(source) };
     }
-    const classAnchors = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events]);
+    const classAnchors = describeClassAnchors([decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations]);
     console.log("semantizer: relations of " + classLabel + " sent to the model again: " + linkIds.join(", "));
     // nothing waits on the progress lines of a change by hand
     const propertiesError = await proposeLinkProperties(links, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, function () {});
@@ -863,7 +873,11 @@ async function proposeAndWriteLinksAgain(source, databaseId, classLabel, linkIds
         if (currentDecidedSemantizer.links?.proposedAt != decidedSemantizer.links.proposedAt) {
             return null;
         }
-        const currentUpperClassesByClass = describeClassAnchors([currentDecidedSemantizer.masterData, currentDecidedSemantizer.coreReferenceData, currentDecidedSemantizer.events]).upperClassesByClass;
+        const currentUpperClassesByClass = describeClassAnchors([
+            currentDecidedSemantizer.masterData,
+            currentDecidedSemantizer.coreReferenceData,
+            currentDecidedSemantizer.orchestrations,
+        ]).upperClassesByClass;
         // a relation whose end took another superclass meanwhile was proposed on superclasses gone
         const unchangedLinks = links.filter((link) =>
             [link.fromClass, link.toClass].every((linkClass) => JSON.stringify(currentUpperClassesByClass[linkClass]) == JSON.stringify(classAnchors.upperClassesByClass[linkClass])),
@@ -957,7 +971,7 @@ function getOptionAssumptions(option) {
 }
 
 export {
-    generateEventProposals,
+    generateOrchestrationProposals,
     generateLinkProposals,
     getClassStepViews,
     toStoredLink,

@@ -31,5 +31,5 @@ Evidence query
 
 Answer
 Write one JSON object and nothing else, no code fence. Reason in one short English sentence, citing the names, comments or keys it rests on and why the business runs its work with the class.
-{"classTables":[{"class":"...","tables":["..."]}],"eventClasses":[{"label":"...","definition":"...","reason":"...","joins":["..."],"tables":["..."],"columns":["table.column"],"evidenceQuery":{"purpose":"...","sql":"SELECT ..."}}]}
+{"classTables":[{"class":"...","tables":["..."]}],"orchestrationClasses":[{"label":"...","definition":"...","reason":"...","joins":["..."],"tables":["..."],"columns":["table.column"],"evidenceQuery":{"purpose":"...","sql":"SELECT ..."}}]}
 class and joins name classes exactly as given. tables or columns, never both empty. The evidenceQuery field only when the schema leaves open what a row denotes.

@@ -306,8 +306,8 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     if (classStepViews.error) {
         return classStepViews;
     }
-    const eventsView = decidedSemantizer.events;
-    if (!eventsView) {
+    const orchestrationsView = decidedSemantizer.orchestrations;
+    if (!orchestrationsView) {
         return { error: "the associations of this database are not proposed" };
     }
     const preparedSource = await getPreparedSource(source);
@@ -316,8 +316,8 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     }
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, eventsView];
-    const { mappedClasses } = getMappedClasses(classStepViews, eventsView);
+    const classStepViewList = [classStepViews.masterData, classStepViews.coreReferenceData, orchestrationsView];
+    const { mappedClasses } = getMappedClasses(classStepViews, orchestrationsView);
     const links = decidedSemantizer.links?.links || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
         const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);

@@ -1258,7 +1258,7 @@ async function addLink(semantizer, decidedSemantizer, changeInput, databaseSchem
     const link = {
         fromClass: fromClass,
         toClass: toClass,
-        viaEvent: null,
+        viaOrchestration: null,
         foreignKey: null,
         rowColumns: null,
         sameRowTable: null,
@@ -1318,7 +1318,7 @@ function recomputeLinks(semantizer, schema) {
     const linksProposal = semantizer.aiProposals.links;
     const decidedSemantizer = getDecidedSemantizer(semantizer);
     const classIds = getClassIds(decidedSemantizer);
-    const computedLinks = computeLinks(schema, decidedSemantizer, decidedSemantizer.events);
+    const computedLinks = computeLinks(schema, decidedSemantizer, decidedSemantizer.orchestrations);
     const storedComputedLinks = computedLinks.map((computedLink) => toStoredLink(computedLink, classIds));
     const linkByIdentity = {};
     linksProposal.items.forEach((link) => (linkByIdentity[getLinkIdentityKey(link)] = link));
@@ -1359,7 +1359,7 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
         droppedLinksText = "relations added by hand dropped, one of their classes is gone: " + orphanLinkTexts.join(", ");
     }
     const isClassStep = classSteps.includes(step);
-    if (isClassStep && semantizer.aiProposals.links && semantizer.aiProposals.events) {
+    if (isClassStep && semantizer.aiProposals.links && semantizer.aiProposals.orchestrations) {
         recomputeLinks(semantizer, schema);
     }
     return droppedLinksText;
@@ -1388,7 +1388,7 @@ function findLinkOption(link, optionReference) {
 // upper ontologies, empty when the link touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
 async function readAllowedAssumption(decidedSemantizer, link, propertyIri, isInverse, preparedSource, source, userContext) {
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events].filter((classStepView) => classStepView);
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations].filter((classStepView) => classStepView);
     const classAnchors = describeClassAnchors(classStepViews);
     const { linkAlternatives, allowedByLink } = await readAllowedLinkProperties([link], classAnchors.upperClassesByClass, preparedSource, source, userContext);
     const allowedAlternative = linkAlternatives[0].find((alternative) => isLinkOptionAllowed(allowedByLink[0], propertyIri, isInverse, alternative.assumptions));
@@ -1567,7 +1567,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
             }
         }
         const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
-        if (isTablesChange && semantizer.aiProposals.links && semantizer.aiProposals.events) {
+        if (isTablesChange && semantizer.aiProposals.links && semantizer.aiProposals.orchestrations) {
             changed.summary += "; " + recomputeLinks(semantizer, databaseSchema.schema).linksText;
         }
         semantizer.changeLog.push({

@@ -2,11 +2,11 @@
 // decided view: the shape the pages, the prompts and the chat read, each step with the user's decisions applied
 
 // the steps by their key in aiProposals, userAdditions and the decided view, in their order
-const proposalSteps = ["masterData", "coreReferenceData", "events", "links", "mapping"];
+const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"];
 // the steps whose items are classes, in their order
-const classSteps = ["masterData", "coreReferenceData", "events"];
-const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", events: "eventClasses" };
-const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", events: "e" };
+const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
+const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", orchestrations: "orchestrationClasses" };
+const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
 // what the user made, in a list of the AI or of his own
 const userIdPrefix = "u";
 
@@ -97,9 +97,9 @@ function withoutDecision(proposedItem) {
     return itemWithoutDecision;
 }
 
-// the entries of a step view: the master data of step 1, the core reference data of step 2, the event classes of step 3
+// the entries of a step view: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
 function getStepItems(stepView) {
-    const stepItems = stepView.masterData || stepView.coreReferenceData || stepView.eventClasses;
+    const stepItems = stepView.masterData || stepView.coreReferenceData || stepView.orchestrationClasses;
     return stepItems;
 }
 
@@ -246,10 +246,10 @@ function getDecidedClassStep(step, semantizer) {
     return stepView;
 }
 
-// the current class label of each class id of steps 1 to 3, and the entry label of each event id
+// the current class label of each class id of steps 1 to 3, and the entry label of each orchestration class id
 function getClassLabels(decidedSemantizer) {
     const classLabelById = {};
-    const eventLabelById = {};
+    const orchestrationLabelById = {};
     classSteps.forEach(function (step) {
         const stepView = decidedSemantizer[step];
         if (!stepView) {
@@ -257,33 +257,33 @@ function getClassLabels(decidedSemantizer) {
         }
         getStepItems(stepView).forEach(function (proposalItem) {
             classLabelById[proposalItem.id] = getDecidedClassLabel(proposalItem, stepView);
-            if (step == "events") {
-                eventLabelById[proposalItem.id] = proposalItem.label;
+            if (step == "orchestrations") {
+                orchestrationLabelById[proposalItem.id] = proposalItem.label;
             }
         });
     });
-    return { classLabelById, eventLabelById };
+    return { classLabelById, orchestrationLabelById };
 }
 
-// the id of each class label of steps 1 to 3, the first entry holding it, and of each event label: what a link or a
-// mapping computed on the labels of the view is stored with
+// the id of each class label of steps 1 to 3, the first entry holding it, and of each orchestration class label: what a
+// link or a mapping computed on the labels of the view is stored with
 function getClassIds(decidedSemantizer) {
-    const { classLabelById, eventLabelById } = getClassLabels(decidedSemantizer);
+    const { classLabelById, orchestrationLabelById } = getClassLabels(decidedSemantizer);
     const classIdByLabel = {};
-    const eventIdByLabel = {};
+    const orchestrationIdByLabel = {};
     Object.entries(classLabelById).forEach(function ([classId, classLabel]) {
         if (!classIdByLabel[classLabel]) {
             classIdByLabel[classLabel] = classId;
         }
     });
-    Object.entries(eventLabelById).forEach(([eventId, eventLabel]) => (eventIdByLabel[eventLabel] = eventId));
-    return { classIdByLabel, eventIdByLabel };
+    Object.entries(orchestrationLabelById).forEach(([orchestrationId, orchestrationLabel]) => (orchestrationIdByLabel[orchestrationLabel] = orchestrationId));
+    return { classIdByLabel, orchestrationIdByLabel };
 }
 
 // the tables holding each class of steps 1 and 2 by class label: those the user set, else those step 3 named, else those
 // the entry was proposed with; { classTables, classesWithoutTables }
 function getClassTables(semantizer, classLabelById) {
-    const tablesByClassId = semantizer.aiProposals.events.tablesByClassId || {};
+    const tablesByClassId = semantizer.aiProposals.orchestrations.tablesByClassId || {};
     const classTables = {};
     const classLabels = [];
     ["masterData", "coreReferenceData"].forEach(function (step) {
@@ -320,24 +320,24 @@ function getDecidedLinkOption(option, classLabelById) {
     return decidedOption;
 }
 
-// a link of the AI or of the user named by its class labels, null when one of its classes or its event is gone
-function getDecidedLink(link, classLabelById, eventLabelById, isUserAddition) {
+// a link of the AI or of the user named by its class labels, null when one of its classes or its orchestration class is gone
+function getDecidedLink(link, classLabelById, orchestrationLabelById, isUserAddition) {
     const fromClass = classLabelById[link.fromClassId];
     const toClass = classLabelById[link.toClassId];
-    const viaEvent = link.viaEventId ? eventLabelById[link.viaEventId] : null;
-    if (!fromClass || !toClass || viaEvent === undefined) {
+    const viaOrchestration = link.viaOrchestrationId ? orchestrationLabelById[link.viaOrchestrationId] : null;
+    if (!fromClass || !toClass || viaOrchestration === undefined) {
         return null;
     }
     const decision = link.decision || {};
     const removedOptionIds = decision.removedPropertyOptionIds || [];
     const proposedOptions = link.propertyOptions.filter((option) => !removedOptionIds.includes(option.id));
     const options = proposedOptions.concat(decision.addedPropertyOptions || []);
-    const { fromClassId: _fromClassId, toClassId: _toClassId, viaEventId: _viaEventId, ...linkFields } = withoutDecision(link);
+    const { fromClassId: _fromClassId, toClassId: _toClassId, viaOrchestrationId: _viaOrchestrationId, ...linkFields } = withoutDecision(link);
     const decidedLink = {
         ...linkFields,
         fromClass: fromClass,
         toClass: toClass,
-        viaEvent: viaEvent,
+        viaOrchestration: viaOrchestration,
         propertyOptions: options.map((option) => getDecidedLinkOption(option, classLabelById)),
         decision: getDecidedChoice(link),
     };
@@ -347,11 +347,11 @@ function getDecidedLink(link, classLabelById, eventLabelById, isUserAddition) {
     return decidedLink;
 }
 
-function getDecidedLinksStep(semantizer, classLabelById, eventLabelById) {
+function getDecidedLinksStep(semantizer, classLabelById, orchestrationLabelById) {
     const { items, ...proposalFields } = semantizer.aiProposals.links;
     const keptLinks = items.filter(isKept);
-    const proposedLinks = keptLinks.map((link) => getDecidedLink(link, classLabelById, eventLabelById, false));
-    const userLinks = (semantizer.userAdditions.links || []).map((link) => getDecidedLink(link, classLabelById, eventLabelById, true));
+    const proposedLinks = keptLinks.map((link) => getDecidedLink(link, classLabelById, orchestrationLabelById, false));
+    const userLinks = (semantizer.userAdditions.links || []).map((link) => getDecidedLink(link, classLabelById, orchestrationLabelById, true));
     const allLinks = proposedLinks.concat(userLinks);
     const links = allLinks.filter(Boolean);
     const linksView = { ...proposalFields, links: links, changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "links") };
@@ -366,7 +366,7 @@ function getTableOfColumn(tableColumn) {
 
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
 // association has no table, its row is the table of its columns. A class several entries take is mapped once
-function getMappedClasses(classStepViews, eventsView) {
+function getMappedClasses(classStepViews, orchestrationsView) {
     const mappedClasses = [];
     const classesWithoutTables = [];
     const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
@@ -382,14 +382,14 @@ function getMappedClasses(classStepViews, eventsView) {
     [classStepViews.masterData, classStepViews.coreReferenceData].forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, stepView);
-            const tables = eventsView.classTables[classLabel] || [];
+            const tables = orchestrationsView.classTables[classLabel] || [];
             addMappedClass(classLabel, tables, tables[0], false);
         });
     });
-    eventsView.eventClasses.forEach(function (eventClass) {
-        const classLabel = getDecidedClassLabel(eventClass, eventsView);
-        const tables = eventClass.tables || [];
-        const implicitRowTable = eventClass.columns?.length > 0 ? getTableOfColumn(eventClass.columns[0]) : null;
+    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+        const classLabel = getDecidedClassLabel(orchestrationClass, orchestrationsView);
+        const tables = orchestrationClass.tables || [];
+        const implicitRowTable = orchestrationClass.columns?.length > 0 ? getTableOfColumn(orchestrationClass.columns[0]) : null;
         addMappedClass(classLabel, tables, tables[0] || implicitRowTable, tables.length == 0);
     });
     return { mappedClasses, classesWithoutTables };
@@ -451,7 +451,7 @@ function getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById) {
     const mappingView = {
         ...proposalFields,
         classMappings: decidedClassMappings,
-        classesWithoutTables: getMappedClasses(decidedSemantizer, decidedSemantizer.events).classesWithoutTables,
+        classesWithoutTables: getMappedClasses(decidedSemantizer, decidedSemantizer.orchestrations).classesWithoutTables,
         changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "mapping"),
     };
     return mappingView;
@@ -497,17 +497,17 @@ function getDecidedSemantizer(storedSemantizer) {
             decidedSemantizer[step] = getDecidedClassStep(step, semantizer);
         }
     });
-    const { classLabelById, eventLabelById } = getClassLabels(decidedSemantizer);
-    const eventsView = decidedSemantizer.events;
-    if (eventsView) {
+    const { classLabelById, orchestrationLabelById } = getClassLabels(decidedSemantizer);
+    const orchestrationsView = decidedSemantizer.orchestrations;
+    if (orchestrationsView) {
         const { classTables, classesWithoutTables } = getClassTables(semantizer, classLabelById);
-        eventsView.classTables = classTables;
-        eventsView.classesWithoutTables = classesWithoutTables;
+        orchestrationsView.classTables = classTables;
+        orchestrationsView.classesWithoutTables = classesWithoutTables;
     }
     if (semantizer.aiProposals.links) {
-        decidedSemantizer.links = getDecidedLinksStep(semantizer, classLabelById, eventLabelById);
+        decidedSemantizer.links = getDecidedLinksStep(semantizer, classLabelById, orchestrationLabelById);
     }
-    if (semantizer.aiProposals.mapping && eventsView && decidedSemantizer.coreReferenceData) {
+    if (semantizer.aiProposals.mapping && orchestrationsView && decidedSemantizer.coreReferenceData) {
         decidedSemantizer.mapping = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);
     }
     return decidedSemantizer;

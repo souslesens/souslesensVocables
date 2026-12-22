@@ -87,7 +87,7 @@ const changeProposalTool = {
             },
             step: {
                 type: "string",
-                enum: ["masterData", "coreReferenceData", "events", "links", "mapping"],
+                enum: ["masterData", "coreReferenceData", "orchestrations", "links", "mapping"],
                 description: "The step whose proposals change, the step the user has open when left out.",
             },
             entry: {
@@ -195,7 +195,7 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
     // read again: a change made earlier in the answer may have decided a superclass
     const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
     const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.events].filter((classStepView) => classStepView);
+    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations].filter((classStepView) => classStepView);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
     const classLabels = Object.keys(upperClassesByClass);
     const linkUpperClassesByClass = {};
@@ -317,7 +317,7 @@ export default function () {
                 "\n\n# Core reference data proposals, step 2\n\n" +
                 JSON.stringify(decidedSemantizer.coreReferenceData || "not proposed yet") +
                 "\n\n# Orchestration classes proposals, step 3\n\n" +
-                JSON.stringify(decidedSemantizer.events || "not proposed yet") +
+                JSON.stringify(decidedSemantizer.orchestrations || "not proposed yet") +
                 "\n\n# Links proposals, step 4\n\n" +
                 JSON.stringify(decidedSemantizer.links || "not proposed yet") +
                 "\n\n# Mapping proposals, step 6\n\n" +

@@ -205,8 +205,8 @@ var SemantizerChat = (function () {
     self.saveConversation = function (chatContext) {
         var conversation = { conversationId: self.conversationId, messages: self.messages };
         $.ajax({
-            type: "POST",
-            url: Config.apiUrl + "/semantizer/conversations",
+            type: "PUT",
+            url: Config.apiUrl + "/semantizer/chat",
             data: JSON.stringify({ source: chatContext.source, databaseId: chatContext.databaseId, conversation: conversation }),
             contentType: "application/json",
             dataType: "json",
@@ -222,7 +222,7 @@ var SemantizerChat = (function () {
         var query = { source: chatContext.source, databaseId: chatContext.databaseId };
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/semantizer/conversations?" + $.param(query),
+            url: Config.apiUrl + "/semantizer/chat?" + $.param(query),
             dataType: "json",
             success: function (result) {
                 var historyItems = result.conversations.map(function (conversation) {

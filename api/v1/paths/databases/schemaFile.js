@@ -38,9 +38,9 @@ export default function () {
 
     GET.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Read the columns of a SQL schema file of Semantizer",
+        summary: "Read the columns of a SQL schema file",
         description: "The columns per table of the schema file the mapping of the source names under databaseId, with their types, as GET /databases/model with withTypes gives them for a database.",
-        operationId: "readAiMappingSchemaFileColumns",
+        operationId: "getSchemaFileColumns",
         parameters: [
             { name: "source", in: "query", type: "string", required: true },
             { name: "databaseId", in: "query", type: "string", required: true, description: "the id the mapping gives the schema file" },
@@ -48,7 +48,7 @@ export default function () {
         responses: {
             200: { description: "{ table: { column: type } }" },
         },
-        tags: ["Semantizer"],
+        tags: ["Databases"],
     };
 
     async function POST(req, res, _next) {
@@ -76,12 +76,12 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictLoggedUser: [] }],
-        summary: "Save a SQL schema file for Semantizer",
+        summary: "Save a SQL schema file a mapping reads in place of a database",
         description:
             "POST the source, the name and the text of a plain SQL dump of a Postgres schema. The file is read, then saved in data/schemaFile/<source>/, " +
-            "where the steps of Semantizer read its tables, columns, keys and comments in place of a database: they read no row. " +
+            "where the AI tools read its tables, columns, keys and comments in place of a database: they read no row. " +
             "The page then adds { name, schemaFile } under the returned id to the databaseSources of the mapping.",
-        operationId: "saveAiMappingSchemaFile",
+        operationId: "postSchemaFile",
         parameters: [
             {
                 name: "body",
@@ -102,7 +102,7 @@ export default function () {
             200: { description: "{ id, name, schemaFile }: the id of the schema file in the mapping, its name and the file saved" },
             400: { description: "The file cannot be read: a binary dump, a statement the parser does not read, or no table in the public schema." },
         },
-        tags: ["Semantizer"],
+        tags: ["Databases"],
     };
 
     return operations;

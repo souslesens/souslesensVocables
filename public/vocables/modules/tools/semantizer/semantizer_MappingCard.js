@@ -639,7 +639,7 @@ var Semantizer_MappingCard = (function () {
         var source = Semantizer.currentSource;
         $.ajax({
             type: "GET",
-            url: Config.apiUrl + "/semantizer/mappingProperties?" + new URLSearchParams({ source: source }).toString(),
+            url: Config.apiUrl + "/semantizer/steps/mapping/properties?" + new URLSearchParams({ source: source }).toString(),
             dataType: "json",
             success: function (result) {
                 self.loadedMappingProperties = { source: source, propertyByIri: result.propertyByIri };

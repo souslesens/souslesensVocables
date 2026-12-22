@@ -255,7 +255,7 @@ test("Semantizer chat keeps the tool results for the next question", async ({ pa
     const pageProblems = watchPage(page);
     const chatRequestBodies = [];
     page.on("request", (request) => {
-        if (request.url().includes("/api/v1/semantizer/chat")) {
+        if (request.method() == "POST" && request.url().includes("/api/v1/semantizer/chat")) {
             chatRequestBodies.push(request.postDataJSON());
         }
     });

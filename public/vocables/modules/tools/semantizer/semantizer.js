@@ -52,15 +52,14 @@ var Semantizer = (function () {
     self.decidedSemantizer = null;
     self.stepGraph = null;
     // the steps of the workflow, in their order, each one reached once the one before has its proposals, decided or not;
-    // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer
-    // and for the change_proposal tool of the chat, generationRoute the route generating them, generationText what the run
+    // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer,
+    // for the change_proposal tool of the chat and for the steps route generating them, generationText what the run
     // button tells
     self.workflowSteps = [
         { label: "Master data", aiProposalsKey: "masterData", entryLegend: "Master data", entryNoun: "master data", reasonLabel: "Why master data" },
         {
             label: "Core reference data",
             aiProposalsKey: "coreReferenceData",
-            generationRoute: "coreReferenceData",
             generationText: "The AI now proposes the core reference data of the business around the master data, reads what their rows denote and classifies them: a few minutes.",
             entryLegend: "Core reference data",
             entryNoun: "core reference data",
@@ -69,7 +68,6 @@ var Semantizer = (function () {
         {
             label: "Orchestration classes",
             aiProposalsKey: "orchestrations",
-            generationRoute: "orchestrations",
             generationText:
                 "The AI now proposes the orchestration classes of the business joining the classes of steps 1 and 2 (orders, notifications, assignments, contracts), held by tables or implicit in columns, and classifies them: a few minutes.",
             entryLegend: "Orchestration class",
@@ -79,7 +77,6 @@ var Semantizer = (function () {
         {
             label: "Semantic relations",
             aiProposalsKey: "relations",
-            generationRoute: "relations",
             generationText:
                 "The AI now proposes the properties of the upper ontologies for the relations between the classes of steps 1 to 3, for each alternative of a class still undecided: a few minutes.",
             entryLegend: "Class",
@@ -91,7 +88,6 @@ var Semantizer = (function () {
         {
             label: "Mapping",
             aiProposalsKey: "mapping",
-            generationRoute: "mapping",
             generationText:
                 "The AI now reads the columns of the table of each class of steps 1 to 3 and proposes how one row gives one instance, then what each column becomes: an existing or new property, a code list, an implicit class, an instant of an event, or nothing. About a minute per class.",
             entryLegend: "Class",
@@ -357,7 +353,7 @@ var Semantizer = (function () {
         var payload = { source: self.currentSource, upperOntologies: Semantizer_GraphPopupMenu.getUpperOntologies(), databaseIds: [databaseId], clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/semantizer/preparation",
+            url: Config.apiUrl + "/semantizer/proposals",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -606,7 +602,7 @@ var Semantizer = (function () {
         var payload = { source: self.currentSource, databaseId: databaseId, clientSocketId: Config.clientSocketId };
         $.ajax({
             type: "POST",
-            url: Config.apiUrl + "/semantizer/" + workflowStep.generationRoute,
+            url: Config.apiUrl + "/semantizer/steps/" + workflowStep.aiProposalsKey,
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",
@@ -715,8 +711,8 @@ var Semantizer = (function () {
         var cardButtons = $("#semantizer_card button");
         cardButtons.prop("disabled", true);
         $.ajax({
-            type: "POST",
-            url: Config.apiUrl + "/semantizer/proposalChange",
+            type: "PATCH",
+            url: Config.apiUrl + "/semantizer/proposals",
             data: JSON.stringify(payload),
             contentType: "application/json",
             dataType: "json",

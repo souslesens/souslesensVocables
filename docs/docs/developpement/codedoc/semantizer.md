@@ -124,13 +124,13 @@ are not written in these texts.
 
 ```mermaid
 flowchart TD
-    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /semantizer/preparation<br/>source, upper ontologies, databaseId]:::program
+    open[User opens a database<br/>in Semantizer]:::user --> prepRoute[POST /semantizer/proposals<br/>source, upper ontologies, databaseId]:::program
     prepRoute --> prepSource[prepareSource<br/>ontology texts + schema<br/>in memory per source]:::program
     prepRoute --> start[startDatabaseAnalysis<br/>once per database<br/>and server start]:::program
 
     subgraph input[Where the schema comes from]
         live[Live database<br/>information_schema, public schema:<br/>columns, PK, FK, comments]:::program
-        file[SQL schema file<br/>plain pg_dump uploaded by POST /schemaFile<br/>saved in data/schemaFile/source/<br/>CREATE TABLE, ALTER TABLE, COMMENT read]:::program
+        file[SQL schema file<br/>plain pg_dump uploaded by POST /databases/schemaFile<br/>saved in data/schemaFile/source/<br/>CREATE TABLE, ALTER TABLE, COMMENT read]:::program
     end
     start --> readSchema[readDatabaseSchema<br/>schemaFile named in the mapping?]:::program
     readSchema -->|no| live
@@ -403,6 +403,16 @@ The server proposes, the browser writes. Every proposal is generated on the serv
 steps that write the result (Ontology and Build) run in the browser, with the same calls as the rest of SousLeSens:
 `Sparql_generic.insertTriples` for the new classes, `/data/file` for the mapping.
 
+## Routes
+
+| Route | Methods | Role |
+| ----- | ------- | ---- |
+| `/api/v1/semantizer/proposals` | GET, POST, PATCH, DELETE | Read the keys and the proposals, start the analysis, change a proposal, start again from scratch |
+| `/api/v1/semantizer/steps/{step}` | POST | Propose step `coreReferenceData`, `orchestrations`, `relations` or `mapping` |
+| `/api/v1/semantizer/steps/mapping/properties` | GET | The properties a column may take in step 6 |
+| `/api/v1/semantizer/chat` | POST, GET, PUT | Ask a question, list the conversations, save one |
+| `/api/v1/databases/schemaFile` | GET, POST | Read the columns of a SQL schema file, save one, for every tool |
+
 ## Modules
 
 | Side    | Module                                         | Role                                                                                                                                                  |
@@ -420,7 +430,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/relations/*` | Relations computed from the keys, properties fitting each relation, relations proposed again after a decision |
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
-| Server  | `bin/semantizer/stepRoute.js` | The route of steps 2 to 6, their progress told on the socket |
+| Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket |
 | Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI |
 
 ## Workflow
@@ -560,7 +570,7 @@ sequenceDiagram
 - **Context.** The model reads every proposal of steps 1 to 6 and what the user has open (`screen`: step, card, choices).
   It never reads the database rows unless it queries them with `run_sql`, read-only.
 - **One tool for every change.** `change_proposal` carries all changes of all steps (19 kinds), so the agent does not hold
-  a tool per change. It calls `changeProposal` of `bin/semantizer/changes/changeProposal.js`, the same function the cards call through `/proposalChange`.
+  a tool per change. It calls `changeProposal` of `bin/semantizer/changes/changeProposal.js`, the same function the cards call through `PATCH /semantizer/proposals`.
 - **Why a change was made is kept.** Each change is logged in the `changeLog` of its proposal with the user request, the
   rationale of the model and the first rows of the queries it read. The next steps read that log in their prompt.
 - **Stream.** The route answers one JSON event per line (`textDelta`, `toolCall`, `toolResult`, `table`,

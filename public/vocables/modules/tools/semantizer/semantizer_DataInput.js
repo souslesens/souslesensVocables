@@ -119,7 +119,7 @@ var Semantizer_DataInput = (function () {
             schemaFileReader.onload = function () {
                 $.ajax({
                     type: "POST",
-                    url: Config.apiUrl + "/semantizer/schemaFile",
+                    url: Config.apiUrl + "/databases/schemaFile",
                     data: JSON.stringify({ source: Semantizer.currentSource, fileName: schemaFile.name, text: schemaFileReader.result }),
                     contentType: "application/json",
                     dataType: "json",
@@ -338,7 +338,7 @@ var Semantizer_DataInput = (function () {
         var columnTypesUrl = null;
         if (Semantizer.databaseSources[databaseId].schemaFile) {
             var schemaFileParams = new URLSearchParams({ source: Semantizer.currentSource, databaseId: databaseId });
-            columnTypesUrl = Config.apiUrl + "/semantizer/schemaFile?" + schemaFileParams.toString();
+            columnTypesUrl = Config.apiUrl + "/databases/schemaFile?" + schemaFileParams.toString();
         } else {
             var modelParams = new URLSearchParams({ name: databaseId, type: "sql", withTypes: true });
             columnTypesUrl = Config.apiUrl + "/databases/model?" + modelParams.toString();

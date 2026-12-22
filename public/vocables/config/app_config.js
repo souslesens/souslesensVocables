@@ -369,7 +369,6 @@ var Config = (function () {
         "@KGquery-logo": "Kgquery",
         "@KGcreator-logo": "Kgcreator",
         "@MappingModeler-logo": "Kgcreator",
-        "@Semantizer-logo": "Kgcreator",
         "@SPARQL-logo": "SPARQL",
         "@admin-logo": "Admin",
         "@ConfigEditor-logo": "ConfigEditor",

@@ -1,7 +1,7 @@
 import common from "./common.js";
 import RenderMarkdown from "./renderMarkdown.js";
 
-// the chat UI common to Semantizer and to the sls-virtual-db-creator and sls-chatbot plugins: the ids are
+// the chat UI common to the sls-virtual-db-creator and sls-chatbot plugins: the ids are
 // fixed, one chat is on screen at a time; what a chat sends, and the state of its conversation, stay in the chat
 var ChatBotInterface = (function () {
     var self = {};

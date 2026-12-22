@@ -529,8 +529,10 @@ fixedColumns: true*/
         html += `<span class="popupMenuItem" onclick="${visjsGraph}.toSVG()">SVG</span>`;
         html += `<span class="popupMenuItem" onclick="${visjsGraph}.exportGraphToDataTable(true);">CSV</span>`;
         html += `<span class="popupMenuItem" onclick="${visjsGraph}.toPlantUML(true);">Plant UML</span>`;
-        if (visjsGraph == "MappingColumnsGraph.visjsGraph") {
-            html += `<span class="popupMenuItem" onclick="MappingColumnsGraph.exportMappings();">JSON</span>`;
+        // a mapping graph exports its mappings
+        var graphModuleName = visjsGraph.split(".")[0];
+        if (window[graphModuleName] && window[graphModuleName].exportMappings) {
+            html += `<span class="popupMenuItem" onclick="${graphModuleName}.exportMappings();">JSON</span>`;
         }
         if (visjsGraph == "KGquery_graph.KGqueryGraph") {
             html += `<span class="popupMenuItem" onclick="KGquery_graph.exportVisjsGraph();">JSON</span>`;

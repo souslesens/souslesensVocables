@@ -39,7 +39,6 @@ checks with `rateLimitTPM`, decrypts encrypted API keys when needed, and exposes
 :caption: Contents
 
 adapters/index
-data/index
 docs/index
 prompts/index
 ```

@@ -297,7 +297,7 @@ var Semantizer_Mapping = (function () {
                     nodes.push({
                         id: columnNodeId,
                         label: mappingColumn.columnsText + "\n<i>" + optionLabel + "</i>",
-                        data: { tooltip: columnTitle },
+                        data: { hoverText: columnTitle },
                         shape: "box",
                         color: self.mappingValueNodeColor,
                         font: { multi: "html", ital: { color: datatypePropertyColor } },
@@ -337,7 +337,7 @@ var Semantizer_Mapping = (function () {
             var tableNode = {
                 id: tableNodeId,
                 label: "<i>table " + mappingTable.table + "</i>\n<b>" + identifierText + "</b>",
-                data: { tooltip: isOwnTable ? Semantizer_MappingCard.getUriExample(mappingCard.instance, null) : "" },
+                data: { hoverText: isOwnTable ? Semantizer_MappingCard.getUriExample(mappingCard.instance, null) : "" },
                 shape: identifierLegendItem.shape,
                 color: identifierLegendItem.color,
                 font: { multi: "html" },

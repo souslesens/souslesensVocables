@@ -181,7 +181,7 @@ var Semantizer_Classes = (function () {
                 data: {
                     label: proposalItem.label,
                     proposalId: proposalItem.id,
-                    tooltip: [proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalTablesOrColumns.join(", ")].join("\n"),
+                    hoverText: [proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalTablesOrColumns.join(", ")].join("\n"),
                 },
             });
             if (isUnclassified) {
@@ -224,7 +224,7 @@ var Semantizer_Classes = (function () {
                 legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
                 var superClassOptionEdge = AIMappingColumnsGraph.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
                 superClassOptionEdge.dashes = !isAppliedSuperClass;
-                superClassOptionEdge.data.tooltip = [parentOption.definition, parentOption.impact].join("\n");
+                superClassOptionEdge.data.hoverText = [parentOption.definition, parentOption.impact].join("\n");
                 edges.push(superClassOptionEdge);
                 // a local class shows its own superclass above it
                 var localClass = self.getLocalClass(parentOption);

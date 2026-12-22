@@ -546,7 +546,7 @@ var Semantizer = (function () {
         PopupMenuWidget.closePopupOnMouseLeave(popupDivId);
     };
 
-    // vis.js hides the title of a node or an edge as soon as the mouse leaves it: data.tooltip shows in a popup the mouse can
+    // vis.js hides the title of a node or an edge as soon as the mouse leaves it: data.hoverText shows in a popup the mouse can
     // reach
     self.addGraphTooltips = function (stepGraph) {
         var graphCanvas = $(stepGraph.network.canvas.frame.canvas);
@@ -564,12 +564,12 @@ var Semantizer = (function () {
                 hoveredElements = stepGraph.data.edges;
             }
             var hoveredElement = hoveredElementId === undefined ? null : hoveredElements.get(hoveredElementId);
-            if (!hoveredElement || !hoveredElement.data || !hoveredElement.data.tooltip) {
+            if (!hoveredElement || !hoveredElement.data || !hoveredElement.data.hoverText) {
                 return self.closeGraphHoverPopup(self.graphTooltipDivId);
             }
             self.showGraphHoverPopup(self.graphTooltipDivId, hoveredElementId, event, function () {
                 // as text, its line breaks kept
-                return $("<div class='semantizer-graphTooltip'>").text(hoveredElement.data.tooltip);
+                return $("<div class='semantizer-graphTooltip'>").text(hoveredElement.data.hoverText);
             });
         });
         graphCanvas.on("mouseleave", function () {

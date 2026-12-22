@@ -122,7 +122,7 @@ var Semantizer_Relations = (function () {
                     stepKind: stepKind,
                     isDecided: stepClass.isDecided,
                     layoutPosition: classPosition,
-                    tooltip: stepClass.definition,
+                    hoverText: stepClass.definition,
                     decidedSuperClass: stepClass.decidedSuperClass,
                     parentOptions: stepClass.parentOptions,
                 },

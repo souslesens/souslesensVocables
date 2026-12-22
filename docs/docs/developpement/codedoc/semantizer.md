@@ -303,7 +303,7 @@ flowchart TD
 - **Combinations grow fast.** A relation between two classes with 3 superclass options each makes 9 combinations. Past
   180 in total (about 4 minutes of AI), the generation is refused until some superclasses are decided.
 - **Deciding a superclass later** does not propose every relation again: only the relations of that class left with no option
-  fitting the two decided superclasses (`proposeRelationsLeftWithoutOption`).
+  fitting the two decided superclasses (`proposeRelationsAgain`).
 - **Multiplicities:** read from the schema for a declared key, asked to the AI for an AI key, an association or a
   shared row.
 

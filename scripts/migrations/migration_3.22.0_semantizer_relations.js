@@ -125,7 +125,7 @@ const conversationFileRegex = /\.json$/;
 const mappingFileIndent = 2;
 
 const migrate = (dataDirectory, backupDirectory, writeMode) => {
-    const changedFiles = [];
+    const readFiles = [];
     for (const { filePath, json } of readJsonFiles(path.join(dataDirectory, "graphs"), mappingFileRegex)) {
         const counts = { conflicts: [] };
         Object.values(json?.options?.config?.databaseSources || {}).forEach((databaseSource) => {
@@ -133,7 +133,7 @@ const migrate = (dataDirectory, backupDirectory, writeMode) => {
                 migrateSemantizer(databaseSource.semantizer, counts);
             }
         });
-        changedFiles.push({ filePath, json, counts, indent: mappingFileIndent });
+        readFiles.push({ filePath, json, counts, indent: mappingFileIndent });
     }
     const conversationsDirectory = path.join(dataDirectory, "semanticVirtualDB", "conversations");
     const sourceDirectories = fs.existsSync(conversationsDirectory) ? fs.readdirSync(conversationsDirectory) : [];
@@ -141,11 +141,11 @@ const migrate = (dataDirectory, backupDirectory, writeMode) => {
         for (const { filePath, json } of readJsonFiles(path.join(conversationsDirectory, sourceDirectoryName), conversationFileRegex)) {
             const counts = { conflicts: [] };
             migrateConversation(json, counts);
-            changedFiles.push({ filePath, json, counts, indent: undefined });
+            readFiles.push({ filePath, json, counts, indent: undefined });
         }
     }
-    const migratedFiles = changedFiles.filter(({ counts }) => Object.keys(counts).length > 1);
-    changedFiles.forEach(({ filePath, counts }) => {
+    const migratedFiles = readFiles.filter(({ counts }) => Object.keys(counts).length > 1);
+    readFiles.forEach(({ filePath, counts }) => {
         if (counts.conflicts.length > 0) {
             console.warn(`${filePath}: both the old and the new key in one object, left as is: ${counts.conflicts.join(", ")}`);
         }

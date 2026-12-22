@@ -29,7 +29,7 @@ Rules
 • A value keeps its unit: when the column name or the values give it, say it in the detail.
 • An identifier is a property of the class, or names the individuals of an individualPerValue: never an object of its own.
 • One value holding several codes, separated by spaces or commas, is unmapped, with the reason "several codes in one value, to split before".
-• A column holding the foreign key of a resource of the row is the relation to it, made by the step of the relations: give it in unmapped, with the reason "relation to" and the class.
+• A column holding the foreign key of a resource of the row is the relation to it, made by the relations step, step 4: give it in unmapped, with the reason "relation to" and the class.
 • A copy of the identifier, a technical counter, a date or a value the same on every row, the date of the extraction, a setting of the source software are unmapped.
 • Probabilities of the options of one column add up to 100. The first option is the one you would take.
 

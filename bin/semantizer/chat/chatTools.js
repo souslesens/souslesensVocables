@@ -73,7 +73,7 @@ const changeProposalTool = {
             relation: { type: "string", description: "The id of the relation the change acts on, on step 4. Copy it from the relations proposals the user sees." },
             property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the relation the change acts on." },
             propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the relation, one allowed_properties_between lists." },
-            inverse: { type: "boolean", description: "On step 4, when the property holds from the other class to the relation's one." },
+            inverse: { type: "boolean", description: "On step 4, when the property holds from the toClass of the relation to its fromClass." },
             tables: { type: "array", items: { type: "string" }, description: "On steps 1 to 3, the tables holding the rows of the entry, as the database names them, the main one first." },
             fromClass: { type: "string", description: "On step 4, add_relation: the class the relation goes from, as the relations name it." },
             toClass: { type: "string", description: "On step 4, add_relation: the class the relation goes to." },

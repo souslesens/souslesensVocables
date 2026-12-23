@@ -14,7 +14,7 @@ import {
 } from "../semantizer.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import {
-    getStepItems,
+    getStepEntities,
     getDecidedClassLabel,
     getDecidedReading,
     findParentOption,
@@ -130,12 +130,12 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
     const anchorTexts = {};
     const superClassesByClass = {};
     stepViews.forEach(function (stepView) {
-        getStepItems(stepView).forEach(function (entry) {
-            const classLabel = getDecidedClassLabel(entry, stepView);
+        getStepEntities(stepView).forEach(function (entity) {
+            const classLabel = getDecidedClassLabel(entity, stepView);
             if (classLabel in anchorTexts) {
                 return;
             }
-            const reading = getDecidedReading(entry);
+            const reading = getDecidedReading(entity);
             if (!reading) {
                 return;
             }
@@ -148,8 +148,8 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
                 superClassesByClass[classLabel] = [{ classIri: classification.classId, superClass: null }];
                 return;
             }
-            const isTrialChoiceIgnored = isIgnoringRelationChoices && entry.decision && entry.decision.isChosenInRelations;
-            const chosenParent = entry.decision && !isTrialChoiceIgnored ? findParentOption(classification.parentOptions, entry.decision.superClassId) : null;
+            const isTrialChoiceIgnored = isIgnoringRelationChoices && entity.decision && entity.decision.isChosenInRelations;
+            const chosenParent = entity.decision && !isTrialChoiceIgnored ? findParentOption(classification.parentOptions, entity.decision.superClassId) : null;
             if (chosenParent) {
                 anchorTexts[classLabel] = classLabel + " subClassOf " + chosenParent.parentLabel;
                 superClassesByClass[classLabel] = [{ classIri: chosenParent.parentId, superClass: null }];
@@ -528,7 +528,7 @@ async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, rel
         semantizer.changeLog.push({
             step: "relations",
             change: "propose_relations_again",
-            entry: classLabel,
+            entity: classLabel,
             summary: summary,
             userRequest: null,
             rationale: "a superclass the AI did not propose was chosen for " + classLabel,
@@ -627,7 +627,7 @@ async function readAllowedAssumption(semantizerState, relation, propertyIri, isI
     return { assumptions: allowedCombination.assumptions };
 }
 
-// { summary, entryLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change
+// { summary, entityLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change
 // written on the stored relation: in its decision for a relation of the AI, in place for a relation the user added.
 // allowedAssumptions are the superclasses an added option holds under, read by readAllowedAssumption
 function changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowedAssumptions) {
@@ -703,7 +703,7 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
         });
         summary = "relation " + relation.id + " removed";
     }
-    return { summary, entryLabel: relationId };
+    return { summary, entityLabel: relationId };
 }
 
 export {

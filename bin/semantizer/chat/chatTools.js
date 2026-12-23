@@ -7,8 +7,8 @@ import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
 
 const changeNameLists = Object.values(changeNamesByKind);
 const changeNames = changeNameLists.flat();
-// a split is asked on the card, the chat proposes a new entry instead
-const chatChangeNames = changeNames.filter((changeName) => changeName != "split_entry");
+// a split is asked on the card, the chat proposes a new entity instead
+const chatChangeNames = changeNames.filter((changeName) => changeName != "split_entity");
 const superClassOptionInputs = {
     superClassIri: { type: "string", description: "IRI of a class of the upper ontologies, found with search_upper_ontologies, or label of a local class added with add_local_class." },
     definition: { type: "string", description: "Definition of that superclass, from the upper ontology." },
@@ -20,20 +20,20 @@ const changeProposalTool = {
     name: "change_proposal",
     description:
         "Change a proposal of Semantizer as the user asks: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3, the relations of step 4 or the class mappings of step 6. Saved in the mapping and drawn at once. The change names what to do:\n" +
-        "- apply_decision: decide an entry, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
+        "- apply_decision: decide an entity, the reading chosen and, for a new class, the superclass chosen among its options (superClass).\n" +
         "- undo_decision: its reading and superclass become open again, and an upper class taken as the class gives back the classes proposed before.\n" +
         "- add_superclass_option: add a class of the upper ontologies, or a local class, as superclass option of the class (superClassIri, definition, probability, impact).\n" +
-        "- add_local_class: add a local class of the ontology the user needs above entries, as a client above reseller and individual customer, no entry named " +
-        "(newLabel, definition, superClassIri its own superclass); then add it as superclass option of each entry and decide it.\n" +
+        "- add_local_class: add a local class of the ontology the user needs above entities, as a client above reseller and individual customer, no entity named " +
+        "(newLabel, definition, superClassIri its own superclass); then add it as superclass option of each entity and decide it.\n" +
         "- remove_superclass_option: remove an option (superClass); a decision on it is undone.\n" +
         "- update_class: rename the class (newLabel), change its definition (definition), or take a class of the upper ontologies as the class itself (existingClassIri). " +
         "A renamed imported class becomes a local class without superclass options.\n" +
         "- add_reading: add a reading of what one row denotes (newLabel, rowIs, inData, askBusiness, definition of its class, superClassOptions).\n" +
         "- remove_reading: remove a reading with its class; a decision on it is undone.\n" +
-        "- remove_entry: remove the entry with its readings and classes.\n" +
-        "- add_entry: add a class (steps 1 and 2) or an orchestration class (step 3) the AI missed (newLabel, definition, tables holding its rows, the main one first, superClassOptions), " +
-        "after reading the tables in the data; it is decided as any entry.\n" +
-        "- set_entry_tables: change the tables holding the rows of an entry (entry, tables, the main one first); a table whose rows are other things, only naming the class in a column, is not one of them; " +
+        "- remove_entity: remove the entity with its readings and classes.\n" +
+        "- add_entity: add a class (steps 1 and 2) or an orchestration class (step 3) the AI missed (newLabel, definition, tables holding its rows, the main one first, superClassOptions), " +
+        "after reading the tables in the data; it is decided as any entity.\n" +
+        "- set_entity_tables: change the tables holding the rows of an entity (entity, tables, the main one first); a table whose rows are other things, only naming the class in a column, is not one of them; " +
         "the relations of step 4 are computed again from the tables.\n" +
         "On step 4 every change names its relation by its id:\n" +
         "- apply_relation_decision: decide the relation (relation), choosing one of its propertyOptions (property = its propertyIri); the decision shows on the relation in the graph.\n" +
@@ -64,16 +64,16 @@ const changeProposalTool = {
                 enum: ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"],
                 description: "The step whose proposals change, the step the user has open when left out.",
             },
-            entry: {
+            entity: {
                 type: "string",
                 description:
-                    "Label of the master data, of the core reference data, of the orchestration class or, on step 4, of the relation, as in the proposals; every change but add_local_class, add_entry and add_relation names one.",
+                    "Label of the master data, of the core reference data, of the orchestration class or, on step 4, of the relation, as in the proposals; every change but add_local_class, add_entity and add_relation names one.",
             },
             relation: { type: "string", description: "The id of the relation the change acts on, on step 4. Copy it from the relations proposals the user sees." },
             property: { type: "string", description: "On step 4, the propertyIri or the label of the option of the relation the change acts on." },
             propertyIri: { type: "string", description: "On step 4, the IRI of the property added to the relation, one allowed_properties_between lists." },
             inverse: { type: "boolean", description: "On step 4, when the property holds from the toClass of the relation to its fromClass." },
-            tables: { type: "array", items: { type: "string" }, description: "On steps 1 to 3, the tables holding the rows of the entry, as the database names them, the main one first." },
+            tables: { type: "array", items: { type: "string" }, description: "On steps 1 to 3, the tables holding the rows of the entity, as the database names them, the main one first." },
             fromClass: { type: "string", description: "On step 4, add_relation: the class the relation goes from, as the relations name it." },
             toClass: { type: "string", description: "On step 4, add_relation: the class the relation goes to." },
             table: { type: "string", description: "On step 4, add_relation: the table of the foreign key columns." },

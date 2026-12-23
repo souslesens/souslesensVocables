@@ -307,7 +307,7 @@ var Semantizer_OntologyBuild = (function () {
         return restrictionSignature;
     };
 
-    // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, classSource } }
+    // one class per class label of steps 1 to 3, several entities may hold the same: { classLabel: { classIri, classSource } }
     // for an existing class, { classIri: null, superClassIriOrLabel, superClassLabel, superClassSource, definition } for a class
     // to create. The local classes the user added come too, as new classes
     self.getClassPlan = function (semantizerState, stepReport) {
@@ -326,9 +326,9 @@ var Semantizer_OntologyBuild = (function () {
                     definition: localClass.definition,
                 };
             });
-            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
+            Semantizer.getStepEntities(stepProposals).forEach(function (entity) {
+                var classification = Semantizer_Classes.getReadingClassification(entity);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(entity);
                 if (classPlan[classLabel]) {
                     return;
                 }
@@ -340,8 +340,8 @@ var Semantizer_OntologyBuild = (function () {
                     stepReport.notBuiltLines.push(classLabel + ": not classified");
                     return;
                 }
-                var decision = proposalItem.decision || {};
-                var reading = Semantizer_Classes.getDecidedReading(proposalItem);
+                var decision = entity.decision || {};
+                var reading = Semantizer_Classes.getDecidedReading(entity);
                 var parentOptions = classification.parentOptions || [];
                 var superClassOption = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
                 if (!superClassOption) {
@@ -352,7 +352,7 @@ var Semantizer_OntologyBuild = (function () {
                     }
                     stepReport.mostProbableOptionLines.push(classLabel + ": subclass of " + superClassOption.parentLabel + " (" + superClassOption.probability + " %)");
                 }
-                var definition = (reading && reading.definition) || proposalItem.definition;
+                var definition = (reading && reading.definition) || entity.definition;
                 classPlan[classLabel] = {
                     classIri: null,
                     superClassIriOrLabel: superClassOption.parentId,

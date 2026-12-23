@@ -70,10 +70,10 @@ var Semantizer_AllProposalsTable = (function () {
         if (proposalRow.relation) {
             self.focusRelationEdgeAndOpenCard(proposalRow.relation, optionChip ? optionChip.propertyOption : null);
         } else {
-            if (!Semantizer_Classes.getProposalItem(proposalRow.proposalItem.id)) {
-                return UI.message(proposalRow.proposalItem.label + " is no longer in the proposals");
+            if (!Semantizer_Classes.getEntity(proposalRow.entity.id)) {
+                return UI.message(proposalRow.entity.label + " is no longer in the proposals");
             }
-            Semantizer_Classes.openClassCard(proposalRow.proposalItem.id, optionChip ? optionChip.superClassId : null);
+            Semantizer_Classes.openClassCard(proposalRow.entity.id, optionChip ? optionChip.superClassId : null);
         }
         var pointedOptionButton = $("#semantizer_card .semantizer-pointedOption")[0];
         if (pointedOptionButton) {
@@ -121,8 +121,8 @@ var Semantizer_AllProposalsTable = (function () {
         return chipsHtml;
     };
 
-    // [{ label, tableChips, optionChips, reason, definition, stepIndex, decisionText, proposalItem | relation }], a field per
-    // column of showAllProposalsTable; the proposal item or the relation, in no column, is what a click on the class cell or an
+    // [{ label, tableChips, optionChips, reason, definition, stepIndex, decisionText, entity | relation }], a field per
+    // column of showAllProposalsTable; the entity or the relation, in no column, is what a click on the class cell or an
     // option chip opens
     self.getAllProposalsTableRows = function () {
         var semantizerState = Semantizer.semantizerState;
@@ -134,28 +134,28 @@ var Semantizer_AllProposalsTable = (function () {
                 return;
             }
             var stepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == aiProposalsKey);
-            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
-                var classTables = proposalItem.tables || tablesByClassLabel[classLabel] || [];
+            Semantizer.getStepEntities(stepProposals).forEach(function (entity) {
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(entity);
+                var classTables = entity.tables || tablesByClassLabel[classLabel] || [];
                 var tableChips = classTables.map((table) => ({ label: table }));
-                var parentOptions = Semantizer_Classes.getReadingClassification(proposalItem).parentOptions || [];
-                var decidedSuperClassOption = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
+                var parentOptions = Semantizer_Classes.getReadingClassification(entity).parentOptions || [];
+                var decidedSuperClassOption = entity.decision ? parentOptions.find((parentOption) => parentOption.parentId == entity.decision.superClassId) : null;
                 var superClassChips = parentOptions.map((parentOption) => ({
                     label: parentOption.parentLabel,
                     probability: parentOption.probability,
                     isDecided: parentOption == decidedSuperClassOption,
                     superClassId: parentOption.parentId,
                 }));
-                var decisionText = proposalItem.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.parentLabel : "Decided") : "Not decided";
+                var decisionText = entity.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.parentLabel : "Decided") : "Not decided";
                 proposalRows.push({
                     label: classLabel,
                     tableChips: tableChips,
                     optionChips: superClassChips,
-                    reason: proposalItem.reason,
-                    definition: proposalItem.definition,
+                    reason: entity.reason,
+                    definition: entity.definition,
                     stepIndex: stepIndex,
                     decisionText: decisionText,
-                    proposalItem: proposalItem,
+                    entity: entity,
                 });
             });
         });

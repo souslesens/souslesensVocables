@@ -59,25 +59,25 @@ var Semantizer_Relations = (function () {
             if (!stepProposals) {
                 return;
             }
-            Semantizer.getStepItems(stepProposals).forEach(function (proposalItem) {
-                var classification = Semantizer_Classes.getReadingClassification(proposalItem);
-                var classLabel = Semantizer_Classes.getDecidedClassLabel(proposalItem);
-                // several proposal items may be taken as the same class: one node
+            Semantizer.getStepEntities(stepProposals).forEach(function (entity) {
+                var classification = Semantizer_Classes.getReadingClassification(entity);
+                var classLabel = Semantizer_Classes.getDecidedClassLabel(entity);
+                // several entities may be taken as the same class: one node
                 if (stepClasses.some((stepClass) => stepClass.classLabel == classLabel)) {
                     return;
                 }
                 var parentOptions = classification.parentOptions || [];
-                var decidedParent = proposalItem.decision ? parentOptions.find((parentOption) => parentOption.parentId == proposalItem.decision.superClassId) : null;
+                var decidedParent = entity.decision ? parentOptions.find((parentOption) => parentOption.parentId == entity.decision.superClassId) : null;
                 var sortedParentOptions = parentOptions.slice();
                 sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
                 var nodeLabel = Semantizer_Classes.getSourcePrefixedLabel(classification.classKind == "existingClass" ? classification.classSource : Semantizer.currentSource, classLabel);
-                var hasChosenReading = Boolean(proposalItem.decision && proposalItem.decision.readingId);
+                var hasChosenReading = Boolean(entity.decision && entity.decision.readingId);
                 stepClasses.push({
                     classLabel: classLabel,
                     nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
                     stepName: stepName,
-                    isDecided: Boolean(proposalItem.decision) && !proposalItem.decision.isLeftToRelations,
-                    definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(proposalItem).definition : proposalItem.definition,
+                    isDecided: Boolean(entity.decision) && !entity.decision.isLeftToRelations,
+                    definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(entity).definition : entity.definition,
                     decidedSuperClass: decidedParent ? decidedParent.parentLabel : null,
                     parentOptions: sortedParentOptions.length > 0 ? sortedParentOptions : null,
                 });
@@ -957,7 +957,7 @@ var Semantizer_Relations = (function () {
     };
 
     // a property of step 4 chosen under a superclass assumption decides the superclass of the class too, in the step of
-    // steps 1 to 3 holding its proposal item, as its card would; no superclass leaves the class open until step 4. A superclass
+    // steps 1 to 3 holding its entity, as its card would; no superclass leaves the class open until step 4. A superclass
     // chosen in step 4 is a trial: the next generation of step 4 proposes the relations under every superclass again
     self.applySuperClassDecision = function (superClassDecision, callback) {
         var isDecisionApplied = false;
@@ -966,21 +966,21 @@ var Semantizer_Relations = (function () {
             if (isDecisionApplied || !stepProposals) {
                 return;
             }
-            var assumedClassProposalItem = Semantizer.getStepItems(stepProposals).find((proposalItem) => Semantizer_Classes.getDecidedClassLabel(proposalItem) == superClassDecision.class);
-            if (!assumedClassProposalItem) {
+            var assumedClassEntity = Semantizer.getStepEntities(stepProposals).find((entity) => Semantizer_Classes.getDecidedClassLabel(entity) == superClassDecision.class);
+            if (!assumedClassEntity) {
                 return;
             }
-            var parentOptions = Semantizer_Classes.getReadingClassification(assumedClassProposalItem).parentOptions || [];
+            var parentOptions = Semantizer_Classes.getReadingClassification(assumedClassEntity).parentOptions || [];
             var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == superClassDecision.superClass) || null;
             if (superClassDecision.superClass && !assumedParent) {
                 return;
             }
             isDecisionApplied = true;
-            var readingId = Semantizer_Classes.getDecidedReading(assumedClassProposalItem).id;
+            var readingId = Semantizer_Classes.getDecidedReading(assumedClassEntity).id;
             var decision = assumedParent
                 ? { readingId: readingId, superClassId: assumedParent.parentId, isChosenInRelations: true }
                 : { readingId: readingId, superClassId: null, isLeftToRelations: true };
-            Semantizer.applyClassDecision(assumedClassProposalItem, decision, stepName, callback);
+            Semantizer.applyClassDecision(assumedClassEntity, decision, stepName, callback);
         });
         if (!isDecisionApplied) {
             return callback(superClassDecision.superClass + " is no longer a superclass option of " + superClassDecision.class);

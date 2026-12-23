@@ -11,7 +11,7 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Classes = (function () {
     var self = {};
 
-    // the id of the proposal item whose card is shown, and the choices made on it, not applied yet: { proposalId, selectedReadingId,
+    // the id of the entity whose card is shown, and the choices made on it, not applied yet: { proposalId, selectedReadingId,
     // selectedSuperClassId, pointedSuperClassId }
     self.currentClassCard = null;
 
@@ -24,11 +24,11 @@ var Semantizer_Classes = (function () {
     // the color of a class by the step it comes from, the same in every graph; a class of the upper ontologies, proposed as
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
-    // the step of steps 1 to 3 holding a proposal item, undefined for none
-    self.getItemStepName = function (proposalItemId) {
+    // the step of steps 1 to 3 holding an entity, undefined for none
+    self.getItemStepName = function (entityId) {
         var itemStepName = Semantizer.classStepAiProposalsKeys.find(function (stepName) {
             var stepProposals = Semantizer.semantizerState[stepName];
-            return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItemId);
+            return stepProposals && Semantizer.getStepEntities(stepProposals).some((stepEntity) => stepEntity.id == entityId);
         });
         return itemStepName;
     };
@@ -90,15 +90,15 @@ var Semantizer_Classes = (function () {
         return legendItem;
     };
 
-    // a reading of a proposal item by its id, the first one for an id it no longer holds
-    self.getReading = function (proposalItem, readingId) {
-        var reading = proposalItem.readings.find((candidateReading) => candidateReading.id == readingId) || proposalItem.readings[0];
+    // a reading of an entity by its id, the first one for an id it no longer holds
+    self.getReading = function (entity, readingId) {
+        var reading = entity.readings.find((candidateReading) => candidateReading.id == readingId) || entity.readings[0];
         return reading;
     };
 
-    // the reading decided for a proposal item, the first one while undecided
-    self.getDecidedReading = function (proposalItem) {
-        var decidedReading = self.getReading(proposalItem, proposalItem.decision ? proposalItem.decision.readingId : null);
+    // the reading decided for an entity, the first one while undecided
+    self.getDecidedReading = function (entity) {
+        var decidedReading = self.getReading(entity, entity.decision ? entity.decision.readingId : null);
         return decidedReading;
     };
 
@@ -109,13 +109,13 @@ var Semantizer_Classes = (function () {
         return localClass;
     };
 
-    // the class of a reading of a proposal item, of its decided reading when no reading is given: an existing class, or a new
-    // class with its superclass options, read in the step holding the proposal item; unclassified when the model gave none
-    self.getReadingClassification = function (proposalItem, readingId) {
-        var reading = readingId ? self.getReading(proposalItem, readingId) : self.getDecidedReading(proposalItem);
-        var itemStepName = self.getItemStepName(proposalItem.id);
+    // the class of a reading of an entity, of its decided reading when no reading is given: an existing class, or a new
+    // class with its superclass options, read in the step holding the entity; unclassified when the model gave none
+    self.getReadingClassification = function (entity, readingId) {
+        var reading = readingId ? self.getReading(entity, readingId) : self.getDecidedReading(entity);
+        var itemStepName = self.getItemStepName(entity.id);
         var classificationByClass = Semantizer.semantizerState[itemStepName].classificationByClass;
-        var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
+        var classification = (classificationByClass && classificationByClass[reading.classKey]) || entity.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
         }
@@ -124,15 +124,15 @@ var Semantizer_Classes = (function () {
 
     // the data mapped on the class, its tables or the columns of an implicit orchestration class, the main one first as the model names
     // them; a proposal saved without tables takes those step 3 found for its class, else the proposal label
-    self.getProposalTablesOrColumns = function (proposalItem) {
-        var orchestrationsStepTables = ((Semantizer.semantizerState.orchestrations || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
-        var tableOrColumnNames = [proposalItem.tables, proposalItem.columns, orchestrationsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
-        var proposalTablesOrColumns = tableOrColumnNames || [proposalItem.label];
+    self.getProposalTablesOrColumns = function (entity) {
+        var orchestrationsStepTables = ((Semantizer.semantizerState.orchestrations || {}).classTables || {})[self.getDecidedClassLabel(entity)];
+        var tableOrColumnNames = [entity.tables, entity.columns, orchestrationsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
+        var proposalTablesOrColumns = tableOrColumnNames || [entity.label];
         return proposalTablesOrColumns;
     };
 
     // drawn as the mapping graph draws a mapped column: the proposal data node at the bottom, its class above it, and for a new class
-    // its possible superclasses above the class, dashed until one is applied, one tree per proposal item
+    // its possible superclasses above the class, dashed until one is applied, one tree per entity
     self.drawStepGraph = function () {
         // the legend of the last step, the mapping list and its back button
         LegendOverlayWidget.destroy(Semantizer.graphDivId);
@@ -149,9 +149,9 @@ var Semantizer_Classes = (function () {
         var edges = [];
         var legendKeys = new Set(["proposalTablesOrColumns"]);
         var nextTreeLeftX = 0;
-        Semantizer.getStepItems(Semantizer.getCurrentStepProposals()).forEach(function (proposalItem) {
-            var decision = proposalItem.decision || { superClassId: null };
-            var classification = self.getReadingClassification(proposalItem);
+        Semantizer.getStepEntities(Semantizer.getCurrentStepProposals()).forEach(function (entity) {
+            var decision = entity.decision || { superClassId: null };
+            var classification = self.getReadingClassification(entity);
             var isExistingClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
             var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
@@ -163,8 +163,8 @@ var Semantizer_Classes = (function () {
             var treeWidth = Math.max(1, parentOptions.length) * Semantizer.superClassSpacing;
             var treeCenterX = nextTreeLeftX + treeWidth / 2;
             nextTreeLeftX += treeWidth;
-            var proposalTablesOrColumnsNodeId = "proposalTablesOrColumns|" + proposalItem.label;
-            var proposalTablesOrColumns = self.getProposalTablesOrColumns(proposalItem);
+            var proposalTablesOrColumnsNodeId = "proposalTablesOrColumns|" + entity.label;
+            var proposalTablesOrColumns = self.getProposalTablesOrColumns(entity);
             nodes.push({
                 id: proposalTablesOrColumnsNodeId,
                 label: proposalTablesOrColumns[0],
@@ -175,9 +175,9 @@ var Semantizer_Classes = (function () {
                 // a proposal the model could not classify is no class yet
                 shapeProperties: { borderDashes: isUnclassified ? [4, 4] : false },
                 data: {
-                    label: proposalItem.label,
-                    proposalId: proposalItem.id,
-                    hoverText: [proposalItem.label, proposalItem.definition, proposalItem.reason, "Data: " + proposalTablesOrColumns.join(", ")].join("\n"),
+                    label: entity.label,
+                    proposalId: entity.id,
+                    hoverText: [entity.label, entity.definition, entity.reason, "Data: " + proposalTablesOrColumns.join(", ")].join("\n"),
                 },
             });
             if (isUnclassified) {
@@ -188,7 +188,7 @@ var Semantizer_Classes = (function () {
             legendKeys.add("rdfType");
             var classNodeLabel = isExistingClass
                 ? self.getSourcePrefixedLabel(classification.classSource, classification.classLabel)
-                : self.getSourcePrefixedLabel(Semantizer.currentSource, classification.classLabel || proposalItem.label);
+                : self.getSourcePrefixedLabel(Semantizer.currentSource, classification.classLabel || entity.label);
             var classNodeId = proposalTablesOrColumnsNodeId + "|class";
             nodes.push({
                 id: classNodeId,
@@ -198,7 +198,7 @@ var Semantizer_Classes = (function () {
                 x: treeCenterX,
                 y: 0,
                 borderWidth: isExistingClass ? 3 : 1,
-                data: { label: classNodeLabel, proposalId: proposalItem.id },
+                data: { label: classNodeLabel, proposalId: entity.id },
             });
             edges.push(common.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
@@ -275,49 +275,49 @@ var Semantizer_Classes = (function () {
         });
     };
 
-    // the label the relations of the server name the class of a proposal item by: its class, or the proposal item itself while unclassified
-    self.getDecidedClassLabel = function (proposalItem) {
-        var classification = self.getReadingClassification(proposalItem);
+    // the label the relations of the server name the class of an entity by: its class, or the entity itself while unclassified
+    self.getDecidedClassLabel = function (entity) {
+        var classification = self.getReadingClassification(entity);
         var isClassNamed = classification.classKind == "newClass" || classification.classKind == "existingClass";
-        var classLabel = isClassNamed ? classification.classLabel : proposalItem.label;
+        var classLabel = isClassNamed ? classification.classLabel : entity.label;
         return classLabel;
     };
 
-    // the proposal item a proposal data node or a class node draws, null for any other node or edge, or one no longer in the proposals
-    self.getNodeProposalItem = function (nodeOrEdge) {
+    // the entity a proposal data node or a class node draws, null for any other node or edge, or one no longer in the proposals
+    self.getNodeEntity = function (nodeOrEdge) {
         if (!nodeOrEdge || !nodeOrEdge.data || !nodeOrEdge.data.proposalId) {
             return null;
         }
-        var proposalItem = self.getProposalItem(nodeOrEdge.data.proposalId);
-        return proposalItem;
+        var entity = self.getEntity(nodeOrEdge.data.proposalId);
+        return entity;
     };
 
-    // a proposal item of the step shown, null once it is no longer in the proposals
-    self.getProposalItem = function (proposalId) {
-        var stepItems = Semantizer.getStepItems(Semantizer.getCurrentStepProposals());
-        var proposalItem = stepItems.find((stepProposalItem) => stepProposalItem.id == proposalId) || null;
-        return proposalItem;
+    // an entity of the step shown, null once it is no longer in the proposals
+    self.getEntity = function (proposalId) {
+        var stepEntities = Semantizer.getStepEntities(Semantizer.getCurrentStepProposals());
+        var entity = stepEntities.find((stepEntity) => stepEntity.id == proposalId) || null;
+        return entity;
     };
 
     self.onClassGraphClick = function (clickedNodeOrEdge) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.getNodeProposalItem(clickedNodeOrEdge);
+        var entity = self.getNodeEntity(clickedNodeOrEdge);
         // a superclass, an edge or the blank canvas
-        if (!proposalItem) {
+        if (!entity) {
             return;
         }
-        self.openClassCard(proposalItem.id, null);
+        self.openClassCard(entity.id, null);
     };
 
-    // the card of a proposal item at its decided reading and superclass; a superclass pointed from the all proposals table is
+    // the card of an entity at its decided reading and superclass; a superclass pointed from the all proposals table is
     // picked instead, and marked
     self.openClassCard = function (proposalId, pointedSuperClassId) {
-        var proposalItem = self.getProposalItem(proposalId);
-        var decidedSuperClassId = proposalItem.decision ? proposalItem.decision.superClassId : null;
+        var entity = self.getEntity(proposalId);
+        var decidedSuperClassId = entity.decision ? entity.decision.superClassId : null;
         Semantizer_RelationCard.currentRelationCard = null;
         self.currentClassCard = {
             proposalId: proposalId,
-            selectedReadingId: self.getDecidedReading(proposalItem).id,
+            selectedReadingId: self.getDecidedReading(entity).id,
             selectedSuperClassId: pointedSuperClassId || decidedSuperClassId,
             pointedSuperClassId: pointedSuperClassId,
         };
@@ -328,17 +328,17 @@ var Semantizer_Classes = (function () {
     // proposals of the step before the change
     self.refreshClassCard = function (formerStepProposals) {
         var classCard = self.currentClassCard;
-        var proposalItem = self.getProposalItem(classCard.proposalId);
-        if (!proposalItem) {
+        var entity = self.getEntity(classCard.proposalId);
+        if (!entity) {
             return Semantizer.closeCard();
         }
-        var formerProposalItem = Semantizer.getStepItems(formerStepProposals).find((stepProposalItem) => stepProposalItem.id == classCard.proposalId);
+        var formerEntity = Semantizer.getStepEntities(formerStepProposals).find((stepEntity) => stepEntity.id == classCard.proposalId);
         // an undecided card keeps the superclass picked on it, not applied yet; an undone decision opens the options again
-        var pickedSuperClassId = formerProposalItem.decision ? null : classCard.selectedSuperClassId;
-        if (proposalItem.decision) {
-            classCard.selectedReadingId = self.getDecidedReading(proposalItem).id;
+        var pickedSuperClassId = formerEntity.decision ? null : classCard.selectedSuperClassId;
+        if (entity.decision) {
+            classCard.selectedReadingId = self.getDecidedReading(entity).id;
         }
-        classCard.selectedSuperClassId = proposalItem.decision ? proposalItem.decision.superClassId : pickedSuperClassId;
+        classCard.selectedSuperClassId = entity.decision ? entity.decision.superClassId : pickedSuperClassId;
         classCard.pointedSuperClassId = null;
         self.renderClassCard();
     };
@@ -346,22 +346,22 @@ var Semantizer_Classes = (function () {
     // the card of one class proposal: what one of its rows denotes, then the superclass of its class under the reading chosen
     self.renderClassCard = function () {
         var classCard = self.currentClassCard;
-        var proposalItem = self.getProposalItem(classCard.proposalId);
-        var readings = proposalItem.readings;
+        var entity = self.getEntity(classCard.proposalId);
+        var readings = entity.readings;
         var cardDiv = $("#semantizer_card");
         cardDiv.empty();
-        var classification = self.getReadingClassification(proposalItem, classCard.selectedReadingId);
-        var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || proposalItem.label;
+        var classification = self.getReadingClassification(entity, classCard.selectedReadingId);
+        var bareClassLabel = (classification.classKind == "newClass" && classification.classLabel) || entity.label;
         var classLabel = self.getSourcePrefixedLabel(Semantizer.currentSource, bareClassLabel);
         var headerPanel = $("<div class='semantizer-panel'>");
         headerPanel.append(
             $("<span class='semantizer-class'>").text(classLabel),
             Semantizer.getCardFieldsTable([
-                ["Definition", proposalItem.definition],
-                ["Tables", (proposalItem.tables || []).join(", ")],
-                ["Columns", (proposalItem.columns || []).join(", ")],
-                ["Also claimed", (proposalItem.contestedTables || []).join(", ")],
-                ["Data", proposalItem.hasNoData ? "none, no relation" : null],
+                ["Definition", entity.definition],
+                ["Tables", (entity.tables || []).join(", ")],
+                ["Columns", (entity.columns || []).join(", ")],
+                ["Also claimed", (entity.contestedTables || []).join(", ")],
+                ["Data", entity.hasNoData ? "none, no relation" : null],
             ]),
         );
         cardDiv.append(headerPanel);
@@ -441,11 +441,11 @@ var Semantizer_Classes = (function () {
         cardDiv.append(superClassDiv);
 
         var split = classification.split;
-        if (split && !proposalItem.decision) {
+        if (split && !entity.decision) {
             var splitParentLabel = self.getSourcePrefixedLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
             var splitButton = $("<button type='button' class='semantizer-cardButton'>").text("Split into two classes");
             splitButton.on("click", function () {
-                Semantizer.changeProposalByHand("split_entry", { entry: proposalItem.label });
+                Semantizer.changeProposalByHand("split_entity", { entity: entity.label });
             });
             cardDiv.append(
                 $("<div class='semantizer-cardSection'>").append(
@@ -462,24 +462,24 @@ var Semantizer_Classes = (function () {
         var applyButton = $("<button type='button' class='semantizer-cardButton'>").text("Apply");
         applyButton.prop("disabled", isNewClass && !classCard.selectedSuperClassId);
         applyButton.on("click", function () {
-            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.selectedReadingId, superClassId: classCard.selectedSuperClassId });
+            Semantizer.applyClassDecision(entity, { readingId: classCard.selectedReadingId, superClassId: classCard.selectedSuperClassId });
         });
         // nothing written yet: every superclass goes on to the relations, which settle it
         var leaveToRelationsButton = $("<button type='button' class='semantizer-cardButton'>").text("Leave open until the relations");
-        leaveToRelationsButton.prop("disabled", !isNewClass || Boolean(proposalItem.decision));
+        leaveToRelationsButton.prop("disabled", !isNewClass || Boolean(entity.decision));
         leaveToRelationsButton.on("click", function () {
-            Semantizer.applyClassDecision(proposalItem, { readingId: classCard.selectedReadingId, superClassId: null, isLeftToRelations: true });
+            Semantizer.applyClassDecision(entity, { readingId: classCard.selectedReadingId, superClassId: null, isLeftToRelations: true });
         });
-        if (proposalItem.decision && proposalItem.decision.isLeftToRelations) {
+        if (entity.decision && entity.decision.isLeftToRelations) {
             willBeWrittenText = "nothing yet, the relations settle the superclass";
         }
         // also undoes a class replaced by hand
-        var isClassReplaced = Boolean(proposalItem.isClassReplaced);
+        var isClassReplaced = Boolean(entity.isClassReplaced);
         // on a class born of a split, the undo gives the split back to the class it came from
-        var undoButton = $("<button type='button' class='semantizer-cardButton'>").text(proposalItem.splitFrom ? "Undo the split" : "Undo the choice");
-        undoButton.prop("disabled", !proposalItem.decision && !isClassReplaced && !proposalItem.splitFrom);
+        var undoButton = $("<button type='button' class='semantizer-cardButton'>").text(entity.splitFrom ? "Undo the split" : "Undo the choice");
+        undoButton.prop("disabled", !entity.decision && !isClassReplaced && !entity.splitFrom);
         undoButton.on("click", function () {
-            Semantizer.changeProposalByHand("undo_decision", { entry: proposalItem.label });
+            Semantizer.changeProposalByHand("undo_decision", { entity: entity.label });
         });
         var footer = $("<div class='semantizer-footer'>");
         footer.append(
@@ -487,7 +487,7 @@ var Semantizer_Classes = (function () {
             $("<div class='semantizer-footerButtons'>").append(undoButton, leaveToRelationsButton, applyButton),
         );
         cardDiv.append(footer);
-        Semantizer.openCard(proposalItem.label);
+        Semantizer.openCard(entity.label);
     };
 
     self.getCardSectionTitle = function (sectionNumber, title) {
@@ -540,37 +540,37 @@ var Semantizer_Classes = (function () {
     };
 
     // the reading a change acts on: the one picked on the class card, else the one decided, else the first
-    self.getReadingToChange = function (proposalItem) {
-        var isClassCardOfProposal = Boolean(self.currentClassCard) && self.currentClassCard.proposalId == proposalItem.id;
-        var reading = isClassCardOfProposal ? self.getReading(proposalItem, self.currentClassCard.selectedReadingId) : self.getDecidedReading(proposalItem);
+    self.getReadingToChange = function (entity) {
+        var isClassCardOfProposal = Boolean(self.currentClassCard) && self.currentClassCard.proposalId == entity.id;
+        var reading = isClassCardOfProposal ? self.getReading(entity, self.currentClassCard.selectedReadingId) : self.getDecidedReading(entity);
         return reading;
     };
 
     self.renameClass = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.getProposalItem(proposalId);
-        if (!proposalItem) {
+        var entity = self.getEntity(proposalId);
+        if (!entity) {
             return;
         }
-        var reading = self.getReadingToChange(proposalItem);
-        var classification = self.getReadingClassification(proposalItem, reading.id);
-        var newLabel = prompt("New name of " + proposalItem.label, classification.classLabel || proposalItem.label);
+        var reading = self.getReadingToChange(entity);
+        var classification = self.getReadingClassification(entity, reading.id);
+        var newLabel = prompt("New name of " + entity.label, classification.classLabel || entity.label);
         if (!newLabel) {
             return;
         }
-        Semantizer.changeProposalByHand("update_class", { entry: proposalItem.label, reading: reading.label, newLabel: newLabel });
+        Semantizer.changeProposalByHand("update_class", { entity: entity.label, reading: reading.label, newLabel: newLabel });
     };
 
-    self.removeProposalItem = function (proposalId) {
+    self.removeEntity = function (proposalId) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var proposalItem = self.getProposalItem(proposalId);
-        if (!proposalItem) {
+        var entity = self.getEntity(proposalId);
+        if (!entity) {
             return;
         }
-        if (!confirm("Remove " + proposalItem.label + " from the proposals?")) {
+        if (!confirm("Remove " + entity.label + " from the proposals?")) {
             return;
         }
-        Semantizer.changeProposalByHand("remove_entry", { entry: proposalItem.label });
+        Semantizer.changeProposalByHand("remove_entity", { entity: entity.label });
     };
 
     return self;

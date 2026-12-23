@@ -13,7 +13,7 @@ Master data
 
 Evidence query
 • What one row of a master data table denotes is often not what its name says: a physical object, a kind of object as a catalog lists it with fixed characteristics, a design or a specification, an account or a role a person or a company holds, a version or a period of an object. It decides how the ontology classifies the master data, and the schema rarely settles it.
-• When the schema leaves it open, give the entry an evidence query that reads the data showing it: how many event rows point at the same row, as order lines, stock or work orders, the quantities they count, whether a column identifies single units, how many rows share a template or a model.
+• When the schema leaves it open, give the entity an evidence query that reads the data showing it: how many event rows point at the same row, as order lines, stock or work orders, the quantities they count, whether a column identifies single units, how many rows share a template or a model.
 {prompt:evidence_query}
 
 Answer

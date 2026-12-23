@@ -214,10 +214,10 @@ Runs at the end of the database analysis, not from a route of its own (`generate
 flowchart TD
     in[Prompt master_data_identification.md<br/>+ rules of the master-data skill<br/>+ database text: schema, declared and AI keys,<br/>tables pointing at each table,<br/>tables without identifier, code and computed tables<br/>no rows]:::program
     in --> g[1. Proposal, one call<br/>domain: one sentence<br/>per master data: label, definition, reason,<br/>tables, evidence query when the schema<br/>leaves open what a row denotes]:::ai
-    g --> r[2. readProposedItems<br/>a table the schema does not hold is dropped<br/>the evidence query runs: 20 rows]:::program
+    g --> r[2. readProposedEntities<br/>a table the schema does not hold is dropped<br/>the evidence query runs: 20 rows]:::program
     r --> t[3. layOutReadings: one agent per master data, all at once<br/>prompt class_readings.md<br/>up to 6 run_sql to test its readings,<br/>looking for rows that contradict them<br/>answers 1 to 3 readings]:::ai
     t --> c[4. classifyClasses: one call for all<br/>prompt class_classification.md<br/>+ upper ontology classes, most specific first<br/>existing class, or new class with<br/>up to 3 superclass options adding up to 100,<br/>a split when two readings fall in disjoint branches]:::ai
-    c -->|entries refused| c2[asked again once,<br/>then unclassified]:::ai
+    c -->|entities refused| c2[asked again once,<br/>then unclassified]:::ai
     c --> s[(masterData<br/>written in semantizer.aiProposals)]
     c2 --> s
     s --> u[Card of each master data:<br/>choose the reading and the superclass,<br/>or leave it to the relations of step 4]:::user
@@ -230,16 +230,16 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `masterData` | `domain`, `entries` [entries], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
-| entry | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
+| `masterData` | `domain`, `entities` [entities], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
+| entity | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
 | reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
 | classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
 | decision | `status` (`retained`, `replaced` when what is chosen is the user's), `readingId`, `superClassId`; or `isLeftToRelations` when the user lets the relations of step 4 settle the superclass; null while undecided |
 
 - **What the master data are** is set by the rules of the `master-data` skill: the objects the business transacts with
-  or manages, not transactional nor reference data, one entry per object even over several tables, labelled by its
+  or manages, not transactional nor reference data, one entity per object even over several tables, labelled by its
   business term in the singular.
-- **The proposal reads no row.** Rows are read only by the evidence query of an entry and by its readings agent.
+- **The proposal reads no row.** Rows are read only by the evidence query of an entity and by its readings agent.
 - **A reading must come from the data.** The agent looks for rows that contradict each reading; a reading the data
   contradict is dropped or kept with the contradiction said in `inData`. Its example is the rows of a query the agent
   really ran.
@@ -321,7 +321,7 @@ Runs when you click, from `generateMappingProposals` in `bin/semantizer/steps/ma
 ```mermaid
 flowchart TD
     in[Decided classes of steps 1 to 3 with their tables,<br/>the primary keys, the relations of step 4, the domain]:::program
-    in --> c[1. getMappedClasses, no AI<br/>one class mapping per class, its main table first,<br/>a class taken by several entries mapped once,<br/>a class with no table listed in classesWithoutTables]:::program
+    in --> c[1. getMappedClasses, no AI<br/>one class mapping per class, its main table first,<br/>a class taken by several entities mapped once,<br/>a class with no table listed in classesWithoutTables]:::program
     c --> rr[2. getRowResources<br/>the other classes one row gives:<br/>a class sharing the table, the target of a foreign key,<br/>an association read in its columns]:::program
     rr --> imp{implicit association?}
     imp -->|yes| bn[No AI call:<br/>one blank node per row of its table]:::program
@@ -427,7 +427,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/semantizerState.js` | `getSemantizerState`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
 | Server  | `bin/semantizer/database/*` | `databaseAnalysis.js`: the analysis run when a database is opened (keys, then step 1), its progress and status; `databaseStructure.js`: what the declared schema lacks, identifiers, foreign keys, repeated identifiers, definition and computed tables, then the schema with the AI keys and its description for the prompts, and the table and column names a change gives, read as the database writes them |
 | Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping (with the changes of a class mapping); steps 2 and 3 are a description run by `generateClassStepProposals` |
-| Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal`; their changes too: `classClassification.js` the decisions, superclass options, classes, readings, removed and split entries (`changeProposalEntry`) and local classes, `classReadings.js` the entry and reading a change names (`findProposalReading`), `classStepProposal.js` the entries the user adds and their tables |
+| Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal`; their changes too: `classClassification.js` the decisions, superclass options, classes, readings, removed and split entities (`changeProposalEntity`) and local classes, `classReadings.js` the entity and reading a change names (`findProposalReading`), `classStepProposal.js` the entities the user adds and their tables |
 | Server  | `bin/semantizer/relations/*` | `relationJoins.js`: the relations the keys allow, their stored form and evidence; `relationCombinations.js`: the combinations of superclasses of each relation, the properties fitting each, proposed by the model, and proposed again after a decision; their changes too: `relationJoins.js` a relation the user adds, its key checked in the data, `relationCombinations.js` the decisions and property options (`changeProposalRelation`) |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
 | Server  | `bin/semantizer/steps/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket; `readStepInputs` reads what each step builds on, `generateClassStepProposals` runs steps 2 and 3 |
@@ -463,7 +463,7 @@ decisions of the steps before.
 flowchart TD
     subgraph classes[Steps 1 to 3: the classes, one shared pipeline]
         direction LR
-        c1[Propose the entries<br/>and their tables<br/>one prompt per step] --> c2[Read the tables<br/>of each entry<br/>in the data] --> c3[Readings: what one row<br/>denotes, tested with SQL<br/>one agent per entry] --> c4[Classify<br/>superclass options in the<br/>upper ontologies]
+        c1[Propose the entities<br/>and their tables<br/>one prompt per step] --> c2[Read the tables<br/>of each entity<br/>in the data] --> c3[Readings: what one row<br/>denotes, tested with SQL<br/>one agent per entity] --> c4[Classify<br/>superclass options in the<br/>upper ontologies]
     end
     subgraph relations[Step 4: the relations]
         direction LR
@@ -490,21 +490,21 @@ from a card or the chat is kept.
 ```mermaid
 flowchart TD
     input[Prompt of the step<br/>+ domain + schema with keys<br/>+ decided classes of the steps before<br/>+ change log: why the user decided them]
-    input --> proposal[1. One model call<br/>entries: label, definition, reason,<br/>tables, one evidence query]
-    proposal --> read[2. readProposedItems<br/>tables not in the schema dropped<br/>evidence query run, 20 rows]
-    read --> readings[3. layOutReadings<br/>one agent per entry, all at once<br/>up to 6 SQL queries each<br/>up to 3 readings: what a row denotes]
+    input --> proposal[1. One model call<br/>entities: label, definition, reason,<br/>tables, one evidence query]
+    proposal --> read[2. readProposedEntities<br/>tables not in the schema dropped<br/>evidence query run, 20 rows]
+    read --> readings[3. layOutReadings<br/>one agent per entity, all at once<br/>up to 6 SQL queries each<br/>up to 3 readings: what a row denotes]
     readings --> classify[4. classifyClasses<br/>one call for every class<br/>existing class of the upper ontologies,<br/>or new class with superclass options<br/>and probabilities]
-    classify -->|refused entries| again[asked again once] --> unclassified[still refused:<br/>unclassified]
+    classify -->|refused entities| again[asked again once] --> unclassified[still refused:<br/>unclassified]
     classify --> saved[proposal written in semantizer.aiProposals]
     saved --> user[User decides on the card:<br/>reading + superclass]
 ```
 
 - **The data back every reading.** The model does not infer what a row denotes from the schema: it runs its own queries
   first, and the example shown on a reading is the rows of one of those queries, never a query written blind. A source
-  given as a SQL schema file has no rows, so each entry keeps one default reading.
+  given as a SQL schema file has no rows, so each entity keeps one default reading.
 - **Evidence queries are guarded on the server**: one `SELECT` or `WITH`, in a read-only transaction, on the public
   schema, stopped after 10 s, 20 rows of 60 characters at most, Postgres only.
-- **Readings share the class of their entry.** Choosing the superclass settles which reading holds. When two readings
+- **Readings share the class of their entity.** Choosing the superclass settles which reading holds. When two readings
   hold at once under disjoint superclasses, the classification may propose a `split`: a second class over the same rows.
 - **The steps chain through decisions.** Step 2 reads the decided master data and the change log of step 1; step 3
   reads the decided classes of steps 1 and 2. A decided class is offered as a possible local superclass to the classes

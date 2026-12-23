@@ -21,7 +21,7 @@ Association classes
 
 Evidence query
 • What one row of an association table denotes is often not what its name says: a single association, one line of it, a state or a version of it. It decides how the ontology classifies the class, and the schema rarely settles it.
-• When the schema leaves it open, give the entry an evidence query that reads the data showing it: how many rows point at the same row of a class given, how many rows share a value, the quantities they count.
+• When the schema leaves it open, give the entity an evidence query that reads the data showing it: how many rows point at the same row of a class given, how many rows share a value, the quantities they count.
 {prompt:evidence_query}
 
 Answer

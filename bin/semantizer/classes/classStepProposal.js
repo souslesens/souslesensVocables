@@ -1,6 +1,6 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
-import { findByLabel, getStepItems, getDecidedReading, getEntryClassification, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
+import { findByLabel, getStepEntities, getDecidedReading, getEntityClassification, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
 import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
 import { classifyClasses, readParentOptions } from "./classClassification.js";
@@ -9,38 +9,38 @@ import { saveStepProposedAgain } from "../steps/stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readTableNames, readAnsweredTables } from "../database/databaseStructure.js";
 
-// the entries the model answered, one per label, with the data of their evidence query read
-async function readProposedEntries(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
-    const entries = [];
-    for (const answeredEntry of answeredEntries) {
-        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(entries, answeredEntry.label)) {
+// the entities the model answered, one per label, with the data of their evidence query read
+async function readProposedEntities(answeredEntities, connection, clientDriver, columnsByTable, tellStep) {
+    const entities = [];
+    for (const answeredEntity of answeredEntities) {
+        if (!answeredEntity || !readText(answeredEntity.label) || findByLabel(entities, answeredEntity.label)) {
             continue;
         }
-        const tables = readAnsweredTables(answeredEntry.tables, columnsByTable);
-        const entry = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
+        const tables = readAnsweredTables(answeredEntity.tables, columnsByTable);
+        const entity = { label: readText(answeredEntity.label), definition: readText(answeredEntity.definition), reason: readText(answeredEntity.reason), tables: tables };
         // a core reference data names the master data it is about
-        if (answeredEntry.aboutMasterData) {
-            entry.aboutMasterData = readText(answeredEntry.aboutMasterData);
+        if (answeredEntity.aboutMasterData) {
+            entity.aboutMasterData = readText(answeredEntity.aboutMasterData);
         }
-        const evidenceSql = readText(answeredEntry.evidenceQuery?.sql);
+        const evidenceSql = readText(answeredEntity.evidenceQuery?.sql);
         if (evidenceSql) {
-            tellStep("reading the data showing what a row of " + entry.label + " denotes");
+            tellStep("reading the data showing what a row of " + entity.label + " denotes");
             const evidenceResult = await runReadOnlyQuery(connection, clientDriver, evidenceSql);
-            entry.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
+            entity.evidence = { purpose: readText(answeredEntity.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
         }
-        entries.push(entry);
+        entities.push(entity);
     }
-    return entries;
+    return entities;
 }
 
-// the text of what an entry may still be: each reading with its class and every superclass option, the next steps keep
+// the text of what an entity may still be: each reading with its class and every superclass option, the next steps keep
 // them all as alternatives
-function describeUndecidedEntry(stepView, entry) {
-    const readings = entry.readings || [getDefaultReading(entry)];
+function describeUndecidedEntity(stepView, entity) {
+    const readings = entity.readings || [getDefaultReading(entity)];
     const readingClassKeys = readings.map((reading) => reading.classKey);
     const classKeys = [...new Set(readingClassKeys)];
     const classTexts = classKeys.map(function (classKey) {
-        const classification = getEntryClassification(entry, classKey, stepView) || { classKind: "unclassified" };
+        const classification = getEntityClassification(entity, classKey, stepView) || { classKind: "unclassified" };
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
@@ -54,33 +54,33 @@ function describeUndecidedEntry(stepView, entry) {
         const rowsText = rowTexts.length > 0 ? " (a row is " + rowTexts.join(" Or ") + ")" : "";
         return classText + rowsText;
     });
-    const undecidedLine = "- " + entry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (entry.definition || readings[0].definition || "");
+    const undecidedLine = "- " + entity.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (entity.definition || readings[0].definition || "");
     return undecidedLine;
 }
 
-// { decidedLines, decidedClasses, changeLogLines } of the entries of a step: one line per entry, an undecided one with
+// { decidedLines, decidedClasses, changeLogLines } of the entities of a step: one line per entity, an undecided one with
 // its alternatives, and the local classes a class may take as superclass
 function describeDecidedClassStep(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
-    getStepItems(stepView).forEach(function (entry) {
+    getStepEntities(stepView).forEach(function (entity) {
         // left open by the user: the relations settle its superclass
-        if (!entry.decision || entry.decision.isLeftToRelations) {
-            decidedLines.push(describeUndecidedEntry(stepView, entry));
+        if (!entity.decision || entity.decision.isLeftToRelations) {
+            decidedLines.push(describeUndecidedEntity(stepView, entity));
             return;
         }
-        const readings = entry.readings || [getDefaultReading(entry)];
-        const reading = getDecidedReading(entry) || readings[0];
-        const classification = getEntryClassification(entry, reading.classKey, stepView) || { classKind: "unclassified" };
+        const readings = entity.readings || [getDefaultReading(entity)];
+        const reading = getDecidedReading(entity) || readings[0];
+        const classification = getEntityClassification(entity, reading.classKey, stepView) || { classKind: "unclassified" };
         // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
         const isClassPerReading = hasClassPerReading(readings);
-        let definition = isClassPerReading ? reading.definition : entry.definition || reading.definition;
-        // a decided entry while unclassified has no class yet
+        let definition = isClassPerReading ? reading.definition : entity.definition || reading.definition;
+        // a decided entity while unclassified has no class yet
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
         } else if (classification.classKind == "newClass") {
-            const chosenParent = findParentOption(classification.parentOptions, entry.decision.superClassId);
+            const chosenParent = findParentOption(classification.parentOptions, entity.decision.superClassId);
             classText = "class " + classification.classLabel + (chosenParent ? ", subClassOf " + chosenParent.parentLabel : "");
             if (chosenParent && !isClassPerReading) {
                 definition = chosenParent.definition;
@@ -88,7 +88,7 @@ function describeDecidedClassStep(stepView) {
             decidedClasses.push({ label: classification.classLabel, definition: definition });
         }
         const rowText = isClassPerReading && reading.rowIs ? " A row is " + reading.rowIs : "";
-        decidedLines.push("- " + entry.label + ": " + classText + ". " + definition + rowText);
+        decidedLines.push("- " + entity.label + ": " + classText + ". " + definition + rowText);
     });
     (stepView.localClasses || []).forEach(function (localClass) {
         decidedClasses.push({ label: localClass.label, definition: localClass.definition });
@@ -126,7 +126,7 @@ async function readClassStepProposal(prompt, modelPhaseText, answeredListName, d
     }
     const answeredList = stepAnswer.answer?.[answeredListName];
     const answeredClasses = Array.isArray(answeredList) ? answeredList : [];
-    const proposedClasses = await readProposedEntries(answeredClasses, databaseSchema.connection, clientDriver, databaseSchema.columnsByTable, getProposalPhaseStep(tellStep, 2));
+    const proposedClasses = await readProposedEntities(answeredClasses, databaseSchema.connection, clientDriver, databaseSchema.columnsByTable, getProposalPhaseStep(tellStep, 2));
     const stepProposal = { items: proposedClasses, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     return { answer: stepAnswer.answer, stepProposal: stepProposal };
 }
@@ -149,21 +149,21 @@ async function classifyClassStepProposal(step, stepProposal, domain, decidedClas
 }
 
 // a class the user adds to a step, after those of the AI, with the next id of his classes of the step
-function addUserEntry(semantizer, step, userEntry) {
-    const userEntries = getUserAdditionList(semantizer, step);
-    userEntry.id = getNextId(userIdPrefix + classIdPrefixByStep[step], getIds(userEntries));
-    userEntries.push(userEntry);
+function addUserEntity(semantizer, step, userEntity) {
+    const userEntities = getUserAdditionList(semantizer, step);
+    userEntity.id = getNextId(userIdPrefix + classIdPrefixByStep[step], getIds(userEntities));
+    userEntities.push(userEntity);
 }
 
-// { summary, entryLabel } of a class or an orchestration class the user adds, with its tables and its superclass options, or { error }
-function addEntry(preparedSource, semantizer, step, stepView, source, changeInput, columnsByTable) {
+// { summary, entityLabel } of a class or an orchestration class the user adds, with its tables and its superclass options, or { error }
+function addEntity(preparedSource, semantizer, step, stepView, source, changeInput, columnsByTable) {
     const label = readText(changeInput.newLabel);
     if (!label) {
         return { error: "a new class needs a label" };
     }
     const lowerCaseLabel = label.toLowerCase();
-    const isClassLabelTaken = getStepItems(stepView).some((entry) => getDecidedClassLabel(entry, stepView).toLowerCase() == lowerCaseLabel);
-    if (findByLabel(getStepItems(stepView), label) || isClassLabelTaken) {
+    const isClassLabelTaken = getStepEntities(stepView).some((entity) => getDecidedClassLabel(entity, stepView).toLowerCase() == lowerCaseLabel);
+    if (findByLabel(getStepEntities(stepView), label) || isClassLabelTaken) {
         return { error: label + " is already in the step" };
     }
     const tableNames = readTableNames(changeInput.tables, columnsByTable);
@@ -177,7 +177,7 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
     const parentOptions = parents.parentOptions;
     assignIds(parentOptions, userIdPrefix);
     const definition = readText(changeInput.definition);
-    const addedEntry = {
+    const addedEntity = {
         label: label,
         definition: definition,
         reason: readText(changeInput.rationale),
@@ -187,34 +187,34 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
     };
     // without tables, those step 3 names for it
     if (tableNames.tables.length > 0) {
-        addedEntry.tables = tableNames.tables;
+        addedEntity.tables = tableNames.tables;
     }
-    addUserEntry(semantizer, step, addedEntry);
+    addUserEntity(semantizer, step, addedEntity);
     const tablesText = tableNames.tables.length > 0 ? ", on " + tableNames.tables.join(", ") : "";
     const summary = label + " added" + tablesText;
-    return { summary, entryLabel: label };
+    return { summary, entityLabel: label };
 }
 
-// { summary, entryLabel } of the tables of an entry the user changes, or { error }; a class of steps 1 and 2 takes part
+// { summary, entityLabel } of the tables of an entity the user changes, or { error }; a class of steps 1 and 2 takes part
 // in the relations through them
-function changeEntryTables(semantizer, step, stepView, changeInput, columnsByTable) {
-    const entry = findByLabel(getStepItems(stepView), changeInput.entry);
-    if (!entry) {
-        return { error: "no entry " + JSON.stringify(changeInput.entry) + " in the step" };
+function changeEntityTables(semantizer, step, stepView, changeInput, columnsByTable) {
+    const entity = findByLabel(getStepEntities(stepView), changeInput.entity);
+    if (!entity) {
+        return { error: "no entity " + JSON.stringify(changeInput.entity) + " in the step" };
     }
     const tableNames = readTableNames(changeInput.tables, columnsByTable);
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], entry);
+    const storedEntity = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], entity);
     // the first table is the main one, whose key names a row of the class
-    if (entry.isUserAddition) {
-        storedEntry.tables = tableNames.tables;
+    if (entity.isUserAddition) {
+        storedEntity.tables = tableNames.tables;
     } else {
-        getItemDecision(storedEntry).tables = tableNames.tables;
+        getItemDecision(storedEntity).tables = tableNames.tables;
     }
-    const summary = "tables of " + entry.label + ": " + (tableNames.tables.join(", ") || "none");
-    return { summary, entryLabel: entry.label };
+    const summary = "tables of " + entity.label + ": " + (tableNames.tables.join(", ") || "none");
+    return { summary, entityLabel: entity.label };
 }
 
-export { readProposedEntries, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal, addUserEntry, addEntry, changeEntryTables };
+export { readProposedEntities, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal, addUserEntity, addEntity, changeEntityTables };

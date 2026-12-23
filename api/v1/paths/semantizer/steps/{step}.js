@@ -27,7 +27,7 @@ export default function () {
 
     POST.apiDoc = {
         security: [{ restrictQuota: [], restrictLoggedUser: [] }],
-        summary: "Propose the entries of one step of Semantizer on a database",
+        summary: "Propose the entities of one step of Semantizer on a database",
         description:
             "Each step is written in the mapping as semantizer.aiProposals.<step>. " +
             "coreReferenceData, step 2: the model reads the schema and the master data, an undecided one with its alternatives, keeps the classes the business revolves around, " +

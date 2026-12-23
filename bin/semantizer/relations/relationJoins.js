@@ -71,7 +71,7 @@ function getTableClasses(orchestrationsView) {
     const orchestrationMainTables = new Set();
     const orchestrationTables = new Set();
     const classCountByTable = {};
-    orchestrationsView.entries.forEach(function (orchestrationClass) {
+    orchestrationsView.entities.forEach(function (orchestrationClass) {
         if (orchestrationClass.tables) {
             orchestrationMainTables.add(orchestrationClass.tables[0]);
         }
@@ -108,7 +108,7 @@ function getTableClasses(orchestrationsView) {
             tableClassIndex.mainClassesByTable[table] = ownerClasses;
         }
     });
-    orchestrationsView.entries.forEach(function (orchestrationClass) {
+    orchestrationsView.entities.forEach(function (orchestrationClass) {
         const orchestrationTableClass = { label: getDecidedClassLabel(orchestrationClass, orchestrationsView), orchestrationLabel: orchestrationClass.label };
         (orchestrationClass.tables || []).forEach((table, tableIndex) => addTableClass(tableClassIndex, table, orchestrationTableClass, tableIndex == 0));
         (orchestrationClass.columns || []).forEach((tableColumn) => (tableClassIndex.implicitOrchestrationByColumn[tableColumn] = orchestrationTableClass));
@@ -160,7 +160,7 @@ function getForeignKeyRelations(schema, semantizerState, tableClassIndex) {
 // one relation from an implicit orchestration class to each class of the row holding its columns
 function getImplicitOrchestrationRelations(orchestrationsView, tableClassIndex) {
     const implicitOrchestrationRelations = [];
-    orchestrationsView.entries.forEach(function (orchestrationClass) {
+    orchestrationsView.entities.forEach(function (orchestrationClass) {
         const columnsByOrchestrationTable = {};
         (orchestrationClass.columns || []).forEach(function (tableColumn) {
             const tableName = getTableOfColumn(tableColumn);
@@ -207,7 +207,7 @@ function getSameRowRelations(tableClassIndex, keyRelations) {
 }
 
 // the relations between the classes of steps 1 to 3, each named by its class labels as every class. viaOrchestration
-// names the orchestration class entry, removed with it
+// names the orchestration class entity, removed with it
 function computeRelations(schema, semantizerState) {
     const orchestrationsView = semantizerState.orchestrations;
     const tableClassIndex = getTableClasses(orchestrationsView);
@@ -325,7 +325,7 @@ async function checkForeignKeyInData(databaseSchema, foreignKey) {
     return { matchedText };
 }
 
-// { summary, entryLabel } of a relation the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
+// { summary, entityLabel } of a relation the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
 // values are found in the referenced table, or on a row of a table holding both classes; its property is added after
 async function addRelation(semantizer, semantizerState, changeInput, databaseSchema) {
     const classLabelByLowerCase = getRelationClassLabels(semantizerState);
@@ -390,7 +390,7 @@ async function addRelation(semantizer, semantizerState, changeInput, databaseSch
     storedRelation.decision = { retained: null };
     userRelations.push(storedRelation);
     const summary = "relation " + fromClass + " -> " + toClass + " added: " + evidenceText;
-    return { summary, entryLabel: storedRelation.id };
+    return { summary, entityLabel: storedRelation.id };
 }
 
 // the relations of step 4 follow a change of the tables or of the classes: a relation computed again keeps its id, its options

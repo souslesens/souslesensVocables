@@ -17,7 +17,7 @@ import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 
 /**
  * Semantizer module.
- * Opens a database of the mapping of a source and shows, step after step, as a graph, the entries the AI proposed in it, master data then core reference data, with their
+ * Opens a database of the mapping of a source and shows, step after step, as a graph, the entities the AI proposed in it, master data then core reference data, with their
  * classes and possible superclasses in the upper ontologies; the left panel explains the graph and holds the decisions.
  * @module Semantizer
  */
@@ -27,7 +27,7 @@ var Semantizer = (function () {
     self.graphDivId = "semantizer_graphDiv";
     // the AI operation under way, told in the message line with its elapsed time
     self.aiWaitMessage = { stepText: "", startTime: null, elapsedTimeTimer: null };
-    // the trees of the graph, one per entry, in canvas pixels: one superclass slot per option, wider than the longest
+    // the trees of the graph, one per entity, in canvas pixels: one superclass slot per option, wider than the longest
     // superclass label
     self.superClassSpacing = 280;
     // the edges of the relations of step 4, also drawn by the legend of every step and by the ontology step
@@ -150,9 +150,9 @@ var Semantizer = (function () {
     };
 
     // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
-    self.getStepItems = function (stepProposals) {
-        var stepItems = stepProposals.entries;
-        return stepItems;
+    self.getStepEntities = function (stepProposals) {
+        var stepEntities = stepProposals.entities;
+        return stepEntities;
     };
 
     // a database added without a name shows its id
@@ -188,7 +188,7 @@ var Semantizer = (function () {
         return proposingStep.aiProposalsKey;
     };
 
-    // a class step: { entries: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    // a class step: { entities: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
     self.getCurrentStepProposals = function () {
         var currentStepProposals = self.semantizerState[self.getStepAiProposalsKey(self.currentStepIndex)];
         return currentStepProposals;
@@ -286,15 +286,15 @@ var Semantizer = (function () {
         };
         var card = Semantizer_Classes.currentClassCard;
         if (card && $("#semantizer_card").children().length > 0) {
-            var cardProposalItem = Semantizer_Classes.getProposalItem(card.proposalId);
-            var classification = Semantizer_Classes.getReadingClassification(cardProposalItem, card.selectedReadingId);
+            var cardEntity = Semantizer_Classes.getEntity(card.proposalId);
+            var classification = Semantizer_Classes.getReadingClassification(cardEntity, card.selectedReadingId);
             var parentOptions = classification.parentOptions || [];
             var chosenParent = parentOptions.find((parentOption) => parentOption.parentId == card.selectedSuperClassId);
             screen.openCard = {
-                entry: cardProposalItem.label,
-                readingSelected: Semantizer_Classes.getReading(cardProposalItem, card.selectedReadingId).label,
+                entity: cardEntity.label,
+                readingSelected: Semantizer_Classes.getReading(cardEntity, card.selectedReadingId).label,
                 superClassSelected: chosenParent ? chosenParent.parentLabel : null,
-                decisionSaved: cardProposalItem.decision || null,
+                decisionSaved: cardEntity.decision || null,
             };
         }
         if (Semantizer_RelationCard.currentRelationCard && $("#semantizer_card").children().length > 0) {
@@ -704,7 +704,7 @@ var Semantizer = (function () {
     // saved and is drawn as a change of the chat is
     self.changeProposalByHand = function (change, changeInput, callback) {
         var databaseId = self.currentDatabaseId;
-        // a change of step 4 may decide an entry of steps 1 to 3, which names its step
+        // a change of step 4 may decide an entity of steps 1 to 3, which names its step
         changeInput.step = changeInput.step || self.getStepAiProposalsKey(self.currentStepIndex);
         var payload = { source: self.currentSource, databaseId: databaseId, change: change, changeInput: changeInput, clientSocketId: Config.clientSocketId };
         // the server rewrites the whole semantizer: a second click would race the first; the card drawn again frees them
@@ -734,12 +734,12 @@ var Semantizer = (function () {
     };
 
     // a decision taken on the card goes through the server as the changes of the chat, which carries it to the next steps
-    // classStep names the step of the entry when it is not the step shown
-    self.applyClassDecision = function (proposalItem, decision, classStep, callback) {
-        var reading = Semantizer_Classes.getReading(proposalItem, decision.readingId);
+    // classStep names the step of the entity when it is not the step shown
+    self.applyClassDecision = function (entity, decision, classStep, callback) {
+        var reading = Semantizer_Classes.getReading(entity, decision.readingId);
         var decideInput = {
             step: classStep,
-            entry: proposalItem.label,
+            entity: entity.label,
             reading: reading.label,
             superClass: decision.superClassId,
             isLeftToRelations: Boolean(decision.isLeftToRelations),

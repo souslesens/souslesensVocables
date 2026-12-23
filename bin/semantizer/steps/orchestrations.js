@@ -1,23 +1,23 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getQualifiedColumnName } from "../../AI/databaseReading/databaseReading.js";
-import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerState.js";
+import { getStepEntities, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerState.js";
 import { readAnsweredTables } from "../database/databaseStructure.js";
 
-// the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
-// were proposed with, then those the model names for the entries of a proposal saved without them
+// the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entities
+// were proposed with, then those the model names for the entities of a proposal saved without them
 function readClassTables(answeredClassTables, columnsByTable, previousStepViews) {
     const classTables = {};
-    const stepEntries = [];
-    previousStepViews.forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
-    stepEntries.forEach(function (stepEntry) {
-        addClassTables(classTables, getDecidedClassLabel(stepEntry.entry, stepEntry.stepView), stepEntry.entry.tables || []);
+    const stepEntities = [];
+    previousStepViews.forEach((stepView) => getStepEntities(stepView).forEach((entity) => stepEntities.push({ entity: entity, stepView: stepView })));
+    stepEntities.forEach(function (stepEntity) {
+        addClassTables(classTables, getDecidedClassLabel(stepEntity.entity, stepEntity.stepView), stepEntity.entity.tables || []);
     });
     (Array.isArray(answeredClassTables) ? answeredClassTables : []).forEach(function (answeredClassTable) {
-        const answeredStepEntry = stepEntries.find((stepEntry) => findByLabel([stepEntry.entry], readText(answeredClassTable?.class)));
-        if (!answeredStepEntry) {
+        const answeredStepEntity = stepEntities.find((stepEntity) => findByLabel([stepEntity.entity], readText(answeredClassTable?.class)));
+        if (!answeredStepEntity) {
             return;
         }
-        const classLabel = getDecidedClassLabel(answeredStepEntry.entry, answeredStepEntry.stepView);
+        const classLabel = getDecidedClassLabel(answeredStepEntity.entity, answeredStepEntity.stepView);
         addClassTables(classTables, classLabel, readAnsweredTables(answeredClassTable.tables, columnsByTable));
     });
     return classTables;
@@ -80,10 +80,10 @@ function completeOrchestrationProposal(answer, stepProposal, previousStepViews, 
     attachOrchestrationSupports(stepProposal.items, answeredOrchestrations, columnsByTable, classTables);
     const tablesByClassId = {};
     previousStepViews.forEach(function (stepView) {
-        getStepItems(stepView).forEach(function (entry) {
-            const entryTables = classTables[getDecidedClassLabel(entry, stepView)];
-            if (entryTables) {
-                tablesByClassId[entry.id] = entryTables;
+        getStepEntities(stepView).forEach(function (entity) {
+            const entityTables = classTables[getDecidedClassLabel(entity, stepView)];
+            if (entityTables) {
+                tablesByClassId[entity.id] = entityTables;
             }
         });
     });

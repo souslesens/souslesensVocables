@@ -399,7 +399,7 @@ function readColumnChoice(classMapping, columnChoice, propertyByIri) {
 }
 
 // a class mapping applied with the instance and the option chosen for each column on its card, or undone; { summary,
-// entryLabel } or { error }. The class mapping is found in the view, the change written in the decision of the stored one:
+// entityLabel } or { error }. The class mapping is found in the view, the change written in the decision of the stored one:
 // the options and the columns the user mapped there too, gone with an undo
 async function changeProposalMapping(semantizer, mappingView, changeName, changeInput, preparedSource, userContext) {
     const classLabel = readText(changeInput.classLabel);
@@ -416,7 +416,7 @@ async function changeProposalMapping(semantizer, mappingView, changeName, change
         }
         delete storedMapping.decision;
         const undoneSummary = "mapping of " + classLabel + " undone";
-        return { summary: undoneSummary, entryLabel: classLabel };
+        return { summary: undoneSummary, entityLabel: classLabel };
     }
     const instance = changeInput.instance || classMapping.instance;
     if (!instance) {
@@ -501,7 +501,7 @@ async function changeProposalMapping(semantizer, mappingView, changeName, change
         storedMapping.decision.addedColumnMappings = addedColumnMappings;
     }
     const appliedSummary = "mapping of " + classLabel + " applied";
-    return { summary: appliedSummary, entryLabel: classLabel };
+    return { summary: appliedSummary, entityLabel: classLabel };
 }
 
 export { readAvailableProperties, generateMappingProposals, changeProposalMapping };

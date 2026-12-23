@@ -13,7 +13,7 @@ import { generateRelationProposals } from "./relations.js";
 import { generateMappingProposals } from "./mapping.js";
 
 // what a step proposed on demand says of a step it builds on that is not proposed yet
-const stepEntriesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };
+const stepEntitiesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };
 // how the prompts of the next steps head the classes of a step
 const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Core reference data" };
 
@@ -23,7 +23,7 @@ async function readStepInputs(source, databaseId, userInfo, previousSteps) {
     const semantizerState = await readSemantizerState(source, databaseId);
     const missingStep = previousSteps.find((previousStep) => !semantizerState?.[previousStep]);
     if (missingStep) {
-        return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };
+        return { error: stepEntitiesTextByStep[missingStep] + " of this database are not proposed" };
     }
     const prepared = await getPreparedSource(source);
     if (prepared.error) {

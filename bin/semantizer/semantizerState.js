@@ -40,12 +40,12 @@ function assignIds(items, prefix, takenIds) {
     });
 }
 
-// the class entries of a new proposal of a step, their readings and superclass options: the class ids follow those of the
+// the class entities of a new proposal of a step, their readings and superclass options: the class ids follow those of the
 // proposal replaced, so that an id the next steps name is never given to another class
 function assignClassProposalIds(step, proposal, replacedProposal) {
     const replacedIds = getIds(replacedProposal?.items);
     assignIds(proposal.items, classIdPrefixByStep[step], replacedIds);
-    proposal.items.forEach((proposedEntry) => assignIds(proposedEntry.readings, "r"));
+    proposal.items.forEach((proposedEntity) => assignIds(proposedEntity.readings, "r"));
     Object.values(proposal.classificationByClass || {}).forEach(function (classification) {
         if (classification.classKind == "newClass") {
             assignIds(classification.parentOptions, "o");
@@ -92,35 +92,35 @@ function withoutDecision(proposedItem) {
     return itemWithoutDecision;
 }
 
-// the entries of a step view: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
-function getStepItems(stepView) {
-    const stepItems = stepView.entries;
-    return stepItems;
+// the entities of a step view: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
+function getStepEntities(stepView) {
+    const stepEntities = stepView.entities;
+    return stepEntities;
 }
 
 // the reading decided, the first one while undecided
-function getDecidedReading(entry) {
-    const readings = entry.readings || [];
-    const decidedReadingId = entry.decision?.readingId;
+function getDecidedReading(entity) {
+    const readings = entity.readings || [];
+    const decidedReadingId = entity.decision?.readingId;
     const decidedReading = readings.find((reading) => reading.id == decidedReadingId) || readings[0] || null;
     return decidedReading;
 }
 
-// a proposal saved before the classes were keyed by classKey holds its class on the entry
-function getEntryClassification(entry, classKey, stepView) {
-    const classification = stepView.classificationByClass?.[classKey] || entry.classification || null;
+// a proposal saved before the classes were keyed by classKey holds its class on the entity
+function getEntityClassification(entity, classKey, stepView) {
+    const classification = stepView.classificationByClass?.[classKey] || entity.classification || null;
     return classification;
 }
 
-// the label of the class of one entry, as the graphs draw it: the class of its decided reading
-function getDecidedClassLabel(entry, stepView) {
-    const reading = getDecidedReading(entry);
+// the label of the class of one entity, as the graphs draw it: the class of its decided reading
+function getDecidedClassLabel(entity, stepView) {
+    const reading = getDecidedReading(entity);
     if (!reading) {
-        return entry.label;
+        return entity.label;
     }
-    const classification = getEntryClassification(entry, reading.classKey, stepView);
+    const classification = getEntityClassification(entity, reading.classKey, stepView);
     const isClassified = classification && (classification.classKind == "newClass" || classification.classKind == "existingClass");
-    const decidedClassLabel = isClassified ? classification.classLabel : entry.label;
+    const decidedClassLabel = isClassified ? classification.classLabel : entity.label;
     return decidedClassLabel;
 }
 
@@ -159,15 +159,15 @@ function applyTakenSplit(classification) {
     return classificationWithoutSplit;
 }
 
-// one entry of the AI with its decision applied, null once deleted; its classes go in classificationByClass
-function getDecidedProposalEntry(proposedEntry, proposal, splitOriginIds, classificationByClass) {
-    if (!isKept(proposedEntry)) {
+// one entity of the AI with its decision applied, null once deleted; its classes go in classificationByClass
+function getDecidedProposalEntity(proposedEntity, proposal, splitOriginIds, classificationByClass) {
+    if (!isKept(proposedEntity)) {
         return null;
     }
-    const decision = proposedEntry.decision || {};
+    const decision = proposedEntity.decision || {};
     const definitionByReadingId = decision.definitionByReadingId || {};
     const addedReadings = decision.addedReadings || [];
-    const allReadings = getEditedList(proposedEntry.readings, decision.removedReadingIds || [], addedReadings);
+    const allReadings = getEditedList(proposedEntity.readings, decision.removedReadingIds || [], addedReadings);
     const readings = allReadings.map(function (reading) {
         const { classification: _classification, ...decidedReading } = reading;
         if (definitionByReadingId[reading.id]) {
@@ -181,61 +181,61 @@ function getDecidedProposalEntry(proposedEntry, proposal, splitOriginIds, classi
         const addedReading = addedReadings.find((candidateReading) => candidateReading.classKey == reading.classKey && candidateReading.classification);
         const proposedClassification = addedReading ? addedReading.classification : proposal.classificationByClass?.[reading.classKey];
         let classification = getDecidedClassification(proposedClassification, classEdits[reading.classKey]);
-        if (readingIndex == 0 && splitOriginIds.includes(proposedEntry.id)) {
+        if (readingIndex == 0 && splitOriginIds.includes(proposedEntity.id)) {
             classification = applyTakenSplit(classification);
         }
         if (classification) {
             classificationByClass[reading.classKey] = classification;
         }
     });
-    const decidedEntry = { ...withoutDecision(proposedEntry), readings: readings, tables: decision.tables || proposedEntry.tables, decision: getDecidedChoice(proposedEntry) };
+    const decidedEntity = { ...withoutDecision(proposedEntity), readings: readings, tables: decision.tables || proposedEntity.tables, decision: getDecidedChoice(proposedEntity) };
     if (Object.values(classEdits).some((classEdit) => classEdit.classification)) {
-        decidedEntry.isClassReplaced = true;
+        decidedEntity.isClassReplaced = true;
     }
-    return decidedEntry;
+    return decidedEntity;
 }
 
-function getDecidedUserEntry(addition, proposal, classificationByClass) {
-    const { classification, replacedClassification, splitFromId, ...decidedEntry } = addition;
-    decidedEntry.readings = addition.readings.map(function (reading) {
+function getDecidedUserEntity(addition, proposal, classificationByClass) {
+    const { classification, replacedClassification, splitFromId, ...decidedEntity } = addition;
+    decidedEntity.readings = addition.readings.map(function (reading) {
         const { classification: _classification, replacedClassification: _replacedClassification, ...decidedReading } = reading;
         return decidedReading;
     });
-    decidedEntry.decision = getDecidedChoice(addition);
-    decidedEntry.isUserAddition = true;
+    decidedEntity.decision = getDecidedChoice(addition);
+    decidedEntity.isUserAddition = true;
     const hasReplacedReadingClass = addition.readings.some((reading) => reading.replacedClassification);
     if (replacedClassification || hasReplacedReadingClass) {
-        decidedEntry.isClassReplaced = true;
+        decidedEntity.isClassReplaced = true;
     }
     if (splitFromId) {
-        const originEntry = (proposal.items || []).find((proposedEntry) => proposedEntry.id == splitFromId);
-        decidedEntry.splitFrom = originEntry ? originEntry.label : null;
+        const originEntity = (proposal.items || []).find((proposedEntity) => proposedEntity.id == splitFromId);
+        decidedEntity.splitFrom = originEntity ? originEntity.label : null;
     }
     // a class added by the user is one class, but for a reading added under a class of its own
     addition.readings.forEach((reading) => (classificationByClass[reading.classKey] = reading.classification || classification));
-    return decidedEntry;
+    return decidedEntity;
 }
 
-// the view of a class step: the entries of the AI then those of the user, with their classes, local classes and log
+// the view of a class step: the entities of the AI then those of the user, with their classes, local classes and log
 function getDecidedClassStep(step, semantizer) {
     const proposal = semantizer.aiProposals[step];
     const additions = semantizer.userAdditions[step] || [];
     const splitAdditions = additions.filter((addition) => addition.splitFromId);
     const splitOriginIds = splitAdditions.map((addition) => addition.splitFromId);
     const classificationByClass = {};
-    const entries = [];
-    proposal.items.forEach(function (proposedEntry) {
-        const decidedEntry = getDecidedProposalEntry(proposedEntry, proposal, splitOriginIds, classificationByClass);
-        if (decidedEntry) {
-            entries.push(decidedEntry);
+    const entities = [];
+    proposal.items.forEach(function (proposedEntity) {
+        const decidedEntity = getDecidedProposalEntity(proposedEntity, proposal, splitOriginIds, classificationByClass);
+        if (decidedEntity) {
+            entities.push(decidedEntity);
         }
     });
-    additions.forEach((addition) => entries.push(getDecidedUserEntry(addition, proposal, classificationByClass)));
+    additions.forEach((addition) => entities.push(getDecidedUserEntity(addition, proposal, classificationByClass)));
     const { items: _items, classificationByClass: _proposedClassifications, tablesByClassId: _tablesByClassId, ...proposalFields } = proposal;
     const localClasses = semantizer.userAdditions.localClasses || [];
     const stepView = {
         ...proposalFields,
-        entries: entries,
+        entities: entities,
         classificationByClass: classificationByClass,
         localClasses: localClasses.filter((localClass) => localClass.step == step),
         changeLog: semantizer.changeLog.filter((logLine) => logLine.step == step),
@@ -243,7 +243,7 @@ function getDecidedClassStep(step, semantizer) {
     return stepView;
 }
 
-// the current class label of each class id of steps 1 to 3, and the entry label of each orchestration class id
+// the current class label of each class id of steps 1 to 3, and the entity label of each orchestration class id
 function getClassLabels(semantizerState) {
     const classLabelById = {};
     const orchestrationLabelById = {};
@@ -252,17 +252,17 @@ function getClassLabels(semantizerState) {
         if (!stepView) {
             return;
         }
-        getStepItems(stepView).forEach(function (entry) {
-            classLabelById[entry.id] = getDecidedClassLabel(entry, stepView);
+        getStepEntities(stepView).forEach(function (entity) {
+            classLabelById[entity.id] = getDecidedClassLabel(entity, stepView);
             if (step == "orchestrations") {
-                orchestrationLabelById[entry.id] = entry.label;
+                orchestrationLabelById[entity.id] = entity.label;
             }
         });
     });
     return { classLabelById, orchestrationLabelById };
 }
 
-// the id of each class label of steps 1 to 3, the first entry holding it, and of each orchestration class label: what a
+// the id of each class label of steps 1 to 3, the first entity holding it, and of each orchestration class label: what a
 // relation or a mapping computed on the labels of the view is stored with
 function getClassIds(semantizerState) {
     const { classLabelById, orchestrationLabelById } = getClassLabels(semantizerState);
@@ -277,7 +277,7 @@ function getClassIds(semantizerState) {
     return { classIdByLabel, orchestrationIdByLabel };
 }
 
-// the tables of a class gathered over its entries, each once; a class without tables gets no key, it takes part in no relation
+// the tables of a class gathered over its entities, each once; a class without tables gets no key, it takes part in no relation
 function addClassTables(classTables, classLabel, tables) {
     const existingTables = classTables[classLabel] || [];
     const newTables = tables.filter((table) => !existingTables.includes(table));
@@ -287,27 +287,27 @@ function addClassTables(classTables, classLabel, tables) {
 }
 
 // the tables holding each class of steps 1 and 2 by class label: those the user set, else those step 3 named, else those
-// the entry was proposed with; { classTables, classesWithoutTables }
+// the entity was proposed with; { classTables, classesWithoutTables }
 function getClassTables(semantizer, classLabelById) {
     const tablesByClassId = semantizer.aiProposals.orchestrations.tablesByClassId || {};
     const classTables = {};
     const classLabels = [];
     ["masterData", "coreReferenceData"].forEach(function (step) {
-        const proposedEntries = semantizer.aiProposals[step] ? semantizer.aiProposals[step].items.filter(isKept) : [];
+        const proposedEntities = semantizer.aiProposals[step] ? semantizer.aiProposals[step].items.filter(isKept) : [];
         const additions = semantizer.userAdditions[step] || [];
-        const proposedEntryTables = proposedEntries.map((proposedEntry) => ({
-            id: proposedEntry.id,
-            tables: proposedEntry.decision?.tables || tablesByClassId[proposedEntry.id] || proposedEntry.tables || [],
+        const proposedEntityTables = proposedEntities.map((proposedEntity) => ({
+            id: proposedEntity.id,
+            tables: proposedEntity.decision?.tables || tablesByClassId[proposedEntity.id] || proposedEntity.tables || [],
         }));
-        const userEntryTables = additions.map((addition) => ({ id: addition.id, tables: addition.tables || tablesByClassId[addition.id] || [] }));
-        const stepEntryTables = proposedEntryTables.concat(userEntryTables);
-        stepEntryTables.forEach(function (entryTables) {
-            const classLabel = classLabelById[entryTables.id];
+        const userEntityTables = additions.map((addition) => ({ id: addition.id, tables: addition.tables || tablesByClassId[addition.id] || [] }));
+        const stepEntityTables = proposedEntityTables.concat(userEntityTables);
+        stepEntityTables.forEach(function (entityTables) {
+            const classLabel = classLabelById[entityTables.id];
             if (!classLabel) {
                 return;
             }
             classLabels.push(classLabel);
-            addClassTables(classTables, classLabel, entryTables.tables);
+            addClassTables(classTables, classLabel, entityTables.tables);
         });
     });
     const labelsWithoutTables = classLabels.filter((classLabel) => !classTables[classLabel]);
@@ -367,17 +367,17 @@ function getTableOfColumn(tableColumn) {
 }
 
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
-// orchestration class has no table, its row is the table of its columns. A class several entries take is mapped once
+// orchestration class has no table, its row is the table of its columns. A class several entities take is mapped once
 function getMappedClasses(semantizerState, orchestrationsView) {
     const mappedClassList = { mappedClasses: [], classesWithoutTables: [] };
     [semantizerState.masterData, semantizerState.coreReferenceData].forEach(function (stepView) {
-        getStepItems(stepView).forEach(function (entry) {
-            const classLabel = getDecidedClassLabel(entry, stepView);
+        getStepEntities(stepView).forEach(function (entity) {
+            const classLabel = getDecidedClassLabel(entity, stepView);
             const tables = orchestrationsView.classTables[classLabel] || [];
             addMappedClass(mappedClassList, classLabel, tables, tables[0], false);
         });
     });
-    orchestrationsView.entries.forEach(function (orchestrationClass) {
+    orchestrationsView.entities.forEach(function (orchestrationClass) {
         const classLabel = getDecidedClassLabel(orchestrationClass, orchestrationsView);
         const tables = orchestrationClass.tables || [];
         const implicitRowTable = orchestrationClass.columns?.length > 0 ? getTableOfColumn(orchestrationClass.columns[0]) : null;
@@ -517,17 +517,17 @@ function getSemantizerState(storedSemantizer) {
     return semantizerState;
 }
 
-// the proposals of steps 1 to 3 made so far, the steps whose entries are classes
+// the proposals of steps 1 to 3 made so far, the steps whose entities are classes
 function getClassStepViewList(semantizerState) {
     const classStepViews = [semantizerState.masterData, semantizerState.coreReferenceData, semantizerState.orchestrations];
     const classStepViewList = classStepViews.filter((classStepView) => classStepView);
     return classStepViewList;
 }
 
-function findByLabel(labelledEntries, label) {
+function findByLabel(labelledEntities, label) {
     const lowerCaseLabel = String(label).toLowerCase();
-    const labelledEntry = labelledEntries.find((entry) => entry && String(entry.label).toLowerCase() == lowerCaseLabel);
-    return labelledEntry;
+    const labelledEntity = labelledEntities.find((entity) => entity && String(entity.label).toLowerCase() == lowerCaseLabel);
+    return labelledEntity;
 }
 
 function findParentOption(parentOptions, superClass) {
@@ -545,9 +545,9 @@ export {
     isUserMade,
     getUserId,
     isKept,
-    getStepItems,
+    getStepEntities,
     getDecidedReading,
-    getEntryClassification,
+    getEntityClassification,
     getDecidedClassLabel,
     getClassLabels,
     getClassIds,

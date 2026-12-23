@@ -71,7 +71,7 @@ export default function () {
                     "foreignKeyMultiplicities: { 'table|constraint_name': { table, referencedTable } } the UML multiplicities of each declared foreign key, each next to the table it counts, " +
                     "semantizerState: the semantizer of the mapping as decided, the items the user deleted left out, his decisions and his additions applied: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
                     "tablesWithoutIdentifier, rejectedPairs, tableGroups: [{ table, group: definition | computed, reason }], " +
-                    "masterData: { domain, entries: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
+                    "masterData: { domain, entities: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ id, parentId, parentLabel, parentSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, proposedAt }, " +
                     "coreReferenceData: step 2 of Semantizer, the same shape as masterData, orchestrations, relations, mapping: steps 3, 4 and 6 } " +
                     "or null, databaseAnalysisStatus, databaseAnalysisError }",
@@ -176,7 +176,7 @@ export default function () {
         security: [{ restrictLoggedUser: [] }],
         summary: "Change a proposal of Semantizer from a card, as the change_proposal tool of the chat does",
         description:
-            "Removes or renames an entry, takes another class of the upper ontologies, undoes a decision, and the same on the relations. The change is logged in the changeLog of the semantizer and written in the mapping.",
+            "Removes or renames an entity, takes another class of the upper ontologies, undoes a decision, and the same on the relations. The change is logged in the changeLog of the semantizer and written in the mapping.",
         operationId: "patchSemantizerProposals",
         parameters: [
             {
@@ -191,7 +191,7 @@ export default function () {
                         databaseId: { type: "string" },
                         change: {
                             type: "string",
-                            description: "a change name of the change_proposal tool: remove_entry, update_class, undo_decision, add_superclass_option, undo_relation_decision...",
+                            description: "a change name of the change_proposal tool: remove_entity, update_class, undo_decision, add_superclass_option, undo_relation_decision...",
                         },
                         clientSocketId: {
                             type: "string",
@@ -200,7 +200,7 @@ export default function () {
                         },
                         changeInput: {
                             type: "object",
-                            description: "the inputs of the change_proposal tool, step included: entry, reading, newLabel, existingClassIri, superClassIri, relation, propertyIri...",
+                            description: "the inputs of the change_proposal tool, step included: entity, reading, newLabel, existingClassIri, superClassIri, relation, propertyIri...",
                         },
                     },
                 },

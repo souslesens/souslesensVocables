@@ -3,7 +3,7 @@ import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { insertSkillRules } from "../../AI/skills/skills.js";
 import { describeDatabaseForProposals } from "../database/databaseStructure.js";
-import { readProposedEntries } from "../classes/classStepProposal.js";
+import { readProposedEntities } from "../classes/classStepProposal.js";
 import { databaseModel } from "../../../model/databases.js";
 import { layOutReadings } from "../classes/classReadings.js";
 import { classifyClasses } from "../classes/classClassification.js";
@@ -38,7 +38,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
     const answer = masterDataAnswer.answer || {};
     const answeredMasterData = Array.isArray(answer.masterData) ? answer.masterData : [];
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const masterData = await readProposedEntries(answeredMasterData, connection, clientDriver, columnsByTable, tellProposalStep);
+    const masterData = await readProposedEntities(answeredMasterData, connection, clientDriver, columnsByTable, tellProposalStep);
     const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     if (masterData.length == 0) {
         return masterDataProposal;

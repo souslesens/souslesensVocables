@@ -83,7 +83,7 @@ export default function () {
                             type: "string",
                             description: "the socket of the page, told on the aiDatabaseAnalysis channel once the relations of a class decided by the chat are proposed again",
                         },
-                        screen: { type: "object", description: "what the user has open: the database, the step, the card of an entry and the choices on it" },
+                        screen: { type: "object", description: "what the user has open: the database, the step, the card of an entity and the choices on it" },
                         messages: {
                             type: "array",
                             items: {

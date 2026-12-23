@@ -11,13 +11,13 @@ Core reference data
 • A reference data is core reference data only when the business manages it as a concept of its own, as a category or a territory; a list of codes read for their label is not.
 • The master data are taken as they are: never name one again, nor one of its kinds, nor a part of it.
 • Associations stay out: events, transactions and processes, as orders, purchases, work orders, shipments or production, and relationships the business manages, as assignments or contracts. A later step takes them.
-• One entry per concept, even when several tables describe it, and one per concept when a table mixes several. Label it as a class, by the business, in the singular.
+• One entity per concept, even when several tables describe it, and one per concept when a table mixes several. Label it as a class, by the business, in the singular.
 • aboutMasterData names the master data the class describes, groups or organizes, its label exactly as given.
 • tables names the table or tables whose rows hold its objects, exactly as the description names them; a table may hold several of them.
 
 Evidence query
 • What one row of a table denotes is often not what its name says: a physical object, a kind of object as a catalog lists it, a design or a specification, a role, a version or a period of an object. It decides how the ontology classifies the class, and the schema rarely settles it.
-• When the schema leaves it open, give the entry an evidence query that reads the data showing it: how many rows of the master data point at the same row, how many rows share a value, the quantities they count.
+• When the schema leaves it open, give the entity an evidence query that reads the data showing it: how many rows of the master data point at the same row, how many rows share a value, the quantities they count.
 {prompt:evidence_query}
 
 Answer

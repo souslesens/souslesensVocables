@@ -1,9 +1,9 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
-import { findByLabel, getStepEntities, getDecidedReading, getEntityClassification, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
+import { findByLabel, getStepEntities, getDecidedReading, getEntityClassification, findSuperClassOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
 import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
-import { classifyClasses, readParentOptions } from "./classClassification.js";
+import { classifyClasses, readSuperClassOptions } from "./classClassification.js";
 import { semantizerModelId, semantizerReasoningEffort, userIdPrefix, classIdPrefixByStep, getUserAdditionList, findStoredItem, getItemDecision } from "../semantizer.js";
 import { saveStepProposedAgain } from "../steps/stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
@@ -45,7 +45,7 @@ function describeUndecidedEntity(stepView, entity) {
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
         } else if (classification.classKind == "newClass") {
-            const optionTexts = classification.parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
+            const optionTexts = classification.superClassOptions.map((superClassOption) => superClassOption.superClassLabel + " " + superClassOption.probability + "%");
             classText = "class " + classification.classLabel + (optionTexts.length > 0 ? ", subClassOf one of " + optionTexts.join(", ") : "");
         }
         // the rows each class reads: all of them when the readings share the class
@@ -80,10 +80,10 @@ function describeDecidedClassStep(stepView) {
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
         } else if (classification.classKind == "newClass") {
-            const chosenParent = findParentOption(classification.parentOptions, entity.decision.superClassId);
-            classText = "class " + classification.classLabel + (chosenParent ? ", subClassOf " + chosenParent.parentLabel : "");
-            if (chosenParent && !isClassPerReading) {
-                definition = chosenParent.definition;
+            const chosenSuperClassOption = findSuperClassOption(classification.superClassOptions, entity.decision.superClassId);
+            classText = "class " + classification.classLabel + (chosenSuperClassOption ? ", subClassOf " + chosenSuperClassOption.superClassLabel : "");
+            if (chosenSuperClassOption && !isClassPerReading) {
+                definition = chosenSuperClassOption.definition;
             }
             decidedClasses.push({ label: classification.classLabel, definition: definition });
         }
@@ -170,19 +170,19 @@ function addEntity(preparedSource, semantizer, step, stepView, source, changeInp
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const parents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
-    if (parents.error) {
-        return { error: parents.error };
+    const optionsResult = readSuperClassOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+    if (optionsResult.error) {
+        return { error: optionsResult.error };
     }
-    const parentOptions = parents.parentOptions;
-    assignIds(parentOptions, userIdPrefix);
+    const superClassOptions = optionsResult.superClassOptions;
+    assignIds(superClassOptions, userIdPrefix);
     const definition = readText(changeInput.definition);
     const addedEntity = {
         label: label,
         definition: definition,
         reason: readText(changeInput.rationale),
         readings: [{ id: "r1", ...getDefaultReading({ label: label, definition: definition }) }],
-        classification: { classKind: "newClass", classLabel: label, parentOptions: parentOptions },
+        classification: { classKind: "newClass", classLabel: label, superClassOptions: superClassOptions },
         decision: { retained: null },
     };
     // without tables, those step 3 names for it

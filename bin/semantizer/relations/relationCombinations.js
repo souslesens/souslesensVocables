@@ -17,7 +17,7 @@ import {
     getStepEntities,
     getDecidedClassLabel,
     getDecidedReading,
-    findParentOption,
+    findSuperClassOption,
     getSemantizerState,
     getClassIds,
     getIds,
@@ -149,14 +149,14 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
                 return;
             }
             const isTrialChoiceIgnored = isIgnoringRelationChoices && entity.decision && entity.decision.isChosenInRelations;
-            const chosenParent = entity.decision && !isTrialChoiceIgnored ? findParentOption(classification.parentOptions, entity.decision.superClassId) : null;
-            if (chosenParent) {
-                anchorTexts[classLabel] = classLabel + " subClassOf " + chosenParent.parentLabel;
-                superClassesByClass[classLabel] = [{ classIri: chosenParent.parentId, superClass: null }];
-            } else if (classification.parentOptions.length > 0) {
-                const optionTexts = classification.parentOptions.map((parentOption) => parentOption.parentLabel + " " + parentOption.probability + "%");
+            const chosenSuperClassOption = entity.decision && !isTrialChoiceIgnored ? findSuperClassOption(classification.superClassOptions, entity.decision.superClassId) : null;
+            if (chosenSuperClassOption) {
+                anchorTexts[classLabel] = classLabel + " subClassOf " + chosenSuperClassOption.superClassLabel;
+                superClassesByClass[classLabel] = [{ classIri: chosenSuperClassOption.superClassId, superClass: null }];
+            } else if (classification.superClassOptions.length > 0) {
+                const optionTexts = classification.superClassOptions.map((superClassOption) => superClassOption.superClassLabel + " " + superClassOption.probability + "%");
                 anchorTexts[classLabel] = classLabel + " not decided, subClassOf one of: " + optionTexts.join(", ");
-                superClassesByClass[classLabel] = classification.parentOptions.map((parentOption) => ({ classIri: parentOption.parentId, superClass: parentOption.parentLabel }));
+                superClassesByClass[classLabel] = classification.superClassOptions.map((superClassOption) => ({ classIri: superClassOption.superClassId, superClass: superClassOption.superClassLabel }));
             }
         });
     });

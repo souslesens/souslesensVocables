@@ -13,7 +13,7 @@ import {
 } from "../semantizer.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
-import { findByLabel, getStepEntities, getNextId, getIds, isUserMade, findParentOption, getUserId, assignIds } from "../semantizerState.js";
+import { findByLabel, getStepEntities, getNextId, getIds, isUserMade, findSuperClassOption, getUserId, assignIds } from "../semantizerState.js";
 import { findEntityReading, hasClassPerReading, getDefaultReading } from "./classReadings.js";
 import { addUserEntity } from "./classStepProposal.js";
 
@@ -23,7 +23,7 @@ const iriBracketsRegex = /^\s*<|>\s*$/g;
 const markupCharacterRegex = /[<>&]/;
 const masterDataClassKinds = ["existingClass", "newClass"];
 // the prompt asks for at most as many superclasses of a new class
-const maxParentOptions = 3;
+const maxSuperClassOptions = 3;
 const fullProbability = 100;
 
 // a number written as text counts, anything else is no probability
@@ -34,31 +34,31 @@ function readProbability(givenValue) {
 }
 
 // probabilities whose total is exactly 100: the first, the most probable, takes what the rounding of the others leaves
-function normalizeProbabilities(parentOptions) {
+function normalizeProbabilities(superClassOptions) {
     let probabilityTotal = 0;
-    parentOptions.forEach(function (parentOption) {
-        probabilityTotal += parentOption.probability;
+    superClassOptions.forEach(function (superClassOption) {
+        probabilityTotal += superClassOption.probability;
     });
     let othersTotal = 0;
-    parentOptions.forEach(function (parentOption, optionIndex) {
+    superClassOptions.forEach(function (superClassOption, optionIndex) {
         // no probability given: the options share it evenly
-        const shareOfTotal = probabilityTotal > 0 ? parentOption.probability / probabilityTotal : 1 / parentOptions.length;
-        parentOption.probability = Math.round(shareOfTotal * fullProbability);
+        const shareOfTotal = probabilityTotal > 0 ? superClassOption.probability / probabilityTotal : 1 / superClassOptions.length;
+        superClassOption.probability = Math.round(shareOfTotal * fullProbability);
         if (optionIndex > 0) {
-            othersTotal += parentOption.probability;
+            othersTotal += superClassOption.probability;
         }
     });
-    parentOptions[0].probability = fullProbability - othersTotal;
+    superClassOptions[0].probability = fullProbability - othersTotal;
 }
 
 // the most probable options, at most 3, their probabilities brought back to a total of 100; an option without probability
 // next to options with one is left out before the choice
-function keepMostProbable(parentOptions) {
-    const hasProbabilities = parentOptions.some((parentOption) => parentOption.probability > 0);
-    const probableOptions = hasProbabilities ? parentOptions.filter((parentOption) => parentOption.probability > 0) : parentOptions;
+function keepMostProbable(superClassOptions) {
+    const hasProbabilities = superClassOptions.some((superClassOption) => superClassOption.probability > 0);
+    const probableOptions = hasProbabilities ? superClassOptions.filter((superClassOption) => superClassOption.probability > 0) : superClassOptions;
     // the order of the answer is kept between equal probabilities
-    const sortedOptions = probableOptions.sort((parentOption1, parentOption2) => parentOption2.probability - parentOption1.probability);
-    const keptOptions = sortedOptions.slice(0, maxParentOptions);
+    const sortedOptions = probableOptions.sort((superClassOption1, superClassOption2) => superClassOption2.probability - superClassOption1.probability);
+    const keptOptions = sortedOptions.slice(0, maxSuperClassOptions);
     normalizeProbabilities(keptOptions);
     return keptOptions;
 }
@@ -106,7 +106,7 @@ function getExistingClassification(existingClass, preparedSource, source) {
 }
 
 // { classification } or { error }: { classKind: "existingClass", classId, classLabel, classSource } or { classKind: "newClass",
-// classLabel, parentOptions: [{ parentId, parentLabel, definition, probability, impact, readings, parentSource }], split };
+// classLabel, superClassOptions: [{ superClassId, superClassLabel, definition, probability, impact, readings, superClassSource }], split };
 // a class the answer itself declares is read as a class of the source
 function readClassClassification(answeredEntity, preparedSource, declaredClasses, source) {
     if (!masterDataClassKinds.includes(answeredEntity.classKind)) {
@@ -132,7 +132,7 @@ function readClassClassification(answeredEntity, preparedSource, declaredClasses
     }
     // one superclass, or the ones the model hesitates between, each with the definition that names it
     const parentAnswers = Array.isArray(answeredEntity.parents) ? answeredEntity.parents : [];
-    const parentOptions = [];
+    const superClassOptions = [];
     const parentRefusals = [];
     parentAnswers.forEach(function (parentAnswer) {
         const parentClass = findNamedClass(parentAnswer.class, preparedSource, declaredClasses);
@@ -145,28 +145,28 @@ function readClassClassification(answeredEntity, preparedSource, declaredClasses
             parentRefusals.push("the model gave a new class without a usable definition");
             return;
         }
-        if (parentOptions.some((parentOption) => parentOption.parentId == parentClass.id)) {
+        if (superClassOptions.some((superClassOption) => superClassOption.superClassId == parentClass.id)) {
             return;
         }
         // impact: of the superclass on the ontology; readings: of what a row denotes, the superclass rests on them
-        const parentOption = {
-            parentId: parentClass.id,
-            parentLabel: parentClass.label,
+        const superClassOption = {
+            superClassId: parentClass.id,
+            superClassLabel: parentClass.label,
             definition: definition,
             probability: readProbability(parentAnswer.probability),
             impact: readText(parentAnswer.impact),
         };
         if (Array.isArray(parentAnswer.readings)) {
             const readingLabels = parentAnswer.readings.map(readText);
-            parentOption.readings = readingLabels.filter((readingLabel) => readingLabel);
+            superClassOption.readings = readingLabels.filter((readingLabel) => readingLabel);
         }
-        parentOption.parentSource = getTermSource(preparedSource, "classes", parentClass.id) || source;
-        parentOptions.push(parentOption);
+        superClassOption.superClassSource = getTermSource(preparedSource, "classes", parentClass.id) || source;
+        superClassOptions.push(superClassOption);
     });
-    if (parentOptions.length == 0) {
+    if (superClassOptions.length == 0) {
         return { error: parentRefusals[0] || "the model gave a new class without a superclass" };
     }
-    const newClassification = { classKind: "newClass", classLabel: newLabel, parentOptions: keepMostProbable(parentOptions) };
+    const newClassification = { classKind: "newClass", classLabel: newLabel, superClassOptions: keepMostProbable(superClassOptions) };
     const split = readSplit(answeredEntity.split, preparedSource, source, declaredClasses);
     if (split) {
         newClassification.split = split;
@@ -174,7 +174,7 @@ function readClassClassification(answeredEntity, preparedSource, declaredClasses
     return { classification: newClassification };
 }
 
-// { newLabel, definition, reason, parentOption } of the second class the answer proposes over the same rows, when two
+// { newLabel, definition, reason, superClassOption } of the second class the answer proposes over the same rows, when two
 // readings hold at once under disjoint superclasses; null when none is proposed or its superclass is not written
 function readSplit(answeredSplit, preparedSource, source, declaredClasses) {
     const newLabel = readText(answeredSplit?.newLabel);
@@ -186,8 +186,8 @@ function readSplit(answeredSplit, preparedSource, source, declaredClasses) {
     if (splitClassification.error || splitClassification.classification.classKind != "newClass") {
         return null;
     }
-    const splitParent = splitClassification.classification.parentOptions[0];
-    const split = { newLabel: newLabel, definition: readText(answeredSplit.definition), reason: readText(answeredSplit.reason), parentOption: splitParent };
+    const splitSuperClassOption = splitClassification.classification.superClassOptions[0];
+    const split = { newLabel: newLabel, definition: readText(answeredSplit.definition), reason: readText(answeredSplit.reason), superClassOption: splitSuperClassOption };
     return split;
 }
 
@@ -296,38 +296,38 @@ async function classifyClasses(source, domain, entities, decidedClasses, prepare
 // the changes acting on the whole entity, naming none of its readings
 const wholeEntityChangeNames = ["add_reading", "undo_decision", "remove_entity", "split_entity"];
 
-// { parentOption } of a class of the upper ontologies, or of a local class added by the chat, or { error }: a superclass
+// { superClassOption } of a class of the upper ontologies, or of a local class added by the chat, or { error }: a superclass
 // the chat proposes must exist in one of them; a local class is identified by its label, as the classification identifies
 // the classes it declares
-function getParentOption(preparedSource, stepView, source, optionInput) {
+function getSuperClassOption(preparedSource, stepView, source, optionInput) {
     const superClass = readText(optionInput.superClassIri);
     const localClass = findByLabel(stepView.localClasses || [], superClass);
-    const parentSource = localClass ? source : getTermSource(preparedSource, "classes", superClass);
-    if (!parentSource) {
+    const superClassSource = localClass ? source : getTermSource(preparedSource, "classes", superClass);
+    if (!superClassSource) {
         return { error: JSON.stringify(superClass) + " is neither a class of the upper ontologies nor a local class added with add_local_class, search the upper ontologies for its IRI" };
     }
-    const parentLabel = localClass ? localClass.label : preparedSource.ontologyModels[parentSource].classes[superClass].label;
-    const parentOption = {
-        parentId: localClass ? localClass.label : superClass,
-        parentLabel: parentLabel,
-        parentSource: parentSource,
+    const superClassLabel = localClass ? localClass.label : preparedSource.ontologyModels[superClassSource].classes[superClass].label;
+    const superClassOption = {
+        superClassId: localClass ? localClass.label : superClass,
+        superClassLabel: superClassLabel,
+        superClassSource: superClassSource,
         definition: readText(optionInput.definition),
         probability: Number(optionInput.probability) || 0,
         impact: readText(optionInput.impact),
     };
-    return { parentOption };
+    return { superClassOption };
 }
 
-function readParentOptions(preparedSource, stepView, source, optionInputs) {
-    const parentOptions = [];
+function readSuperClassOptions(preparedSource, stepView, source, optionInputs) {
+    const superClassOptions = [];
     for (const optionInput of optionInputs || []) {
-        const optionParent = getParentOption(preparedSource, stepView, source, optionInput);
-        if (optionParent.error) {
-            return { error: optionParent.error };
+        const optionResult = getSuperClassOption(preparedSource, stepView, source, optionInput);
+        if (optionResult.error) {
+            return { error: optionResult.error };
         }
-        parentOptions.push(optionParent.parentOption);
+        superClassOptions.push(optionResult.superClassOption);
     }
-    return { parentOptions };
+    return { superClassOptions };
 }
 
 // { summary } or { error }: a local class of the ontology the user needs between an upper class and the entities, as a
@@ -340,22 +340,22 @@ function addLocalClass(preparedSource, semantizer, step, stepView, source, chang
     if (findByLabel(stepView.localClasses, label)) {
         return { error: label + " is already a local class" };
     }
-    const parent = getParentOption(preparedSource, stepView, source, changeInput);
-    if (parent.error) {
-        return { error: parent.error };
+    const ownSuperClass = getSuperClassOption(preparedSource, stepView, source, changeInput);
+    if (ownSuperClass.error) {
+        return { error: ownSuperClass.error };
     }
     const localClasses = getUserAdditionList(semantizer, "localClasses");
-    const { parentId, parentLabel, parentSource } = parent.parentOption;
+    const { superClassId, superClassLabel, superClassSource } = ownSuperClass.superClassOption;
     localClasses.push({
         id: getNextId(userIdPrefix + "c", getIds(localClasses)),
         step: step,
         label: label,
         definition: readText(changeInput.definition),
-        superClassId: parentId,
-        superClassLabel: parentLabel,
-        superClassSource: parentSource,
+        superClassId: superClassId,
+        superClassLabel: superClassLabel,
+        superClassSource: superClassSource,
     });
-    const summary = "local class " + label + " added, subClassOf " + parentLabel;
+    const summary = "local class " + label + " added, subClassOf " + superClassLabel;
     return { summary, entityLabel: label };
 }
 
@@ -378,24 +378,24 @@ function getUserClassHolder(storedEntity, classKey) {
 }
 
 // a superclass option the user adds to a class: on his own class, or in the edits of a class of the AI
-function addSuperClassOption(storedEntity, isUserAddition, classKey, parentOption) {
+function addSuperClassOption(storedEntity, isUserAddition, classKey, superClassOption) {
     if (isUserAddition) {
-        getUserClassHolder(storedEntity, classKey).classification.parentOptions.push(parentOption);
+        getUserClassHolder(storedEntity, classKey).classification.superClassOptions.push(superClassOption);
         return;
     }
     const classEdit = getClassEdit(storedEntity, classKey);
     if (classEdit.classification) {
-        classEdit.classification.parentOptions.push(parentOption);
+        classEdit.classification.superClassOptions.push(superClassOption);
         return;
     }
-    classEdit.addedSuperClassOptions = (classEdit.addedSuperClassOptions || []).concat([parentOption]);
+    classEdit.addedSuperClassOptions = (classEdit.addedSuperClassOptions || []).concat([superClassOption]);
 }
 
 function removeSuperClassOption(storedEntity, isUserAddition, classKey, removedOption) {
     const classEdit = isUserAddition ? null : getClassEdit(storedEntity, classKey);
     // a class of the user, or a new class replacing one of the AI, holds only options of the user
     const userClassification = classEdit ? classEdit.classification : getUserClassHolder(storedEntity, classKey).classification;
-    const userOptions = userClassification ? userClassification.parentOptions : classEdit.addedSuperClassOptions || [];
+    const userOptions = userClassification ? userClassification.superClassOptions : classEdit.addedSuperClassOptions || [];
     removeItem(userOptions, removedOption.id, function () {
         classEdit.removedSuperClassOptionIds = (classEdit.removedSuperClassOptionIds || []).concat([removedOption.id]);
     });
@@ -418,66 +418,66 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
     const { entity, reading, classification } = entityReading;
     const isUserAddition = Boolean(entity.isUserAddition);
     const storedEntity = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], entity);
-    const parentOptions = classification && classification.classKind == "newClass" ? classification.parentOptions : [];
+    const superClassOptions = classification && classification.classKind == "newClass" ? classification.superClassOptions : [];
     let summary = null;
     if (changeName == "apply_decision" && changeInput.isLeftToRelations) {
         setChoice(storedEntity, isUserAddition, { readingId: reading.id, superClassId: null, isLeftToRelations: true }, isUserMade(reading));
         summary = entity.label + " left open until the relations";
     } else if (changeName == "apply_decision") {
-        const chosenParent = changeInput.superClass ? findParentOption(parentOptions, changeInput.superClass) : null;
-        if (classification.classKind == "newClass" && !chosenParent) {
-            const parentLabels = parentOptions.map((parentOption) => parentOption.parentLabel);
+        const chosenSuperClassOption = changeInput.superClass ? findSuperClassOption(superClassOptions, changeInput.superClass) : null;
+        if (classification.classKind == "newClass" && !chosenSuperClassOption) {
+            const superClassLabels = superClassOptions.map((superClassOption) => superClassOption.superClassLabel);
             return {
                 error:
                     "name one superclass option of " +
                     entity.label +
                     ": " +
-                    parentLabels.join(", ") +
+                    superClassLabels.join(", ") +
                     "; another class of the upper ontologies, or a local class, is added first with add_superclass_option",
             };
         }
-        const retained = { readingId: reading.id, superClassId: chosenParent ? chosenParent.parentId : null };
+        const retained = { readingId: reading.id, superClassId: chosenSuperClassOption ? chosenSuperClassOption.superClassId : null };
         if (changeInput.isChosenInRelations) {
             retained.isChosenInRelations = true;
         }
-        const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(entity.isClassReplaced);
+        const isUserChoice = isUserMade(reading) || isUserMade(chosenSuperClassOption) || Boolean(entity.isClassReplaced);
         setChoice(storedEntity, isUserAddition, retained, isUserChoice);
-        summary = entity.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
+        summary = entity.label + " decided" + (chosenSuperClassOption ? ": subClassOf " + chosenSuperClassOption.superClassLabel : "");
     } else if (changeName == "add_superclass_option") {
         if (classification.classKind != "newClass") {
             return { error: "the class of " + entity.label + " is " + classification.classKind + ", it takes no superclass option" };
         }
-        const optionParent = getParentOption(preparedSource, stepView, source, changeInput);
-        if (optionParent.error) {
-            return { error: optionParent.error };
+        const optionResult = getSuperClassOption(preparedSource, stepView, source, changeInput);
+        if (optionResult.error) {
+            return { error: optionResult.error };
         }
-        if (findParentOption(parentOptions, optionParent.parentOption.parentId)) {
-            return { error: optionParent.parentOption.parentLabel + " is already an option" };
+        if (findSuperClassOption(superClassOptions, optionResult.superClassOption.superClassId)) {
+            return { error: optionResult.superClassOption.superClassLabel + " is already an option" };
         }
-        const addedOption = { id: getUserId([parentOptions]), ...optionParent.parentOption };
+        const addedOption = { id: getUserId([superClassOptions]), ...optionResult.superClassOption };
         addSuperClassOption(storedEntity, isUserAddition, reading.classKey, addedOption);
-        summary = addedOption.parentLabel + " added as a superclass option of " + entity.label;
+        summary = addedOption.superClassLabel + " added as a superclass option of " + entity.label;
     } else if (changeName == "remove_superclass_option") {
-        const removedParent = findParentOption(parentOptions, changeInput.superClass);
-        if (!removedParent) {
+        const removedSuperClassOption = findSuperClassOption(superClassOptions, changeInput.superClass);
+        if (!removedSuperClassOption) {
             return { error: "no superclass option " + JSON.stringify(changeInput.superClass) + " for " + entity.label };
         }
-        removeSuperClassOption(storedEntity, isUserAddition, reading.classKey, removedParent);
+        removeSuperClassOption(storedEntity, isUserAddition, reading.classKey, removedSuperClassOption);
         // a decision on the removed superclass is undone
-        if (entity.decision?.superClassId == removedParent.parentId) {
+        if (entity.decision?.superClassId == removedSuperClassOption.superClassId) {
             clearChoice(storedEntity, isUserAddition);
         }
-        summary = removedParent.parentLabel + " removed from the superclass options of " + entity.label;
+        summary = removedSuperClassOption.superClassLabel + " removed from the superclass options of " + entity.label;
     } else if (changeName == "add_reading") {
         const readingLabel = readText(changeInput.newLabel);
         if (!readingLabel || findByLabel(entity.readings, readingLabel)) {
             return { error: "a new reading needs a label of its own" };
         }
-        const newParents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
-        if (newParents.error) {
-            return { error: newParents.error };
+        const optionsResult = readSuperClassOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+        if (optionsResult.error) {
+            return { error: optionsResult.error };
         }
-        const newParentOptions = newParents.parentOptions;
+        const newSuperClassOptions = optionsResult.superClassOptions;
         const isClassPerReading = hasClassPerReading(entity.readings);
         const classKey = isClassPerReading ? entity.label + ", read as " + readingLabel.toLowerCase() : entity.readings[0].classKey;
         const addedReading = {
@@ -491,8 +491,8 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
         };
         const hasOwnClass = isClassPerReading || classification.classKind != "newClass";
         if (hasOwnClass) {
-            assignIds(newParentOptions, userIdPrefix);
-            addedReading.classification = { classKind: "newClass", classLabel: entity.label, parentOptions: newParentOptions };
+            assignIds(newSuperClassOptions, userIdPrefix);
+            addedReading.classification = { classKind: "newClass", classLabel: entity.label, superClassOptions: newSuperClassOptions };
         }
         if (isUserAddition) {
             storedEntity.readings.push(addedReading);
@@ -502,9 +502,9 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
         }
         if (!hasOwnClass) {
             // the reading brings its superclasses to the class it shares
-            const addedParentOptions = newParentOptions.filter((newParentOption) => !findParentOption(parentOptions, newParentOption.parentId));
-            assignIds(addedParentOptions, userIdPrefix, getIds(parentOptions));
-            addedParentOptions.forEach((addedParentOption) => addSuperClassOption(storedEntity, isUserAddition, classKey, addedParentOption));
+            const addedSuperClassOptions = newSuperClassOptions.filter((newSuperClassOption) => !findSuperClassOption(superClassOptions, newSuperClassOption.superClassId));
+            assignIds(addedSuperClassOptions, userIdPrefix, getIds(superClassOptions));
+            addedSuperClassOptions.forEach((addedSuperClassOption) => addSuperClassOption(storedEntity, isUserAddition, classKey, addedSuperClassOption));
         }
         summary = "reading " + readingLabel + " added to " + entity.label;
     } else if (changeName == "update_class") {
@@ -528,7 +528,7 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
             replacingClassification = { classKind: "existingClass", classId: existingClassIri, classLabel: classLabel, classSource: classSource };
         } else if (newLabel && classification.classKind != "newClass") {
             // an imported or unclassified class becomes a local class, its superclass options still to add
-            replacingClassification = { classKind: "newClass", classLabel: newLabel, parentOptions: [] };
+            replacingClassification = { classKind: "newClass", classLabel: newLabel, superClassOptions: [] };
         }
         if (isUserAddition) {
             const classHolder = getUserClassHolder(storedEntity, reading.classKey);
@@ -629,7 +629,7 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
         }
         // the second class reads the same rows, decided under the superclass proposed for it
         const splitReading = { id: "r1", ...getDefaultReading({ label: split.newLabel, definition: split.definition }) };
-        const splitParentOption = { ...split.parentOption, id: getUserId([]) };
+        const splitSuperClassOption = { ...split.superClassOption, id: getUserId([]) };
         addUserEntity(semantizer, step, {
             label: split.newLabel,
             definition: split.definition,
@@ -637,14 +637,14 @@ function changeProposalEntity(preparedSource, semantizer, step, stepView, source
             evidence: entity.evidence,
             splitFromId: entity.id,
             readings: [splitReading],
-            classification: { classKind: "newClass", classLabel: split.newLabel, parentOptions: [splitParentOption] },
-            decision: { retained: { readingId: splitReading.id, superClassId: splitParentOption.parentId } },
+            classification: { classKind: "newClass", classLabel: split.newLabel, superClassOptions: [splitSuperClassOption] },
+            decision: { retained: { readingId: splitReading.id, superClassId: splitSuperClassOption.superClassId } },
         });
-        summary = entity.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.parentOption.parentLabel;
+        summary = entity.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.superClassOption.superClassLabel;
     } else {
         return { error: "unknown change " + changeName };
     }
     return { summary, entityLabel: entity.label };
 }
 
-export { classifyClasses, readParentOptions, addLocalClass, changeProposalEntity };
+export { classifyClasses, readSuperClassOptions, addLocalClass, changeProposalEntity };

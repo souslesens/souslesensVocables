@@ -12,12 +12,22 @@ import { hideBin } from "yargs/helpers";
  *   changeLog entry                                             -> entity
  *   changeLog change names add_entry, remove_entry, split_entry, set_entry_tables -> add_entity, remove_entity, ...
  *   change_proposal inputs of a conversation: change, entry -> entity
+ * and its superclass options, which it also called parent options:
+ *   parentOptions, parentOption (of a split), parentId, parentLabel, parentSource
+ *                                                               -> superClassOptions, superClassOption, superClassId, ...
  */
 const entityChangeNameByLegacy = {
     add_entry: "add_entity",
     remove_entry: "remove_entity",
     split_entry: "split_entity",
     set_entry_tables: "set_entity_tables",
+};
+const superClassKeyByLegacy = {
+    parentOptions: "superClassOptions",
+    parentOption: "superClassOption",
+    parentId: "superClassId",
+    parentLabel: "superClassLabel",
+    parentSource: "superClassSource",
 };
 const changeProposalToolName = "change_proposal";
 const semantizerConversationKind = "semantizer";
@@ -45,12 +55,26 @@ const renameChangeName = (holder, counts) => {
     }
 };
 
+// no other key of a stored semantizer takes these names: they are renamed wherever they are
+const renameSuperClassKeys = (value, counts) => {
+    if (Array.isArray(value)) {
+        value.forEach((element) => renameSuperClassKeys(element, counts));
+        return;
+    }
+    if (!value || typeof value !== "object") {
+        return;
+    }
+    Object.entries(superClassKeyByLegacy).forEach(([legacyKey, newKey]) => renameKey(value, legacyKey, newKey, counts));
+    Object.values(value).forEach((child) => renameSuperClassKeys(child, counts));
+};
+
 // the stored semantizer of one database, changed in place
 const migrateSemantizer = (semantizer, counts) => {
     (semantizer.changeLog || []).forEach((logLine) => {
         renameChangeName(logLine, counts);
         renameKey(logLine, "entry", "entity", counts);
     });
+    renameSuperClassKeys(semantizer, counts);
 };
 
 // the input of one change_proposal call, its change name included, changed in place

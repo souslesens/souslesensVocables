@@ -138,15 +138,15 @@ var Semantizer_AllProposalsTable = (function () {
                 var classLabel = Semantizer_Classes.getDecidedClassLabel(entity);
                 var classTables = entity.tables || tablesByClassLabel[classLabel] || [];
                 var tableChips = classTables.map((table) => ({ label: table }));
-                var parentOptions = Semantizer_Classes.getReadingClassification(entity).parentOptions || [];
-                var decidedSuperClassOption = entity.decision ? parentOptions.find((parentOption) => parentOption.parentId == entity.decision.superClassId) : null;
-                var superClassChips = parentOptions.map((parentOption) => ({
-                    label: parentOption.parentLabel,
-                    probability: parentOption.probability,
-                    isDecided: parentOption == decidedSuperClassOption,
-                    superClassId: parentOption.parentId,
+                var superClassOptions = Semantizer_Classes.getReadingClassification(entity).superClassOptions || [];
+                var decidedSuperClassOption = entity.decision ? superClassOptions.find((superClassOption) => superClassOption.superClassId == entity.decision.superClassId) : null;
+                var superClassChips = superClassOptions.map((superClassOption) => ({
+                    label: superClassOption.superClassLabel,
+                    probability: superClassOption.probability,
+                    isDecided: superClassOption == decidedSuperClassOption,
+                    superClassId: superClassOption.superClassId,
                 }));
-                var decisionText = entity.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.parentLabel : "Decided") : "Not decided";
+                var decisionText = entity.decision ? (decidedSuperClassOption ? "subClassOf " + decidedSuperClassOption.superClassLabel : "Decided") : "Not decided";
                 proposalRows.push({
                     label: classLabel,
                     tableChips: tableChips,

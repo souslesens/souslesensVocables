@@ -103,9 +103,9 @@ var Semantizer_Classes = (function () {
     };
 
     // the local class a superclass option names, added by the user; null for a class of the upper ontologies
-    self.getLocalClass = function (parentOption) {
+    self.getLocalClass = function (superClassOption) {
         var localClasses = Semantizer.getCurrentStepProposals().localClasses || [];
-        var localClass = localClasses.find((localClassItem) => localClassItem.label == parentOption.parentId) || null;
+        var localClass = localClasses.find((localClassItem) => localClassItem.label == superClassOption.superClassId) || null;
         return localClass;
     };
 
@@ -154,13 +154,13 @@ var Semantizer_Classes = (function () {
             var classification = self.getReadingClassification(entity);
             var isExistingClass = classification.classKind == "existingClass";
             var isUnclassified = classification.classKind == "unclassified";
-            var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
+            var superClassOptions = classification.classKind == "newClass" ? classification.superClassOptions : [];
             // an applied superclass leaves the other options out
             if (decision.superClassId) {
-                parentOptions = parentOptions.filter((parentOption) => parentOption.parentId == decision.superClassId);
+                superClassOptions = superClassOptions.filter((superClassOption) => superClassOption.superClassId == decision.superClassId);
             }
             // the tree is centered in its own slots, so that its options never reach into the tree before it
-            var treeWidth = Math.max(1, parentOptions.length) * Semantizer.superClassSpacing;
+            var treeWidth = Math.max(1, superClassOptions.length) * Semantizer.superClassSpacing;
             var treeCenterX = nextTreeLeftX + treeWidth / 2;
             nextTreeLeftX += treeWidth;
             var proposalTablesOrColumnsNodeId = "proposalTablesOrColumns|" + entity.label;
@@ -202,10 +202,10 @@ var Semantizer_Classes = (function () {
             });
             edges.push(common.getClassEdge(proposalTablesOrColumnsNodeId, classNodeId, "", "rdf:type"));
             // one superclass node per tree: two trees sharing it would cross their edges
-            parentOptions.forEach(function (parentOption, parentOptionIndex) {
-                var superClassNodeId = classNodeId + "|" + parentOption.parentId;
-                var superClassLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
-                var superClassX = treeCenterX + (parentOptionIndex - (parentOptions.length - 1) / 2) * Semantizer.superClassSpacing;
+            superClassOptions.forEach(function (superClassOption, superClassOptionIndex) {
+                var superClassNodeId = classNodeId + "|" + superClassOption.superClassId;
+                var superClassLabel = self.getSourcePrefixedLabel(superClassOption.superClassSource, superClassOption.superClassLabel);
+                var superClassX = treeCenterX + (superClassOptionIndex - (superClassOptions.length - 1) / 2) * Semantizer.superClassSpacing;
                 nodes.push({
                     id: superClassNodeId,
                     label: superClassLabel,
@@ -215,15 +215,15 @@ var Semantizer_Classes = (function () {
                     y: -200,
                     data: { label: superClassLabel },
                 });
-                var isAppliedSuperClass = decision.superClassId == parentOption.parentId;
+                var isAppliedSuperClass = decision.superClassId == superClassOption.superClassId;
                 legendKeys.add("upperClass");
                 legendKeys.add(isAppliedSuperClass ? "subClassOf" : "possibleSuperClass");
-                var superClassOptionEdge = common.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : parentOption.probability + "%", "rdfs:subClassOf");
+                var superClassOptionEdge = common.getClassEdge(classNodeId, superClassNodeId, isAppliedSuperClass ? "" : superClassOption.probability + "%", "rdfs:subClassOf");
                 superClassOptionEdge.dashes = !isAppliedSuperClass;
-                superClassOptionEdge.data.hoverText = [parentOption.definition, parentOption.impact].join("\n");
+                superClassOptionEdge.data.hoverText = [superClassOption.definition, superClassOption.impact].join("\n");
                 edges.push(superClassOptionEdge);
                 // a local class shows its own superclass above it
-                var localClass = self.getLocalClass(parentOption);
+                var localClass = self.getLocalClass(superClassOption);
                 if (!localClass) {
                     return;
                 }
@@ -414,35 +414,35 @@ var Semantizer_Classes = (function () {
         } else if (!isNewClass) {
             superClassDiv.append($("<div class='semantizer-note'>").text("Not classified: " + classification.reason));
         } else {
-            classification.parentOptions.forEach(function (parentOption) {
-                var parentLabel = self.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel);
-                var isSelected = classCard.selectedSuperClassId == parentOption.parentId;
+            classification.superClassOptions.forEach(function (superClassOption) {
+                var superClassLabel = self.getSourcePrefixedLabel(superClassOption.superClassSource, superClassOption.superClassLabel);
+                var isSelected = classCard.selectedSuperClassId == superClassOption.superClassId;
                 if (isSelected) {
-                    willBeWrittenText = classLabel + " subClassOf " + parentLabel;
+                    willBeWrittenText = classLabel + " subClassOf " + superClassLabel;
                 }
-                var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", parentOption.probability + "%");
+                var probabilityFill = $("<div class='semantizer-probabilityFill'>").css("width", superClassOption.probability + "%");
                 var probabilityGauge = $("<div class='semantizer-probability'>").append(
                     $("<div class='semantizer-probabilityBar'>").append(probabilityFill),
-                    $("<span>").text(parentOption.probability + "%"),
+                    $("<span>").text(superClassOption.probability + "%"),
                 );
-                var localClass = self.getLocalClass(parentOption);
+                var localClass = self.getLocalClass(superClassOption);
                 // a reading named only when the row may denote several things
                 var superClassFields = [
-                    ["If a row is", parentOption.readings && readings.length > 1 ? parentOption.readings.join(", ") : null],
+                    ["If a row is", superClassOption.readings && readings.length > 1 ? superClassOption.readings.join(", ") : null],
                     ["Under", localClass ? localClass.superClassLabel : null],
-                    ["Impact", parentOption.impact],
+                    ["Impact", superClassOption.impact],
                 ];
-                var superClassButton = self.getOptionButton(isSelected, [$("<span class='semantizer-class'>").text(parentLabel), probabilityGauge], superClassFields, function () {
-                    self.pickClassCardSuperClass(parentOption.parentId);
+                var superClassButton = self.getOptionButton(isSelected, [$("<span class='semantizer-class'>").text(superClassLabel), probabilityGauge], superClassFields, function () {
+                    self.pickClassCardSuperClass(superClassOption.superClassId);
                 });
-                superClassDiv.append(superClassButton.toggleClass("semantizer-pointedOption", parentOption.parentId == classCard.pointedSuperClassId));
+                superClassDiv.append(superClassButton.toggleClass("semantizer-pointedOption", superClassOption.superClassId == classCard.pointedSuperClassId));
             });
         }
         cardDiv.append(superClassDiv);
 
         var split = classification.split;
         if (split && !entity.decision) {
-            var splitParentLabel = self.getSourcePrefixedLabel(split.parentOption.parentSource, split.parentOption.parentLabel);
+            var splitSuperClassLabel = self.getSourcePrefixedLabel(split.superClassOption.superClassSource, split.superClassOption.superClassLabel);
             var splitButton = $("<button type='button' class='semantizer-cardButton'>").text("Split into two classes");
             splitButton.on("click", function () {
                 Semantizer.changeProposalByHand("split_entity", { entity: entity.label });
@@ -451,7 +451,7 @@ var Semantizer_Classes = (function () {
                 $("<div class='semantizer-cardSection'>").append(
                     $("<div class='semantizer-cardSectionTitle'>").text("Two meanings at once?"),
                     Semantizer.getCardFieldsTable([
-                        ["Second class", split.newLabel + " subClassOf " + splitParentLabel],
+                        ["Second class", split.newLabel + " subClassOf " + splitSuperClassLabel],
                         ["Why", split.reason],
                     ]),
                     splitButton,

@@ -450,14 +450,14 @@ var Semantizer_GraphPopupMenu = (function () {
                 data: { isExistingClass: true },
             });
         }
-        var parentOptions = classification.classKind == "newClass" ? classification.parentOptions : [];
-        parentOptions.forEach(function (parentOption, parentOptionIndex) {
-            var parentOptionText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(parentOption.parentSource, parentOption.parentLabel) + common.getProbabilityText(parentOption);
+        var superClassOptions = classification.classKind == "newClass" ? classification.superClassOptions : [];
+        superClassOptions.forEach(function (superClassOption, superClassOptionIndex) {
+            var superClassOptionText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(superClassOption.superClassSource, superClassOption.superClassLabel) + common.getProbabilityText(superClassOption);
             aiProposalTreeNodes.push({
-                id: "aiProposal|" + parentOptionIndex,
+                id: "aiProposal|" + superClassOptionIndex,
                 parent: "aiProposal",
-                text: JstreeWidget.getTreeNodeText(parentOptionText, self.termChoiceTreeColor, parentOption.definition),
-                data: { superClassId: parentOption.parentId },
+                text: JstreeWidget.getTreeNodeText(superClassOptionText, self.termChoiceTreeColor, superClassOption.definition),
+                data: { superClassId: superClassOption.superClassId },
             });
         });
         var classChoice = { entity: entity, reading: reading, classification: classification };
@@ -493,7 +493,7 @@ var Semantizer_GraphPopupMenu = (function () {
             // an imported or unclassified class takes no superclass: the class picked becomes the class itself
             self.chooseExistingClass(classChoice, treeNodeData.termIri);
         } else if (treeNodeData.termIri) {
-            var isProposedSuperClass = classChoice.classification.parentOptions.some((parentOption) => parentOption.parentId == treeNodeData.termIri);
+            var isProposedSuperClass = classChoice.classification.superClassOptions.some((superClassOption) => superClassOption.superClassId == treeNodeData.termIri);
             if (isProposedSuperClass) {
                 return self.applyClassChoice(classChoice, treeNodeData.termIri);
             }

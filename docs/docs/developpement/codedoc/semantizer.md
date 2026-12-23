@@ -233,7 +233,7 @@ flowchart TD
 | `masterData` | `domain`, `entities` [entities], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
 | entity | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
 | reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
-| classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
+| classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `superClassOptions` [`id`, `superClassId`, `superClassLabel`, `superClassSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |
 | decision | `status` (`retained`, `replaced` when what is chosen is the user's), `readingId`, `superClassId`; or `isLeftToRelations` when the user lets the relations of step 4 settle the superclass; null while undecided |
 
 - **What the master data are** is set by the rules of the `master-data` skill: the objects the business transacts with

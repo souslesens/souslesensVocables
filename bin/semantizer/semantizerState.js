@@ -48,7 +48,7 @@ function assignClassProposalIds(step, proposal, replacedProposal) {
     proposal.items.forEach((proposedEntity) => assignIds(proposedEntity.readings, "r"));
     Object.values(proposal.classificationByClass || {}).forEach(function (classification) {
         if (classification.classKind == "newClass") {
-            assignIds(classification.parentOptions, "o");
+            assignIds(classification.superClassOptions, "o");
         }
     });
 }
@@ -136,8 +136,8 @@ function getDecidedClassification(proposedClassification, classEdit) {
     if (!proposedClassification || proposedClassification.classKind != "newClass") {
         return proposedClassification;
     }
-    const parentOptions = getEditedList(proposedClassification.parentOptions, classEdit.removedSuperClassOptionIds || [], classEdit.addedSuperClassOptions || []);
-    const decidedClassification = { ...proposedClassification, parentOptions: parentOptions };
+    const superClassOptions = getEditedList(proposedClassification.superClassOptions, classEdit.removedSuperClassOptionIds || [], classEdit.addedSuperClassOptions || []);
+    const decidedClassification = { ...proposedClassification, superClassOptions: superClassOptions };
     if (classEdit.label) {
         decidedClassification.classLabel = classEdit.label;
     }
@@ -152,9 +152,9 @@ function applyTakenSplit(classification) {
         return classification;
     }
     const { split: _split, ...classificationWithoutSplit } = classification;
-    const otherOptions = classification.parentOptions.filter((parentOption) => parentOption.parentId != split.parentOption.parentId);
+    const otherOptions = classification.superClassOptions.filter((superClassOption) => superClassOption.superClassId != split.superClassOption.superClassId);
     if (otherOptions.length > 0) {
-        classificationWithoutSplit.parentOptions = otherOptions;
+        classificationWithoutSplit.superClassOptions = otherOptions;
     }
     return classificationWithoutSplit;
 }
@@ -530,10 +530,10 @@ function findByLabel(labelledEntities, label) {
     return labelledEntity;
 }
 
-function findParentOption(parentOptions, superClass) {
+function findSuperClassOption(superClassOptions, superClass) {
     const lowerCaseSuperClass = String(superClass).toLowerCase();
-    const parentOption = parentOptions.find((option) => option.parentId == superClass || String(option.parentLabel).toLowerCase() == lowerCaseSuperClass);
-    return parentOption;
+    const superClassOption = superClassOptions.find((option) => option.superClassId == superClass || String(option.superClassLabel).toLowerCase() == lowerCaseSuperClass);
+    return superClassOption;
 }
 
 export {
@@ -557,5 +557,5 @@ export {
     getSemantizerState,
     getClassStepViewList,
     findByLabel,
-    findParentOption,
+    findSuperClassOption,
 };

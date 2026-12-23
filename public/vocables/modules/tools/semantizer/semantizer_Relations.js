@@ -66,20 +66,20 @@ var Semantizer_Relations = (function () {
                 if (stepClasses.some((stepClass) => stepClass.classLabel == classLabel)) {
                     return;
                 }
-                var parentOptions = classification.parentOptions || [];
-                var decidedParent = entity.decision ? parentOptions.find((parentOption) => parentOption.parentId == entity.decision.superClassId) : null;
-                var sortedParentOptions = parentOptions.slice();
-                sortedParentOptions.sort((parentA, parentB) => parentB.probability - parentA.probability || parentA.parentLabel.localeCompare(parentB.parentLabel));
+                var superClassOptions = classification.superClassOptions || [];
+                var decidedSuperClassOption = entity.decision ? superClassOptions.find((superClassOption) => superClassOption.superClassId == entity.decision.superClassId) : null;
+                var sortedSuperClassOptions = superClassOptions.slice();
+                sortedSuperClassOptions.sort((optionA, optionB) => optionB.probability - optionA.probability || optionA.superClassLabel.localeCompare(optionB.superClassLabel));
                 var nodeLabel = Semantizer_Classes.getSourcePrefixedLabel(classification.classKind == "existingClass" ? classification.classSource : Semantizer.currentSource, classLabel);
                 var hasChosenReading = Boolean(entity.decision && entity.decision.readingId);
                 stepClasses.push({
                     classLabel: classLabel,
-                    nodeLabel: decidedParent ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedParent.parentSource, decidedParent.parentLabel) : nodeLabel,
+                    nodeLabel: decidedSuperClassOption ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedSuperClassOption.superClassSource, decidedSuperClassOption.superClassLabel) : nodeLabel,
                     stepName: stepName,
                     isDecided: Boolean(entity.decision) && !entity.decision.isLeftToRelations,
                     definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(entity).definition : entity.definition,
-                    decidedSuperClass: decidedParent ? decidedParent.parentLabel : null,
-                    parentOptions: sortedParentOptions.length > 0 ? sortedParentOptions : null,
+                    decidedSuperClass: decidedSuperClassOption ? decidedSuperClassOption.superClassLabel : null,
+                    superClassOptions: sortedSuperClassOptions.length > 0 ? sortedSuperClassOptions : null,
                 });
             });
         });
@@ -101,7 +101,7 @@ var Semantizer_Relations = (function () {
                 y: classPosition.y,
                 borderWidth: isOrchestrationClass ? 3 : 1,
                 // room for the superclass button right of the label, as the subclass button of KGquery_graph
-                widthConstraint: stepClass.parentOptions
+                widthConstraint: stepClass.superClassOptions
                     ? { minimum: VisjsGraphClass.getLabelWidth(stepClass.nodeLabel, self.superClassButtonLayout.labelFont) + 2 * (self.superClassButtonLayout.gap + self.superClassButtonLayout.size) }
                     : undefined,
                 shapeProperties: { borderDashes: stepClass.isDecided ? false : [4, 4] },
@@ -116,7 +116,7 @@ var Semantizer_Relations = (function () {
                     layoutPosition: classPosition,
                     hoverText: stepClass.definition,
                     decidedSuperClass: stepClass.decidedSuperClass,
-                    parentOptions: stepClass.parentOptions,
+                    superClassOptions: stepClass.superClassOptions,
                 },
             };
             return classNode;
@@ -278,7 +278,7 @@ var Semantizer_Relations = (function () {
         return classNodeId;
     };
 
-    // { decidedSuperClass, parentOptions } of a class: from stepClasses while drawRelationsGraph builds the edges, the graph
+    // { decidedSuperClass, superClassOptions } of a class: from stepClasses while drawRelationsGraph builds the edges, the graph
     // not drawn yet, else from its node; on the ontology step, which draws no class node, only the superclass of the class
     // plan, decided else the most probable, as that step draws it; empty for a class not drawn, or on another step
     self.getClassSuperClasses = function (classLabel, stepClasses) {
@@ -346,8 +346,8 @@ var Semantizer_Relations = (function () {
     self.addSuperClassButtons = function () {
         var stepGraph = Semantizer.stepGraph;
         var network = stepGraph.network;
-        var classNodesWithParentOptions = stepGraph.data.nodes.get({ filter: (classNode) => Boolean(classNode.data.parentOptions) });
-        classNodesWithParentOptions.forEach(function (classNode) {
+        var classNodesWithSuperClassOptions = stepGraph.data.nodes.get({ filter: (classNode) => Boolean(classNode.data.superClassOptions) });
+        classNodesWithSuperClassOptions.forEach(function (classNode) {
             var classLabel = classNode.data.classLabel;
             var superClassButton = $("<button type='button' class='arrow-icon slsv slsv-invisible-button semantizer-superClassButton'>");
             superClassButton.attr("data-node-id", classNode.id);
@@ -362,9 +362,9 @@ var Semantizer_Relations = (function () {
                 var classSuperClasses = self.getClassSuperClasses(classLabel);
                 var decidedSuperClass = classSuperClasses.decidedSuperClass;
                 var menuHtml = "";
-                classSuperClasses.parentOptions.forEach(function (parentOption, superClassOptionIndex) {
-                    var checkText = parentOption.parentLabel == decidedSuperClass ? "&#10003; " : "";
-                    var optionText = CommonBotFunctions.escapeHtml(parentOption.parentLabel) + " " + parentOption.probability + "%";
+                classSuperClasses.superClassOptions.forEach(function (superClassOption, superClassOptionIndex) {
+                    var checkText = superClassOption.superClassLabel == decidedSuperClass ? "&#10003; " : "";
+                    var optionText = CommonBotFunctions.escapeHtml(superClassOption.superClassLabel) + " " + superClassOption.probability + "%";
                     menuHtml +=
                         '<span class="popupMenuItem" onclick="Semantizer_Relations.chooseSuperClass(' + classLabelArgument + ", " + superClassOptionIndex + ')">' + checkText + optionText + "</span>";
                 });
@@ -383,12 +383,12 @@ var Semantizer_Relations = (function () {
 
     self.chooseSuperClass = function (classLabel, superClassOptionIndex) {
         PopupMenuWidget.hidePopup("popupMenuWidgetDiv");
-        var parentOptions = self.getClassSuperClasses(classLabel).parentOptions;
-        if (!parentOptions) {
+        var superClassOptions = self.getClassSuperClasses(classLabel).superClassOptions;
+        if (!superClassOptions) {
             return;
         }
-        var parentOption = superClassOptionIndex == null ? null : parentOptions[superClassOptionIndex];
-        var superClassDecision = { class: classLabel, superClass: parentOption ? parentOption.parentLabel : null };
+        var superClassOption = superClassOptionIndex == null ? null : superClassOptions[superClassOptionIndex];
+        var superClassDecision = { class: classLabel, superClass: superClassOption ? superClassOption.superClassLabel : null };
         self.applySuperClassDecision(superClassDecision, function (error) {
             if (error) {
                 return MainController.errorAlert(error);
@@ -490,8 +490,8 @@ var Semantizer_Relations = (function () {
                 if (!openClass || self.hasTwoOpenSuperClasses(relation)) {
                     return;
                 }
-                self.getClassSuperClasses(openClass).parentOptions.forEach(function (parentOption) {
-                    var assumption = { class: openClass, superClass: parentOption.parentLabel };
+                self.getClassSuperClasses(openClass).superClassOptions.forEach(function (superClassOption) {
+                    var assumption = { class: openClass, superClass: superClassOption.superClassLabel };
                     var superClassAssumptionId = self.getSuperClassAssumptionId(assumption);
                     if (colorBySuperClassAssumptionId[superClassAssumptionId]) {
                         return;
@@ -611,9 +611,9 @@ var Semantizer_Relations = (function () {
     };
 
     self.getSuperClassProbabilityText = function (assumption) {
-        var parentOptions = self.getClassSuperClasses(assumption.class).parentOptions || [];
-        var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == assumption.superClass);
-        var probabilityText = assumedParent ? " " + assumedParent.probability + "%" : "";
+        var superClassOptions = self.getClassSuperClasses(assumption.class).superClassOptions || [];
+        var assumedSuperClassOption = superClassOptions.find((superClassOption) => superClassOption.superClassLabel == assumption.superClass);
+        var probabilityText = assumedSuperClassOption ? " " + assumedSuperClassOption.probability + "%" : "";
         var superClassProbabilityText = assumption.superClass + probabilityText;
         return superClassProbabilityText;
     };
@@ -747,7 +747,7 @@ var Semantizer_Relations = (function () {
 
     self.isSuperClassOpen = function (classLabel, stepClasses) {
         var classSuperClasses = self.getClassSuperClasses(classLabel, stepClasses);
-        var isSuperClassOpen = Boolean(classSuperClasses.parentOptions) && !classSuperClasses.decidedSuperClass;
+        var isSuperClassOpen = Boolean(classSuperClasses.superClassOptions) && !classSuperClasses.decidedSuperClass;
         return isSuperClassOpen;
     };
 
@@ -769,15 +769,15 @@ var Semantizer_Relations = (function () {
         // the superclasses each end may take, null for an end without superclass options
         var [domainSuperClassIris, rangeSuperClassIris] = domainAndRangeClasses.map(function (classLabel) {
             var classSuperClasses = self.getClassSuperClasses(classLabel, stepClasses);
-            var parentOptions = classSuperClasses.parentOptions;
-            if (!parentOptions) {
+            var superClassOptions = classSuperClasses.superClassOptions;
+            if (!superClassOptions) {
                 return null;
             }
             var classAssumption = self.getPropertyOptionAssumptions(propertyOption).find((assumption) => assumption.class == classLabel);
             var assumedSuperClass = classAssumption ? classAssumption.superClass : null;
             var endSuperClass = classSuperClasses.decidedSuperClass || assumedSuperClass;
-            var endParentOptions = endSuperClass ? parentOptions.filter((parentOption) => parentOption.parentLabel == endSuperClass) : parentOptions;
-            var endIris = endParentOptions.map((parentOption) => parentOption.parentId);
+            var endSuperClassOptions = endSuperClass ? superClassOptions.filter((superClassOption) => superClassOption.superClassLabel == endSuperClass) : superClassOptions;
+            var endIris = endSuperClassOptions.map((superClassOption) => superClassOption.superClassId);
             return endIris;
         });
         var fittingPropertiesEntries = Object.entries(relation.fittingPropertiesByClassPair);
@@ -854,14 +854,14 @@ var Semantizer_Relations = (function () {
         var fittingOptions = self.getFittingPropertyOptions(relation, stepClasses);
         var openAssumptions = fittingOptions.map((propertyOption) => self.getOpenSuperClassAssumption(propertyOption, stepClasses));
         var openClass = self.getClassWithOpenSuperClass(relation, stepClasses);
-        var parentOptions = openClass ? self.getClassSuperClasses(openClass, stepClasses).parentOptions : [];
-        var parentLabels = parentOptions.map((parentOption) => parentOption.parentLabel);
-        var superClassEdges = parentOptions.map(function (parentOption) {
-            var bestAssumingOption = fittingOptions.find((propertyOption, optionIndex) => openAssumptions[optionIndex] && openAssumptions[optionIndex].superClass == parentOption.parentLabel);
-            var superClassEdge = { propertyOption: bestAssumingOption || null, superClassAssumption: { class: openClass, superClass: parentOption.parentLabel } };
+        var superClassOptions = openClass ? self.getClassSuperClasses(openClass, stepClasses).superClassOptions : [];
+        var superClassLabels = superClassOptions.map((superClassOption) => superClassOption.superClassLabel);
+        var superClassEdges = superClassOptions.map(function (superClassOption) {
+            var bestAssumingOption = fittingOptions.find((propertyOption, optionIndex) => openAssumptions[optionIndex] && openAssumptions[optionIndex].superClass == superClassOption.superClassLabel);
+            var superClassEdge = { propertyOption: bestAssumingOption || null, superClassAssumption: { class: openClass, superClass: superClassOption.superClassLabel } };
             return superClassEdge;
         });
-        var unassumedOptions = fittingOptions.filter((propertyOption, optionIndex) => !openAssumptions[optionIndex] || parentLabels.indexOf(openAssumptions[optionIndex].superClass) < 0);
+        var unassumedOptions = fittingOptions.filter((propertyOption, optionIndex) => !openAssumptions[optionIndex] || superClassLabels.indexOf(openAssumptions[optionIndex].superClass) < 0);
         var unassumedEdges = unassumedOptions.map((propertyOption) => ({ propertyOption: propertyOption, superClassAssumption: null }));
         var edgesOfRelation = superClassEdges.concat(unassumedEdges);
         if (!openClass && unassumedEdges.length == 0) {
@@ -970,15 +970,15 @@ var Semantizer_Relations = (function () {
             if (!assumedClassEntity) {
                 return;
             }
-            var parentOptions = Semantizer_Classes.getReadingClassification(assumedClassEntity).parentOptions || [];
-            var assumedParent = parentOptions.find((parentOption) => parentOption.parentLabel == superClassDecision.superClass) || null;
-            if (superClassDecision.superClass && !assumedParent) {
+            var superClassOptions = Semantizer_Classes.getReadingClassification(assumedClassEntity).superClassOptions || [];
+            var assumedSuperClassOption = superClassOptions.find((superClassOption) => superClassOption.superClassLabel == superClassDecision.superClass) || null;
+            if (superClassDecision.superClass && !assumedSuperClassOption) {
                 return;
             }
             isDecisionApplied = true;
             var readingId = Semantizer_Classes.getDecidedReading(assumedClassEntity).id;
-            var decision = assumedParent
-                ? { readingId: readingId, superClassId: assumedParent.parentId, isChosenInRelations: true }
+            var decision = assumedSuperClassOption
+                ? { readingId: readingId, superClassId: assumedSuperClassOption.superClassId, isChosenInRelations: true }
                 : { readingId: readingId, superClassId: null, isLeftToRelations: true };
             Semantizer.applyClassDecision(assumedClassEntity, decision, stepName, callback);
         });

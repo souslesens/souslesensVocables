@@ -342,22 +342,22 @@ var Semantizer_OntologyBuild = (function () {
                 }
                 var decision = entity.decision || {};
                 var reading = Semantizer_Classes.getDecidedReading(entity);
-                var parentOptions = classification.parentOptions || [];
-                var superClassOption = decision.superClassId ? parentOptions.find((parentOption) => parentOption.parentId == decision.superClassId) : null;
-                if (!superClassOption) {
-                    superClassOption = Semantizer.getMostProbableOption(parentOptions, (parentOption) => parentOption.parentId);
-                    if (!superClassOption) {
+                var superClassOptions = classification.superClassOptions || [];
+                var chosenSuperClassOption = decision.superClassId ? superClassOptions.find((superClassOption) => superClassOption.superClassId == decision.superClassId) : null;
+                if (!chosenSuperClassOption) {
+                    chosenSuperClassOption = Semantizer.getMostProbableOption(superClassOptions, (superClassOption) => superClassOption.superClassId);
+                    if (!chosenSuperClassOption) {
                         stepReport.notBuiltLines.push(classLabel + ": no superclass");
                         return;
                     }
-                    stepReport.mostProbableOptionLines.push(classLabel + ": subclass of " + superClassOption.parentLabel + " (" + superClassOption.probability + " %)");
+                    stepReport.mostProbableOptionLines.push(classLabel + ": subclass of " + chosenSuperClassOption.superClassLabel + " (" + chosenSuperClassOption.probability + " %)");
                 }
                 var definition = (reading && reading.definition) || entity.definition;
                 classPlan[classLabel] = {
                     classIri: null,
-                    superClassIriOrLabel: superClassOption.parentId,
-                    superClassLabel: superClassOption.parentLabel,
-                    superClassSource: superClassOption.parentSource,
+                    superClassIriOrLabel: chosenSuperClassOption.superClassId,
+                    superClassLabel: chosenSuperClassOption.superClassLabel,
+                    superClassSource: chosenSuperClassOption.superClassSource,
                     definition: definition,
                 };
             });

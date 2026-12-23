@@ -483,7 +483,7 @@ var Semantizer_MappingCard = (function () {
     // Other: what the user picks becomes the option of the column, its range, date format and class then set here; under
     // each choice an example of what rows give
     self.getOtherColumnOptionDiv = function (mappingCard, columnsText, classMapping) {
-        // what Other offers beside the properties, the kinds of mapping_proposal.md making each value a node
+        // what Other offers beside the properties, the kinds of class_mapping.md making each value a node
         var valueNodeKinds = ["subclassPerValue", "individualPerValue"];
         var shownPropertyMaxCount = 8;
         var classPrefixedLabel = Semantizer_Classes.getSourcePrefixedLabel(Semantizer.currentSource, classMapping.classLabel);

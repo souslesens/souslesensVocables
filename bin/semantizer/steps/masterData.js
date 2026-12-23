@@ -1,16 +1,13 @@
-import { join } from "path";
-import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { readPromptWithSkillRules } from "../../AI/skills/skills.js";
+import { insertSkillRules } from "../../AI/skills/skills.js";
 import { describeDatabaseForProposals } from "../database/databaseSchema.js";
 import { readProposedItems } from "../classes/classStepProposal.js";
 import { databaseModel } from "../../../model/databases.js";
 import { layOutReadings } from "../classes/classReadings.js";
 import { classifyClasses } from "../classes/classClassification.js";
 import { assignClassProposalIds } from "../semantizerView.js";
-
-const masterDataPromptPath = join(promptsDirectory, "master_data_proposal.md");
 
 // { domain, items: [{ id, label, definition, reason, evidence, readings }], classificationByClass, model, proposedAt }, as
 // aiProposals.masterData stores it: the master data proposed from the schema and the AI keys of decidedSemantizer, the data
@@ -25,7 +22,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
         return null;
     }
     const preparedSource = prepared.preparedSource;
-    const proposalPrompt = readPromptWithSkillRules(masterDataPromptPath);
+    const proposalPrompt = insertSkillRules(readSemantizerPrompt("master_data_identification"));
     if (proposalPrompt.error) {
         console.warn("[semantizer/masterData] " + database.database + ": master data not proposed: " + proposalPrompt.error);
         return null;

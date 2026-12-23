@@ -65,24 +65,24 @@ function describeUndecidedEntry(stepView, classStepEntry) {
 function describeDecidedClassStep(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
-    getStepItems(stepView).forEach(function (masterDataEntry) {
+    getStepItems(stepView).forEach(function (classStepEntry) {
         // left open by the user: the relations settle its superclass
-        if (!masterDataEntry.decision || masterDataEntry.decision.isLeftToRelations) {
-            decidedLines.push(describeUndecidedEntry(stepView, masterDataEntry));
+        if (!classStepEntry.decision || classStepEntry.decision.isLeftToRelations) {
+            decidedLines.push(describeUndecidedEntry(stepView, classStepEntry));
             return;
         }
-        const readings = masterDataEntry.readings || [getDefaultReading(masterDataEntry)];
-        const reading = getDecidedReading(masterDataEntry) || readings[0];
-        const classification = stepView.classificationByClass?.[reading.classKey] || masterDataEntry.classification || { classKind: "unclassified" };
+        const readings = classStepEntry.readings || [getDefaultReading(classStepEntry)];
+        const reading = getDecidedReading(classStepEntry) || readings[0];
+        const classification = stepView.classificationByClass?.[reading.classKey] || classStepEntry.classification || { classKind: "unclassified" };
         // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
         const isClassPerReading = hasClassPerReading(readings);
-        let definition = isClassPerReading ? reading.definition : masterDataEntry.definition || reading.definition;
+        let definition = isClassPerReading ? reading.definition : classStepEntry.definition || reading.definition;
         // a decided entry while unclassified has no class yet
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
         } else if (classification.classKind == "newClass") {
-            const chosenParent = findParentOption(classification.parentOptions, masterDataEntry.decision.superClassId);
+            const chosenParent = findParentOption(classification.parentOptions, classStepEntry.decision.superClassId);
             classText = "class " + classification.classLabel + (chosenParent ? ", subClassOf " + chosenParent.parentLabel : "");
             if (chosenParent && !isClassPerReading) {
                 definition = chosenParent.definition;
@@ -90,7 +90,7 @@ function describeDecidedClassStep(stepView) {
             decidedClasses.push({ label: classification.classLabel, definition: definition });
         }
         const rowText = isClassPerReading && reading.rowIs ? " A row is " + reading.rowIs : "";
-        decidedLines.push("- " + masterDataEntry.label + ": " + classText + ". " + definition + rowText);
+        decidedLines.push("- " + classStepEntry.label + ": " + classText + ". " + definition + rowText);
     });
     (stepView.localClasses || []).forEach(function (localClass) {
         decidedClasses.push({ label: localClass.label, definition: localClass.definition });

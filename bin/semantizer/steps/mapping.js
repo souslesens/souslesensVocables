@@ -1,11 +1,9 @@
-import { join } from "path";
-import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getTableOfColumn, assignIds, getClassStepViews, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerView.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { readFileSync } from "fs";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
@@ -15,13 +13,12 @@ import { describeClassAnchors } from "../relations/relationProperties.js";
 import async from "async";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
-const mappingPromptPath = join(promptsDirectory, "mapping_proposal.md");
 // a column holding at most this many distinct values shows its most frequent ones: a code list is read on them
 const codeListValueLimit = 50;
 const frequentValueCount = 6;
 const sampleRowCount = 5;
 const parallelModelCallCount = 3;
-// the kinds of mapping a column may take, as prompts/mapping_proposal.md lists them
+// the kinds of mapping a column may take, as prompts/class_mapping.md lists them
 const mappingKinds = ["existingProperty", "newProperty", "subclassPerValue", "individualPerValue", "implicitClass", "unmapped", "other"];
 const uriTypes = ["fromLabel", "blankNode", "randomIdentifier"];
 const dateRanges = ["xsd:date", "xsd:dateTime"];
@@ -240,7 +237,7 @@ function readClassMapping(answer, classMapping, columnEvidences, propertyByIri) 
 async function proposeClassMapping(classMapping, classAnchorText, domain, columnEvidences, propertiesText, propertyByIri) {
     const rowResourceLines = classMapping.rowResources.map((rowResource) => "- " + rowResource.classLabel + ", " + rowResource.via);
     const mappingPrompt =
-        readFileSync(mappingPromptPath, "utf8") +
+        readSemantizerPrompt("class_mapping") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n" +
@@ -294,7 +291,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 }
 
 // { decidedSemantizer, droppedRelationsText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
-// row of its table gives one instance, then what each column becomes, among the kinds of mapping_proposal.md, rested on what
+// row of its table gives one instance, then what each column becomes, among the kinds of class_mapping.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
     const decidedSemantizer = await readDecidedSemantizer(source, databaseId);

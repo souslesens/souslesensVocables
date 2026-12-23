@@ -10,7 +10,7 @@ import LegendOverlayWidget from "../../uiWidgets/legendOverlayWidget.js";
 var Semantizer_Mapping = (function () {
     var self = {};
 
-    // how the card names each kind of mapping of prompts/mapping_proposal.md
+    // how the card names each kind of mapping of prompts/class_mapping.md
     self.labelByMappingKind = {
         existingProperty: "existing property",
         newProperty: "new property",

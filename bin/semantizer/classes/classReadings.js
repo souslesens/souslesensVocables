@@ -1,8 +1,6 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
-import { join } from "path";
-import { promptsDirectory, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
-import { readFileSync } from "fs";
 import { getEvidenceText, runSqlTool } from "../evidence.js";
 import { runAgentLoop } from "../../AI/agent/agentLoop.js";
 
@@ -11,11 +9,10 @@ const maxReadings = 3;
 const exampleRowLimit = 3;
 // the queries the model runs to test the readings of one class, more cost time, fewer leave a reading untested
 const maxReadingQueries = 6;
-const masterDataReadingsPromptPath = join(promptsDirectory, "master_data_readings.md");
 
-// the one reading of a master data whose data leave nothing open: its class keeps its label and definition
-function getDefaultReading(masterDataEntry) {
-    const defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: masterDataEntry.definition, classKey: masterDataEntry.label };
+// the one reading of an entry whose data leave nothing open: its class keeps its label and definition
+function getDefaultReading(classStepEntry) {
+    const defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: classStepEntry.definition, classKey: classStepEntry.label };
     return defaultReading;
 }
 
@@ -28,7 +25,7 @@ function hasClassPerReading(readings) {
 
 // at most maxReadings readings of one answered entry, null when none holds a definition; the readings share the class of
 // the entry: the superclass chosen settles what a row denotes
-function readReadings(answeredEntry, masterDataEntry) {
+function readReadings(answeredEntry, classStepEntry) {
     const answeredReadings = Array.isArray(answeredEntry?.readings) ? answeredEntry.readings : [];
     const definedReadings = answeredReadings.filter((answeredReading) => answeredReading && readText(answeredReading.label) && readText(answeredReading.definition));
     const keptReadings = definedReadings.slice(0, maxReadings);
@@ -44,7 +41,7 @@ function readReadings(answeredEntry, masterDataEntry) {
             exampleQueryNumber: Number(answeredReading.exampleQuery) || null,
             askBusiness: readText(answeredReading.askBusiness),
             definition: readText(answeredReading.definition),
-            classKey: masterDataEntry.label,
+            classKey: classStepEntry.label,
         };
     });
     return readings;
@@ -82,7 +79,7 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
     // an entry read again keeps the labels of its readings, which the decisions of the user name
     const keptReadingsText = readingLabels.some(Boolean) ? "\n\nReadings to keep: " + readingLabels.join("; ") : "";
     const system =
-        readFileSync(masterDataReadingsPromptPath, "utf8").split("{maxReadingQueries}").join(String(maxReadingQueries)) +
+        readSemantizerPrompt("class_readings").split("{maxReadingQueries}").join(String(maxReadingQueries)) +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n## " +

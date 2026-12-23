@@ -1,12 +1,8 @@
 import { getTermSource } from "../sourcePreparation.js";
-import { join } from "path";
-import { promptsDirectory, askSemantizerModel } from "../semantizerModel.js";
+import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { findByLabel } from "../semantizerView.js";
-import { readFileSync } from "fs";
-
-const masterDataClassificationPromptPath = join(promptsDirectory, "master_data_classification.md");
 
 const answerHeadingRegex = /^Answer\r?$/m;
 const iriBracketsRegex = /^\s*<|>\s*$/g;
@@ -233,11 +229,11 @@ function getDeclaredClasses(answer) {
 // classKey, or { error }; decidedClasses [{ label, definition }] are local classes a class may take as superclass; a label
 // the model could not classify after a second turn gets { classKind: "unclassified", reason }
 async function classifyClasses(source, domain, stepItems, decidedClasses, preparedSource, tellStep) {
-    const classificationPromptText = readFileSync(masterDataClassificationPromptPath, "utf8");
+    const classificationPromptText = readSemantizerPrompt("class_classification");
     // the answer section is moved after the ontologies and the classes, which would stand between it and the question
     const answerSectionStart = classificationPromptText.search(answerHeadingRegex);
     if (answerSectionStart == -1) {
-        return { error: "the Answer section is missing from master_data_classification.md" };
+        return { error: "the Answer section is missing from class_classification.md" };
     }
     const classesToClassify = stepItems.map(function (proposalItem) {
         const readingTexts = proposalItem.readings.map(function (reading) {

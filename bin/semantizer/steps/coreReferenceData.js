@@ -1,13 +1,9 @@
-import { join } from "path";
-import { promptsDirectory } from "../semantizerModel.js";
+import { readSemantizerPrompt } from "../semantizerModel.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeDatabaseForProposals } from "../database/databaseSchema.js";
-import { readFileSync } from "fs";
-
-const coreReferenceDataPromptPath = join(promptsDirectory, "core_reference_data_proposal.md");
 
 // { decidedSemantizer, droppedRelationsText } or { error }: step 2 of the workflow, run once every master data is decided; the
 // core reference data around the decided master data, proposed from the schema, read and classified as the master data are,
@@ -26,7 +22,7 @@ async function generateCoreReferenceDataProposals(source, databaseId, userInfo, 
     const preparedSource = prepared.preparedSource;
     const databaseSchema = await readDatabaseSchema(source, databaseId, userInfo);
     const coreReferenceDataPrompt =
-        readFileSync(coreReferenceDataPromptPath, "utf8") +
+        readSemantizerPrompt("core_reference_data_identification") +
         "\n\n# Domain\n\n" +
         masterDataView.domain +
         "\n\n# Master data\n\n" +

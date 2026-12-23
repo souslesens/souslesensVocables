@@ -1,5 +1,4 @@
-import { join } from "path";
-import { promptsDirectory } from "../semantizerModel.js";
+import { readSemantizerPrompt } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, findByLabel, getClassStepViews } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
@@ -7,9 +6,6 @@ import { describeDecidedClassStep, readClassStepProposal, classifyClassStepPropo
 import { getPreparedSource } from "../sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeDatabaseForProposals } from "../database/databaseSchema.js";
-import { readFileSync } from "fs";
-
-const orchestrationsPromptPath = join(promptsDirectory, "orchestrations_proposal.md");
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were proposed with, then those the model names for the entries of a proposal saved without them
@@ -116,7 +112,7 @@ async function generateOrchestrationProposals(source, databaseId, userInfo, tell
     const domain = masterDataView.domain;
     const changeLogLines = describedMasterData.changeLogLines.concat(describedCoreReferenceData.changeLogLines);
     const orchestrationsPrompt =
-        readFileSync(orchestrationsPromptPath, "utf8") +
+        readSemantizerPrompt("orchestrations_identification") +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Master data\n\n" +

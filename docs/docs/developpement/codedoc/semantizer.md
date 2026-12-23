@@ -212,11 +212,11 @@ Runs at the end of the database analysis, not from a route of its own (`generate
 
 ```mermaid
 flowchart TD
-    in[Prompt master_data_proposal.md<br/>+ rules of the master-data skill<br/>+ database text: schema, declared and AI keys,<br/>tables pointing at each table,<br/>tables without identifier, code and computed tables<br/>no rows]:::program
+    in[Prompt master_data_identification.md<br/>+ rules of the master-data skill<br/>+ database text: schema, declared and AI keys,<br/>tables pointing at each table,<br/>tables without identifier, code and computed tables<br/>no rows]:::program
     in --> g[1. Proposal, one call<br/>domain: one sentence<br/>per master data: label, definition, reason,<br/>tables, evidence query when the schema<br/>leaves open what a row denotes]:::ai
     g --> r[2. readProposedItems<br/>a table the schema does not hold is dropped<br/>the evidence query runs: 20 rows]:::program
-    r --> t[3. layOutReadings: one agent per master data, all at once<br/>prompt master_data_readings.md<br/>up to 6 run_sql to test its readings,<br/>looking for rows that contradict them<br/>answers 1 to 3 readings]:::ai
-    t --> c[4. classifyClasses: one call for all<br/>prompt master_data_classification.md<br/>+ upper ontology classes, most specific first<br/>existing class, or new class with<br/>up to 3 superclass options adding up to 100,<br/>a split when two readings fall in disjoint branches]:::ai
+    r --> t[3. layOutReadings: one agent per master data, all at once<br/>prompt class_readings.md<br/>up to 6 run_sql to test its readings,<br/>looking for rows that contradict them<br/>answers 1 to 3 readings]:::ai
+    t --> c[4. classifyClasses: one call for all<br/>prompt class_classification.md<br/>+ upper ontology classes, most specific first<br/>existing class, or new class with<br/>up to 3 superclass options adding up to 100,<br/>a split when two readings fall in disjoint branches]:::ai
     c -->|entries refused| c2[asked again once,<br/>then unclassified]:::ai
     c --> s[(masterData<br/>written in semantizer.aiProposals)]
     c2 --> s
@@ -327,7 +327,7 @@ flowchart TD
     imp -->|yes| bn[No AI call:<br/>one blank node per row of its table]:::program
     imp -->|no| pr[3. readAvailableProperties<br/>datatype and annotation properties<br/>of the upper ontologies and of the vocabularies of base,<br/>read by OntologyModels]:::program
     pr --> ev[4. readColumnEvidence, per table<br/>row count, filled and distinct count per column,<br/>5 sample rows, the 6 most frequent values<br/>when a column has 50 distinct values or less]:::program
-    ev --> m[5. One AI call per class, 3 at a time<br/>mapping_proposal.md + domain + class and its superclass<br/>+ table and identifier + resources of the row<br/>+ evidence of each column + properties available]:::ai
+    ev --> m[5. One AI call per class, 3 at a time<br/>class_mapping.md + domain + class and its superclass<br/>+ table and identifier + resources of the row<br/>+ evidence of each column + properties available]:::ai
     m --> rd[6. readClassMapping<br/>the instance: identifier columns, URI type, label column<br/>per column: options of the 9 kinds,<br/>an option that does not fit keeps a problem,<br/>a column the AI forgot is left unmapped]:::program
     rd --> s[(mapping<br/>written in semantizer.aiProposals)]
     bn --> s
@@ -431,7 +431,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
 | Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket |
-| Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI |
+| Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI; `shared/` holds the blocks several prompts include as `{prompt:name}`, read by `readSemantizerPrompt` |
 
 ## Workflow
 
@@ -479,8 +479,8 @@ flowchart TD
     mapping -->|decided mappings| s7[Step 7: write the<br/>MappingModeler mapping]
 ```
 
-Steps 1 to 3 differ by their first prompt only (`master_data_proposal.md`, `core_reference_data_proposal.md`,
-`orchestrations_proposal.md`); the readings and the classification are the same functions of `bin/semantizer/classes/`. Step 4 asks the AI
+Steps 1 to 3 differ by their first prompt only (`master_data_identification.md`, `core_reference_data_identification.md`,
+`orchestrations_identification.md`); the readings and the classification are the same functions of `bin/semantizer/classes/`. Step 4 asks the AI
 nothing about which classes are related: the relations come from the keys and the tables, the AI only proposes the property
 of each relation. A step that runs long reads the semantizer again right before writing its proposal, so a change made meanwhile
 from a card or the chat is kept.
@@ -556,7 +556,7 @@ sequenceDiagram
     participant page as Semantizer
 
     chat->>route: source, databaseId, screen, messages
-    route->>route: system prompt = semantizer_chat.md + every proposal + screen + schema with keys
+    route->>route: system prompt = chat.md + every proposal + screen + schema with keys
     route->>agent: system, conversation, 4 tools
     loop at most 12 turns
         agent->>tools: run_sql, search_upper_ontologies, get_upper_ontology_terms, change_proposal

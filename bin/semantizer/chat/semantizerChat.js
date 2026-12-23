@@ -1,11 +1,9 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
-import { readFileSync } from "fs";
-import { join } from "path";
 import { databaseModel } from "../../../model/databases.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "../database/databaseSchema.js";
-import { promptsDirectory, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { runSqlTool } from "../evidence.js";
 import { changeProposal } from "../changes/changeProposal.js";
 import { getPreparedSource } from "../sourcePreparation.js";
@@ -13,7 +11,6 @@ import { runAgentLoop, getConversationWithRecentToolResults } from "../../AI/age
 import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders } from "../../AI/agent/readingTools.js";
 import { changeProposalTool, allowedPropertiesBetweenTool, readAllowedPropertiesBetween, getToolOutcome } from "./chatTools.js";
 
-const semantizerChatPromptPath = join(promptsDirectory, "semantizer_chat.md");
 // the kind of its conversations in bin/AI/conversations.js, the database id as version name
 const semantizerConversationKind = "semantizer";
 // rows of a query kept in the change log, enough to show what the data said
@@ -37,7 +34,7 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
     const preparedSource = prepared.preparedSource;
     const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userContext.user);
     const system =
-        readFileSync(semantizerChatPromptPath, "utf8") +
+        readSemantizerPrompt("chat") +
         "\n# Master data proposals, step 1\n\n" +
         JSON.stringify(decidedSemantizer.masterData) +
         "\n\n# Core reference data proposals, step 2\n\n" +

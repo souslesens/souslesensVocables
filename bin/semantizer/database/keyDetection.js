@@ -1,8 +1,6 @@
-import { join } from "path";
-import { promptsDirectory, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
-import { readFileSync } from "fs";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "./databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
@@ -11,10 +9,7 @@ import { readTableSamples, measureRelationCandidates, getRelationCandidatesPromp
 import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
-const keyDetectionPromptPath = join(promptsDirectory, "key_detection_from_db.md");
-const repeatJudgementPromptPath = join(promptsDirectory, "key_repeat_judgement.md");
-const tableGroupsPromptPath = join(promptsDirectory, "table_groups.md");
-// the groups the tree shows apart from the main list of tables, named as in table_groups.md
+// the groups the tree shows apart from the main list of tables, named as in definition_and_computed_tables.md
 const tableGroupNames = ["definition", "computed"];
 // the analysis reads the database to the end
 const neverStopped = new AbortController().signal;
@@ -195,7 +190,7 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
 // the definition and computed tables the model names, [{ table, group, reason }], one per known table; null when the model
 // failed: the keys are kept without groups, asked again at the next server start
 async function suggestTableGroups(database, schema, columnsByTable, tableInspections, proposedKeys, tellStep) {
-    const tableGroupsPrompt = readFileSync(tableGroupsPromptPath, "utf8") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
+    const tableGroupsPrompt = readSemantizerPrompt("definition_and_computed_tables") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
     tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askSemantizerModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
@@ -292,7 +287,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const sharingOverlaps = measuredRelationCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
     const keyPrompt =
-        readFileSync(keyDetectionPromptPath, "utf8") +
+        readSemantizerPrompt("database_keys") +
         "\n\n# Database\n\n" +
         describeDatabase(database, schema, columnsByTable, tableInspections) +
         getColumnMeasuresPromptText(measuredRelationCandidates, !connection, pairsToDecide);
@@ -330,7 +325,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const repeatTexts = await readRepeatedIdentifiers(connection, clientDriver, identifiers.primaryKeys, columnsByTable, tableInspections, repeatedValueChecks, tellStep);
     if (repeatTexts.length > 0) {
         const repeatTableTexts = repeatTexts.map((repeatText) => repeatText.text);
-        const judgementPrompt = readFileSync(repeatJudgementPromptPath, "utf8") + "\n\n# Tables\n\n" + repeatTableTexts.join("\n");
+        const judgementPrompt = readSemantizerPrompt("identifier_repeated_values") + "\n\n# Tables\n\n" + repeatTableTexts.join("\n");
         tellStep("Database analysis 3/6: the model judges the repeated values of " + repeatTexts.length + " identifiers");
         const judgementAnswer = await askSemantizerModel(judgementPrompt);
         if (judgementAnswer.error) {

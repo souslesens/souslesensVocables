@@ -1,14 +1,11 @@
 import { getTermSource } from "../sourcePreparation.js";
-import { join } from "path";
-import { promptsDirectory, askSemantizerModel } from "../semantizerModel.js";
+import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption } from "../semantizerView.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
 import { getPairProperties, getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { describeRelationEvidence } from "./relationComputation.js";
-import { readFileSync } from "fs";
 
-const relationPropertiesPromptPath = join(promptsDirectory, "relation_properties.md");
 // per combination of superclasses the ends of a relation may take
 const maxPropertyOptions = 3;
 // about 1.4 s each, measured on sully: 145 combinations in 203 s; beyond about 4 minutes, the user decides superclasses first
@@ -381,7 +378,7 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
     });
     const propertiesText = getObjectPropertiesText(preparedSource.modelText);
     const relationPropertiesPrompt =
-        readFileSync(relationPropertiesPromptPath, "utf8") +
+        readSemantizerPrompt("relation_properties") +
         "\n\n# Upper ontologies, most abstract first\n\n" +
         propertiesText +
         "\n\n# Domain\n\n" +

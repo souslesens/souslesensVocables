@@ -25,9 +25,9 @@ export function readSkills() {
 }
 
 // { prompt } with the rules of the skills it names written in their place, or { error }
-export function readPromptWithSkillRules(promptPath) {
+export function insertSkillRules(promptText) {
     const skillNamesWithoutRules = [];
-    const prompt = readFileSync(promptPath, "utf8").replace(skillRulesPlaceholderRegex, function (placeholder, skillName) {
+    const prompt = promptText.replace(skillRulesPlaceholderRegex, function (placeholder, skillName) {
         const skillPath = join(skillsDirectory, skillName, skillFileName);
         const rulesMatch = existsSync(skillPath) ? readFileSync(skillPath, "utf8").match(skillRulesRegex) : null;
         if (!rulesMatch) {

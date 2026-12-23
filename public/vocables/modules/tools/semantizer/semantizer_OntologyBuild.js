@@ -136,10 +136,12 @@ var Semantizer_OntologyBuild = (function () {
     // in the model of the source, the Lineage legend colors it as that superclass; null on a superclass cycle
     self.getClassOrSuperClassIriInSource = function (classPlan, classLabel) {
         var superClassByClass = {};
-        Object.entries(classPlan).forEach(([plannedClassLabel, plannedClass]) => (superClassByClass[plannedClassLabel] = plannedClass.classIri || plannedClass.superClassIriOrLabel));
+        Object.entries(classPlan).forEach(function ([plannedClassLabel, plannedClass]) {
+            superClassByClass[plannedClassLabel] = plannedClass.classIri || plannedClass.superClassIriOrLabel;
+        });
         var reachedClass = Semantizer_SuperClasses.climbSuperClasses(superClassByClass, classLabel);
         // each class of the plan names the next one: the climb stops on one only by coming back to it
-        var isSuperClassCycle = reachedClass in superClassByClass;
+        var isSuperClassCycle = Object.hasOwn(superClassByClass, reachedClass);
         var classOrSuperClassIri = isSuperClassCycle ? null : reachedClass;
         return classOrSuperClassIri;
     };

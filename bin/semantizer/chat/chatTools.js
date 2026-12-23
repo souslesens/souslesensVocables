@@ -155,16 +155,16 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
         relationClasses.push(relationClass);
     }
     const relation = { fromClass: relationClasses[0], toClass: relationClasses[1] };
-    const { relationAlternatives, fittingByRelation } = await readAllowedRelationProperties([relation], relationUpperClassesByClass, preparedSource, source, userContext);
-    const superClassCombinations = relationAlternatives[0].map(function (alternative) {
-        const assumptionTexts = alternative.assumptions.map((assumption) => assumption.class + " subClassOf " + assumption.superClass);
+    const { combinationsByRelation, fittingByRelation } = await readAllowedRelationProperties([relation], relationUpperClassesByClass, preparedSource, source, userContext);
+    const superClassCombinations = combinationsByRelation[0].map(function (combination) {
+        const assumptionTexts = combination.assumptions.map((assumption) => assumption.class + " subClassOf " + assumption.superClass);
         const superClassCombination = assumptionTexts.join(", ");
         return superClassCombination;
     });
     const fittingByPropertyKey = {};
-    relationAlternatives[0].forEach(function (alternative, alternativeIndex) {
-        const fromIri = alternative.fromIris[0];
-        const toIri = alternative.toIris[0];
+    combinationsByRelation[0].forEach(function (combination, combinationIndex) {
+        const fromIri = combination.fromIris[0];
+        const toIri = combination.toIris[0];
         const ways = [{ classPairKey: getClassPairKey(fromIri, toIri), inverse: false }];
         // a class related to itself: the other way lists the same properties
         if (relation.fromClass != relation.toClass) {
@@ -177,7 +177,7 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
                     const propertyLabel = getModelLabel(propertyIri, preparedSource.checkedOntologies, preparedSource.ontologyModels);
                     fittingByPropertyKey[propertyKey] = { property: { propertyIri: propertyIri, propertyLabel: propertyLabel, inverse: way.inverse }, superClassCombinations: [] };
                 }
-                fittingByPropertyKey[propertyKey].superClassCombinations.push(superClassCombinations[alternativeIndex]);
+                fittingByPropertyKey[propertyKey].superClassCombinations.push(superClassCombinations[combinationIndex]);
             });
         });
     });

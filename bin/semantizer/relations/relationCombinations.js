@@ -41,7 +41,7 @@ const maxPropertyOptions = 3;
 const maxRelationCombinations = 180;
 const maxClassesToDecideShown = 5;
 
-const maxParallelPairReadings = 10;
+const maxParallelPairQueries = 10;
 
 // a pair of classes read for its properties, one way: the key of fittingPropertiesByClassPair, stored with the relations
 function getClassPairKey(fromClass, toClass) {
@@ -63,27 +63,27 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
     const checkSource = source + "#semantizerRelationProperties" + Date.now() + Math.random();
     globalThis.Config.sources[checkSource] = { ...globalThis.Config.sources[source], imports: preparedSource.checkedOntologies };
     // a few readings at a time: a few hundred at once make the triple store drop its connections
-    const settledReadings = [];
-    for (let batchStart = 0; batchStart < classPairKeys.length; batchStart += maxParallelPairReadings) {
-        const batchKeys = classPairKeys.slice(batchStart, batchStart + maxParallelPairReadings);
-        const batchReadings = batchKeys.map(function (classPairKey) {
+    const settledPairProperties = [];
+    for (let batchStart = 0; batchStart < classPairKeys.length; batchStart += maxParallelPairQueries) {
+        const batchKeys = classPairKeys.slice(batchStart, batchStart + maxParallelPairQueries);
+        const batchPairProperties = batchKeys.map(function (classPairKey) {
             const classPair = classPairsByKey[classPairKey];
             return getPairProperties(checkSource, classPair.fromClass, classPair.toClass, userContext);
         });
         // every reading ends before the check source goes, a failed one included
-        const settledBatch = await Promise.allSettled(batchReadings);
-        settledReadings.push(...settledBatch);
-        if (settledBatch.some((settledReading) => settledReading.status == "rejected")) {
+        const settledBatch = await Promise.allSettled(batchPairProperties);
+        settledPairProperties.push(...settledBatch);
+        if (settledBatch.some((settledPair) => settledPair.status == "rejected")) {
             break;
         }
     }
     delete globalThis.Config.sources[checkSource];
     const fittingPropertiesByClassPair = {};
-    for (const [classPairIndex, settledReading] of settledReadings.entries()) {
-        if (settledReading.status == "rejected") {
-            throw settledReading.reason;
+    for (const [classPairIndex, settledPair] of settledPairProperties.entries()) {
+        if (settledPair.status == "rejected") {
+            throw settledPair.reason;
         }
-        fittingPropertiesByClassPair[classPairKeys[classPairIndex]] = settledReading.value.fittingProperties;
+        fittingPropertiesByClassPair[classPairKeys[classPairIndex]] = settledPair.value.fittingProperties;
     }
     return fittingPropertiesByClassPair;
 }
@@ -142,7 +142,7 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
             }
         });
     });
-    // a class of the plan wins over a local class of the same label, whatever their steps
+    // a class of steps 1 to 3 wins over a local class of the same label, whatever their steps
     stepViews.forEach(function (stepView) {
         (stepView.localClasses || []).forEach(function (localClass) {
             if (!(localClass.label in superClassesByClass)) {
@@ -156,7 +156,7 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
             decidedSuperClassByClass[classLabel] = superClasses[0].classIri;
         }
     });
-    // a superclass named by its label, a class of the plan or a local class, climbs to the nearest class of the upper ontologies
+    // a superclass named by its label, a class of steps 1 to 3 or a local class, climbs to the nearest class of the upper ontologies
     const upperClassesByClass = {};
     Object.entries(superClassesByClass).forEach(function ([classLabel, superClasses]) {
         const upperClasses = superClasses.map((superClass) => ({
@@ -171,11 +171,11 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
 // the combinations a relation is proposed under, as relation_properties.md asks: one per pair of superclasses its two ends may
 // still take, each with the superclasses it assumes, those of the undecided ends; a relation from a class to itself takes
 // the same superclass at both ends
-function getRelationAlternatives(relation, upperClassesByClass) {
+function getSuperClassCombinations(relation, upperClassesByClass) {
     const fromUpperClasses = upperClassesByClass[relation.fromClass] || [];
     const toUpperClasses = upperClassesByClass[relation.toClass] || [];
     const isRelationToItself = relation.fromClass == relation.toClass;
-    const relationAlternatives = [];
+    const relationCombinations = [];
     fromUpperClasses.forEach(function (fromUpperClass) {
         const toUpperClassesOfPair = isRelationToItself ? [fromUpperClass] : toUpperClasses;
         toUpperClassesOfPair.forEach(function (toUpperClass) {
@@ -186,14 +186,14 @@ function getRelationAlternatives(relation, upperClassesByClass) {
             if (toUpperClass.superClass && !isRelationToItself) {
                 assumptions.push({ class: relation.toClass, superClass: toUpperClass.superClass });
             }
-            relationAlternatives.push({ assumptions: assumptions, fromIris: [fromUpperClass.classIri], toIris: [toUpperClass.classIri] });
+            relationCombinations.push({ assumptions: assumptions, fromIris: [fromUpperClass.classIri], toIris: [toUpperClass.classIri] });
         });
     });
     // an end with no upper class: nothing is allowed, the model reads it
-    if (relationAlternatives.length == 0) {
-        relationAlternatives.push({ assumptions: [], fromIris: [], toIris: [] });
+    if (relationCombinations.length == 0) {
+        relationCombinations.push({ assumptions: [], fromIris: [], toIris: [] });
     }
-    return relationAlternatives;
+    return relationCombinations;
 }
 
 // ", if <class> is a <superClass> and ...", empty when the option holds whatever is decided
@@ -212,13 +212,13 @@ function getAssumptionKey(assumptions) {
 // per relation, the properties whose domain and range fit its two classes by assumption key, each way: what a property
 // option of the relation may be, proposed by the model, the chat or the user
 async function readAllowedRelationProperties(relations, upperClassesByClass, preparedSource, source, userContext) {
-    const relationAlternatives = relations.map((relation) => getRelationAlternatives(relation, upperClassesByClass));
+    const combinationsByRelation = relations.map((relation) => getSuperClassCombinations(relation, upperClassesByClass));
     const classPairs = [];
-    const classPairKeysByRelation = relationAlternatives.map(function (alternatives) {
+    const classPairKeysByRelation = combinationsByRelation.map(function (combinations) {
         const relationClassPairKeys = [];
-        alternatives.forEach(function (alternative) {
-            alternative.fromIris.forEach(function (fromIri) {
-                alternative.toIris.forEach(function (toIri) {
+        combinations.forEach(function (combination) {
+            combination.fromIris.forEach(function (fromIri) {
+                combination.toIris.forEach(function (toIri) {
                     classPairs.push({ fromClass: fromIri, toClass: toIri }, { fromClass: toIri, toClass: fromIri });
                     relationClassPairKeys.push(getClassPairKey(fromIri, toIri), getClassPairKey(toIri, fromIri));
                 });
@@ -227,7 +227,7 @@ async function readAllowedRelationProperties(relations, upperClassesByClass, pre
         return relationClassPairKeys;
     });
     const fittingPropertiesByClassPair = await readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext);
-    const allowedByRelation = relationAlternatives.map((alternatives) => getAllowedByAssumption(alternatives, fittingPropertiesByClassPair));
+    const allowedByRelation = combinationsByRelation.map((combinations) => getAllowedByAssumption(combinations, fittingPropertiesByClassPair));
     // the properties fitting each pair of superclasses, by "fromIri toIri", each way: a relation proposed again once a
     // superclass is decided checks its options against the pair
     const fittingByRelation = classPairKeysByRelation.map(function (relationClassPairKeys) {
@@ -235,14 +235,14 @@ async function readAllowedRelationProperties(relations, upperClassesByClass, pre
         relationClassPairKeys.forEach((classPairKey) => (relationFittingProperties[classPairKey] = fittingPropertiesByClassPair[classPairKey]));
         return relationFittingProperties;
     });
-    return { relationAlternatives, allowedByRelation, fittingByRelation };
+    return { combinationsByRelation, allowedByRelation, fittingByRelation };
 }
 
-// the properties fitting each alternative of a relation by its assumption key, each way
-function getAllowedByAssumption(alternatives, fittingPropertiesByClassPair) {
+// the properties fitting each combination of a relation by its assumption key, each way
+function getAllowedByAssumption(combinations, fittingPropertiesByClassPair) {
     const allowedByAssumption = {};
-    alternatives.forEach(function (alternative) {
-        allowedByAssumption[getAssumptionKey(alternative.assumptions)] = getAlternativeProperties(alternative, fittingPropertiesByClassPair);
+    combinations.forEach(function (combination) {
+        allowedByAssumption[getAssumptionKey(combination.assumptions)] = getCombinationProperties(combination, fittingPropertiesByClassPair);
     });
     return allowedByAssumption;
 }
@@ -256,13 +256,13 @@ function isRelationOptionAllowed(allowedByAssumption, propertyIri, isInverse, as
     return isAllowed;
 }
 
-// the properties whose domain and range fit an alternative of a relation, each way: forward from its FROM class to its TO
+// the properties whose domain and range fit an combination of a relation, each way: forward from its FROM class to its TO
 // class, inverse the other way
-function getAlternativeProperties(alternative, fittingPropertiesByClassPair) {
+function getCombinationProperties(combination, fittingPropertiesByClassPair) {
     const forwardProperties = new Set();
     const inverseProperties = new Set();
-    alternative.fromIris.forEach(function (fromIri) {
-        alternative.toIris.forEach(function (toIri) {
+    combination.fromIris.forEach(function (fromIri) {
+        combination.toIris.forEach(function (toIri) {
             (fittingPropertiesByClassPair[getClassPairKey(fromIri, toIri)] || []).forEach((propertyIri) => forwardProperties.add(propertyIri));
             (fittingPropertiesByClassPair[getClassPairKey(toIri, fromIri)] || []).forEach((propertyIri) => inverseProperties.add(propertyIri));
         });
@@ -273,7 +273,7 @@ function getAlternativeProperties(alternative, fittingPropertiesByClassPair) {
 // the options of the relations: each relation keeps the options the model named among the properties allowed for it, under the
 // combination of superclasses the option names by its number, in the order the model wrote them, at most
 // maxPropertyOptions per combination; the cardinality is read from the answer too
-function readPropertyOptions(relations, answeredRelations, preparedSource, relationAlternatives, allowedByRelation) {
+function readPropertyOptions(relations, answeredRelations, preparedSource, combinationsByRelation, allowedByRelation) {
     const answeredByRelationIndex = {};
     let droppedOptionCount = 0;
     (Array.isArray(answeredRelations) ? answeredRelations : []).forEach(function (answeredRelation) {
@@ -292,12 +292,12 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, relat
             if (!propertySource || !property) {
                 return;
             }
-            const alternative = relationAlternatives[relationIndex][Number(option.combination) - 1];
-            if (!alternative) {
+            const combination = combinationsByRelation[relationIndex][Number(option.combination) - 1];
+            if (!combination) {
                 return;
             }
-            const assumptionKey = getAssumptionKey(alternative.assumptions);
-            if (!isRelationOptionAllowed(allowedByRelation[relationIndex], propertyIri, Boolean(option.inverse), alternative.assumptions)) {
+            const assumptionKey = getAssumptionKey(combination.assumptions);
+            if (!isRelationOptionAllowed(allowedByRelation[relationIndex], propertyIri, Boolean(option.inverse), combination.assumptions)) {
                 droppedOptionCount++;
                 return;
             }
@@ -313,8 +313,8 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, relat
                 probability: readPercentage(option.probability),
                 inverse: Boolean(option.inverse),
             };
-            if (alternative.assumptions.length > 0) {
-                propertyOption.assumes = alternative.assumptions;
+            if (combination.assumptions.length > 0) {
+                propertyOption.assumes = combination.assumptions;
             }
             options.push(propertyOption);
         });
@@ -337,13 +337,13 @@ const cardinalityWords = ["one", "several"];
 
 // the classes whose superclass to decide first when the relations make too many combinations, by the number of combinations
 // their relations make, most first
-function getClassesMakingCombinations(relations, relationAlternatives) {
+function getClassesMakingCombinations(relations, combinationsByRelation) {
     const combinationCountByClass = {};
     relations.forEach(function (relation, relationIndex) {
-        const alternatives = relationAlternatives[relationIndex];
+        const combinations = combinationsByRelation[relationIndex];
         const assumedClasses = new Set();
-        alternatives.forEach((alternative) => alternative.assumptions.forEach((assumption) => assumedClasses.add(assumption.class)));
-        assumedClasses.forEach((assumedClass) => (combinationCountByClass[assumedClass] = (combinationCountByClass[assumedClass] || 0) + alternatives.length));
+        combinations.forEach((combination) => combination.assumptions.forEach((assumption) => assumedClasses.add(assumption.class)));
+        assumedClasses.forEach((assumedClass) => (combinationCountByClass[assumedClass] = (combinationCountByClass[assumedClass] || 0) + combinations.length));
     });
     const classesMakingCombinations = Object.keys(combinationCountByClass);
     classesMakingCombinations.sort((classA, classB) => combinationCountByClass[classB] - combinationCountByClass[classA] || classA.localeCompare(classB));
@@ -357,10 +357,10 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
         return null;
     }
     // counted before the upper ontologies are read, so that a refused proposal reads nothing
-    const countedAlternatives = relations.map((relation) => getRelationAlternatives(relation, classAnchors.upperClassesByClass));
-    const combinationCount = countedAlternatives.reduce((count, alternatives) => count + alternatives.length, 0);
+    const countedCombinations = relations.map((relation) => getSuperClassCombinations(relation, classAnchors.upperClassesByClass));
+    const combinationCount = countedCombinations.reduce((count, combinations) => count + combinations.length, 0);
     if (combinationCount > maxRelationCombinations) {
-        const classesToDecide = getClassesMakingCombinations(relations, countedAlternatives);
+        const classesToDecide = getClassesMakingCombinations(relations, countedCombinations);
         const classesToDecideShown = classesToDecide.slice(0, maxClassesToDecideShown);
         const tooManyCombinationsError =
             "the relations make " +
@@ -373,7 +373,7 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
     }
     // a property is proposed only when its domain and range fit both classes: the model chooses among them
     tellStep("the properties whose domain and range fit each relation are read in the upper ontologies");
-    const { relationAlternatives, allowedByRelation, fittingByRelation } = await readAllowedRelationProperties(relations, classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    const { combinationsByRelation, allowedByRelation, fittingByRelation } = await readAllowedRelationProperties(relations, classAnchors.upperClassesByClass, preparedSource, source, userContext);
     relations.forEach((relation, relationIndex) => (relation.fittingPropertiesByClassPair = fittingByRelation[relationIndex]));
     const getPropertyText = function (propertyIri) {
         const propertySource = getTermSource(preparedSource, "properties", propertyIri);
@@ -393,11 +393,11 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
             ", " +
             describeRelationEvidence(relation);
         const anchorLines = [classAnchors.anchorTexts[relation.fromClass], classAnchors.anchorTexts[relation.toClass]].filter(Boolean);
-        relationAlternatives[relationIndex].forEach(function (alternative, alternativeIndex) {
-            const allowedProperties = allowedByRelation[relationIndex][getAssumptionKey(alternative.assumptions)];
+        combinationsByRelation[relationIndex].forEach(function (combination, combinationIndex) {
+            const allowedProperties = allowedByRelation[relationIndex][getAssumptionKey(combination.assumptions)];
             const forwardTexts = Array.from(allowedProperties.forwardProperties).map(getPropertyText);
             const inverseTexts = Array.from(allowedProperties.inverseProperties).map(getPropertyText);
-            const combinationText = "combination " + (alternativeIndex + 1) + describeAssumptions(alternative.assumptions) + ", ";
+            const combinationText = "combination " + (combinationIndex + 1) + describeAssumptions(combination.assumptions) + ", ";
             anchorLines.push(combinationText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
         });
         const indentedAnchorLines = anchorLines.map((anchorLine) => "\n  " + anchorLine);
@@ -405,10 +405,10 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
         return anchoredRelationLine;
     });
     relations.forEach(function (relation, relationIndex) {
-        const allowedAlternatives = Object.values(allowedByRelation[relationIndex]);
+        const allowedPropertiesOfCombinations = Object.values(allowedByRelation[relationIndex]);
         const hasBothUpperClasses = Boolean(classAnchors.upperClassesByClass[relation.fromClass]) && Boolean(classAnchors.upperClassesByClass[relation.toClass]);
         relation.hasNoAllowedProperty =
-            hasBothUpperClasses && allowedAlternatives.every((allowedProperties) => allowedProperties.forwardProperties.size == 0 && allowedProperties.inverseProperties.size == 0);
+            hasBothUpperClasses && allowedPropertiesOfCombinations.every((allowedProperties) => allowedProperties.forwardProperties.size == 0 && allowedProperties.inverseProperties.size == 0);
     });
     const propertiesText = getObjectPropertiesText(preparedSource.modelText);
     const relationPropertiesPrompt =
@@ -425,7 +425,7 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
     if (answer.error) {
         return { error: answer.error };
     }
-    const droppedOptionCount = readPropertyOptions(relations, answer.answer?.relations, preparedSource, relationAlternatives, allowedByRelation);
+    const droppedOptionCount = readPropertyOptions(relations, answer.answer?.relations, preparedSource, combinationsByRelation, allowedByRelation);
     tellStep(droppedOptionCount + " options outside the properties allowed by domain and range dropped");
     return null;
 }
@@ -575,7 +575,7 @@ function readKeptChosenOption(chosenOption, relation, upperClassesByClass, class
             keptAssumptions.push({ class: assumedClass, superClass: assumption.superClass });
         }
     });
-    const allowedByAssumption = getAllowedByAssumption(getRelationAlternatives(relation, upperClassesByClass), relation.fittingPropertiesByClassPair);
+    const allowedByAssumption = getAllowedByAssumption(getSuperClassCombinations(relation, upperClassesByClass), relation.fittingPropertiesByClassPair);
     const isFitting = isRelationOptionAllowed(allowedByAssumption, chosenOption.propertyIri, Boolean(chosenOption.inverse), keptAssumptions);
     const { assumes: _chosenAssumptions, ...keptOption } = chosenOption;
     if (keptAssumptions.length > 0) {
@@ -604,13 +604,13 @@ function findRelationOption(relation, optionReference) {
 async function readAllowedAssumption(semantizerState, relation, propertyIri, isInverse, preparedSource, source, userContext) {
     const classStepViews = getClassStepViewList(semantizerState);
     const classAnchors = describeClassAnchors(classStepViews);
-    const { relationAlternatives, allowedByRelation } = await readAllowedRelationProperties([relation], classAnchors.upperClassesByClass, preparedSource, source, userContext);
-    const allowedAlternative = relationAlternatives[0].find((alternative) => isRelationOptionAllowed(allowedByRelation[0], propertyIri, isInverse, alternative.assumptions));
-    if (!allowedAlternative) {
+    const { combinationsByRelation, allowedByRelation } = await readAllowedRelationProperties([relation], classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    const allowedCombination = combinationsByRelation[0].find((combination) => isRelationOptionAllowed(allowedByRelation[0], propertyIri, isInverse, combination.assumptions));
+    if (!allowedCombination) {
         const wayText = isInverse ? relation.toClass + " to " + relation.fromClass : relation.fromClass + " to " + relation.toClass;
         return { error: "the domain and range of " + propertyIri + " do not fit a relation from " + wayText + " under the superclasses of these classes" };
     }
-    return { assumptions: allowedAlternative.assumptions };
+    return { assumptions: allowedCombination.assumptions };
 }
 
 // { summary, entryLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change

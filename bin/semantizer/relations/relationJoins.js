@@ -53,7 +53,7 @@ function getNewRelation(relationId, fromClass, toClass, viaOrchestration) {
 }
 
 // one relation per foreign key between the classes of its tables, named by the class label as every class. An implicit
-// association takes the foreign keys among its columns. viaOrchestration names the orchestration class entry, removed
+// orchestration class takes the foreign keys among its columns. viaOrchestration names the orchestration class entry, removed
 // with it
 function computeRelations(schema, semantizerState, orchestrationsView) {
     const classesByTable = {};
@@ -64,17 +64,17 @@ function computeRelations(schema, semantizerState, orchestrationsView) {
             mainClassesByTable[table] = (mainClassesByTable[table] || []).concat([tableClass]);
         }
     };
-    // the rows of the main table of an association are associations: a class of steps 1 and 2 listing it first is only
+    // the rows of the main table of an orchestration class are its objects: a class of steps 1 and 2 listing it first is only
     // named in them, and has no main table
-    const associationMainTables = new Set();
-    const associationTables = new Set();
+    const orchestrationMainTables = new Set();
+    const orchestrationTables = new Set();
     const classCountByTable = {};
     orchestrationsView.entries.forEach(function (orchestrationClass) {
         if (orchestrationClass.tables) {
-            associationMainTables.add(orchestrationClass.tables[0]);
+            orchestrationMainTables.add(orchestrationClass.tables[0]);
         }
         (orchestrationClass.tables || []).forEach(function (table) {
-            associationTables.add(table);
+            orchestrationTables.add(table);
             classCountByTable[table] = (classCountByTable[table] || 0) + 1;
         });
     });
@@ -91,14 +91,14 @@ function computeRelations(schema, semantizerState, orchestrationsView) {
     });
     Object.entries(orchestrationsView.classTables).forEach(function ([classLabel, tables]) {
         tables.forEach(function (table, tableIndex) {
-            const isMainTable = tableIndex == 0 && classesWithOwnTable.has(classLabel) && !associationMainTables.has(table);
+            const isMainTable = tableIndex == 0 && classesWithOwnTable.has(classLabel) && !orchestrationMainTables.has(table);
             addTableClass(table, { label: classLabel, orchestrationLabel: null }, isMainTable);
         });
     });
     // a table no such class lists first, as a navigator export listed last by the functional location, goes to the
     // classes with a table of their own listing it; one listed by none of them stays to all its classes
     Object.entries(classesByTable).forEach(function ([table, tableClasses]) {
-        if (mainClassesByTable[table] || associationTables.has(table)) {
+        if (mainClassesByTable[table] || orchestrationTables.has(table)) {
             return;
         }
         const ownerClasses = tableClasses.filter((tableClass) => classesWithOwnTable.has(tableClass.label));
@@ -152,7 +152,7 @@ function computeRelations(schema, semantizerState, orchestrationsView) {
             const tableName = getTableOfColumn(tableColumn);
             columnsByOrchestrationTable[tableName] = (columnsByOrchestrationTable[tableName] || []).concat([tableColumn]);
         });
-        // an association read in several tables of one class gives one relation per table
+        // an orchestration class read in several tables of one class gives one relation per table
         const isOrchestrationInSeveralTables = Object.keys(columnsByOrchestrationTable).length > 1;
         Object.entries(columnsByOrchestrationTable).forEach(function ([tableName, rowColumns]) {
             getRowClasses(tableName).forEach(function (rowClass) {

@@ -27,7 +27,7 @@ const trailingUriSeparatorRegex = /[#/]$/;
 const mappingPhaseCount = 3;
 
 // the other classes one row of the table gives: a class sharing the table, the target of a foreign key of the table, an
-// association read in columns of the table; [{ classLabel, via }]
+// orchestration class read in columns of the table; [{ classLabel, via }]
 function getRowResources(mappedClass, mappedClasses, relations) {
     const rowResources = [];
     const addRowResource = function (classLabel, via) {
@@ -290,7 +290,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 
 // { semantizerState, droppedRelationsText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
 // row of its table gives one instance, then what each column becomes, among the kinds of class_mapping.md, rested on what
-// the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
+// the data shows. An implicit orchestration class gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
     const stepInputs = await readStepInputs(source, databaseId, userInfo, classSteps);
     if (stepInputs.error) {

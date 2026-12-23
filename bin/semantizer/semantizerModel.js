@@ -6,6 +6,7 @@ import { modelMaxOutputTokens, createMessage, getAnswerText, getCutAnswerError, 
 // the prompts of the steps, read by their file name; a block several prompts share is a file of shared/, written in them as
 // {prompt:database_description}
 const promptsDirectory = join(dirname(fileURLToPath(import.meta.url)), "prompts");
+const sharedPromptsDirectory = join(promptsDirectory, "shared");
 const sharedPromptPlaceholderRegex = /\{prompt:([a-z_]+)\}/g;
 // OpenRouter id, fixed here: the page does not choose the model; as good as Claude Opus 5.5 on the pazflor keys, for a
 // third of its price
@@ -34,7 +35,7 @@ async function askSemantizerModel(prompt) {
 function readSemantizerPrompt(promptName) {
     const promptText = readFileSync(join(promptsDirectory, promptName + ".md"), "utf8");
     const resolvedPrompt = promptText.replace(sharedPromptPlaceholderRegex, function (placeholder, sharedPromptName) {
-        const sharedPromptText = readFileSync(join(promptsDirectory, "shared", sharedPromptName + ".md"), "utf8");
+        const sharedPromptText = readFileSync(join(sharedPromptsDirectory, sharedPromptName + ".md"), "utf8");
         return sharedPromptText.trimEnd();
     });
     return resolvedPrompt;

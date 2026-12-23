@@ -183,10 +183,10 @@ async function readDecidedSemantizer(source, databaseId) {
 }
 
 // { decidedSemantizer, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
-// steps it builds on, requiredSteps, are proposed
-async function readStepInputs(source, databaseId, userInfo, requiredSteps) {
+// steps it builds on, previousSteps, are proposed
+async function readStepInputs(source, databaseId, userInfo, previousSteps) {
     const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
-    const missingStep = requiredSteps.find((requiredStep) => !decidedSemantizer?.[requiredStep]);
+    const missingStep = previousSteps.find((previousStep) => !decidedSemantizer?.[previousStep]);
     if (missingStep) {
         return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };
     }

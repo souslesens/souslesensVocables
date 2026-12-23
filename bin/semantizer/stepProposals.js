@@ -12,21 +12,29 @@ import { generateMappingProposals } from "./steps/mapping.js";
 const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Core reference data" };
 
 // { decidedSemantizer, droppedRelationsText } or { error }: a class step written in the mapping in place of the one proposed
-// before, with its decisions. classStep { step, promptName, decidedSteps, answeredListName, modelPhaseText, readAnswer }: the
-// classes of decidedSteps, an undecided one with its alternatives, and why the user decided them go in the prompt;
-// readAnswer(answer, stepProposal, decidedStepViews, columnsByTable) reads what the answer gives beside the classes
+// before, with its decisions. classStep { step, promptName, previousSteps, answeredListName, modelPhaseText,
+// completeProposal }: the classes of previousSteps, an undecided one with its alternatives, and why the user decided them go
+// in the prompt; completeProposal(answer, stepProposal, previousStepViews, columnsByTable) adds what the answer gives beside
+// the classes
 async function generateClassStepProposals(classStep, source, databaseId, userInfo, tellStep) {
-    const stepInputs = await readStepInputs(source, databaseId, userInfo, classStep.decidedSteps);
+    const stepInputs = await readStepInputs(source, databaseId, userInfo, classStep.previousSteps);
     if (stepInputs.error) {
         return stepInputs;
     }
     const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
     const domain = decidedSemantizer.masterData.domain;
-    const decidedStepViews = classStep.decidedSteps.map((decidedStep) => decidedSemantizer[decidedStep]);
-    const describedSteps = decidedStepViews.map(describeDecidedClassStep);
-    const classesSectionTexts = classStep.decidedSteps.map((decidedStep, stepIndex) => "\n\n# " + classesHeadingByStep[decidedStep] + "\n\n" + describedSteps[stepIndex].decidedLines.join("\n"));
-    const classesSectionsText = classesSectionTexts.join("");
-    const changeLogLines = describedSteps.flatMap((describedStep) => describedStep.changeLogLines);
+    const previousStepViews = [];
+    let classesSectionsText = "";
+    let changeLogLines = [];
+    let decidedClasses = [];
+    classStep.previousSteps.forEach(function (previousStep) {
+        const previousStepView = decidedSemantizer[previousStep];
+        const describedStep = describeDecidedClassStep(previousStepView);
+        previousStepViews.push(previousStepView);
+        classesSectionsText += "\n\n# " + classesHeadingByStep[previousStep] + "\n\n" + describedStep.decidedLines.join("\n");
+        changeLogLines = changeLogLines.concat(describedStep.changeLogLines);
+        decidedClasses = decidedClasses.concat(describedStep.decidedClasses);
+    });
     const stepPrompt =
         readSemantizerPrompt(classStep.promptName) +
         "\n\n# Domain\n\n" +
@@ -40,10 +48,9 @@ async function generateClassStepProposals(classStep, source, databaseId, userInf
     if (read.error) {
         return { error: read.error };
     }
-    if (classStep.readAnswer) {
-        classStep.readAnswer(read.answer, read.stepProposal, decidedStepViews, databaseSchema.columnsByTable);
+    if (classStep.completeProposal) {
+        classStep.completeProposal(read.answer, read.stepProposal, previousStepViews, databaseSchema.columnsByTable);
     }
-    const decidedClasses = describedSteps.flatMap((describedStep) => describedStep.decidedClasses);
     const proposedAgain = await classifyClassStepProposal(classStep.step, read.stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep);
     return proposedAgain;
 }

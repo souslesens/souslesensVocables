@@ -3,7 +3,7 @@
 const coreReferenceDataStep = {
     step: "coreReferenceData",
     promptName: "core_reference_data_identification",
-    decidedSteps: ["masterData"],
+    previousSteps: ["masterData"],
     answeredListName: "coreReferenceData",
     modelPhaseText: "the model proposes the core reference data around the master data, about a minute",
 };

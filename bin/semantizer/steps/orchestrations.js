@@ -3,10 +3,10 @@ import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from 
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were proposed with, then those the model names for the entries of a proposal saved without them
-function readClassTables(answeredClassTables, columnsByTable, decidedStepViews) {
+function readClassTables(answeredClassTables, columnsByTable, previousStepViews) {
     const classTables = {};
     const stepEntries = [];
-    decidedStepViews.forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
+    previousStepViews.forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
     stepEntries.forEach(function (stepEntry) {
         addClassTables(classTables, getDecidedClassLabel(stepEntry.entry, stepEntry.stepView), stepEntry.entry.tables || []);
     });
@@ -76,12 +76,12 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
 }
 
 // the tables of the classes of steps 1 and 2 and the supports of the associations, from the rest of the answer
-function readOrchestrationAnswer(answer, stepProposal, decidedStepViews, columnsByTable) {
-    const classTables = readClassTables(answer?.classTables, columnsByTable, decidedStepViews);
+function completeOrchestrationProposal(answer, stepProposal, previousStepViews, columnsByTable) {
+    const classTables = readClassTables(answer?.classTables, columnsByTable, previousStepViews);
     const answeredOrchestrations = Array.isArray(answer?.orchestrationClasses) ? answer.orchestrationClasses : [];
     attachOrchestrationSupports(stepProposal.items, answeredOrchestrations, columnsByTable, classTables);
     const tablesByClassId = {};
-    decidedStepViews.forEach(function (stepView) {
+    previousStepViews.forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const entryTables = classTables[getDecidedClassLabel(entry, stepView)];
             if (entryTables) {
@@ -97,10 +97,10 @@ function readOrchestrationAnswer(answer, stepProposal, decidedStepViews, columns
 const orchestrationsStep = {
     step: "orchestrations",
     promptName: "orchestrations_identification",
-    decidedSteps: ["masterData", "coreReferenceData"],
+    previousSteps: ["masterData", "coreReferenceData"],
     answeredListName: "orchestrationClasses",
     modelPhaseText: "the model names the tables of the classes and the associations, about a minute",
-    readAnswer: readOrchestrationAnswer,
+    completeProposal: completeOrchestrationProposal,
 };
 
 export { orchestrationsStep };

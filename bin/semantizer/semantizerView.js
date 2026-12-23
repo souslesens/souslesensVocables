@@ -279,8 +279,7 @@ function getClassIds(decidedSemantizer) {
     return { classIdByLabel, orchestrationIdByLabel };
 }
 
-// the tables of a class gathered over its entries, each once; a class without tables takes part in no relation, it gets
-// no key
+// the tables of a class gathered over its entries, each once; a class without tables gets no key, it takes part in no relation
 function addClassTables(classTables, classLabel, tables) {
     const existingTables = classTables[classLabel] || [];
     const newTables = tables.filter((table) => !existingTables.includes(table));
@@ -370,7 +369,7 @@ function getTableOfColumn(tableColumn) {
 
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
 // association has no table, its row is the table of its columns. A class several entries take is mapped once
-function getMappedClasses(classStepViews, orchestrationsView) {
+function getMappedClasses(decidedSemantizer, orchestrationsView) {
     const mappedClasses = [];
     const classesWithoutTables = [];
     const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
@@ -383,7 +382,7 @@ function getMappedClasses(classStepViews, orchestrationsView) {
         }
         mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
     };
-    [classStepViews.masterData, classStepViews.coreReferenceData].forEach(function (stepView) {
+    [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData].forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, stepView);
             const tables = orchestrationsView.classTables[classLabel] || [];

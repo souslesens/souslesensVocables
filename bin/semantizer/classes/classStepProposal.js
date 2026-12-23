@@ -170,11 +170,11 @@ function addEntity(preparedSource, semantizer, step, stepView, source, changeInp
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const optionsResult = readSuperClassOptions(preparedSource, stepView, source, changeInput.superClassOptions);
-    if (optionsResult.error) {
-        return { error: optionsResult.error };
+    const superClassOptionsRead = readSuperClassOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+    if (superClassOptionsRead.error) {
+        return { error: superClassOptionsRead.error };
     }
-    const superClassOptions = optionsResult.superClassOptions;
+    const superClassOptions = superClassOptionsRead.superClassOptions;
     assignIds(superClassOptions, userIdPrefix);
     const definition = readText(changeInput.definition);
     const addedEntity = {

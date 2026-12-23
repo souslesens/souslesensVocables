@@ -517,17 +517,6 @@ function getDecidedSemantizer(storedSemantizer) {
     return decidedSemantizer;
 }
 
-// { masterData, coreReferenceData } or { error }: the views of steps 1 and 2 the next steps are built from
-function getClassStepViews(decidedSemantizer) {
-    if (!decidedSemantizer?.masterData) {
-        return { error: "the master data of this database are not proposed" };
-    }
-    if (!decidedSemantizer.coreReferenceData) {
-        return { error: "the core reference data of this database are not proposed" };
-    }
-    return { masterData: decidedSemantizer.masterData, coreReferenceData: decidedSemantizer.coreReferenceData };
-}
-
 // the proposals of steps 1 to 3 made so far, the steps whose entries are classes
 function getClassStepViewList(decidedSemantizer) {
     const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations];
@@ -570,7 +559,6 @@ export {
     getTableOfColumn,
     getMappedClasses,
     getDecidedSemantizer,
-    getClassStepViews,
     getClassStepViewList,
     findByLabel,
     findParentOption,

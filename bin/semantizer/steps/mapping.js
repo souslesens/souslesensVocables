@@ -1,12 +1,10 @@
 import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getTableOfColumn, assignIds, getClassStepViews, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerView.js";
+import { classSteps, getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerView.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
-import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
+import { readStepInputs } from "../database/databaseAnalysis.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
 import { describeClassAnchors } from "../relations/relationProperties.js";
@@ -294,24 +292,15 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
 // row of its table gives one instance, then what each column becomes, among the kinds of class_mapping.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
-    const classStepViews = getClassStepViews(decidedSemantizer);
-    if (classStepViews.error) {
-        return classStepViews;
+    const stepInputs = await readStepInputs(source, databaseId, userInfo, classSteps);
+    if (stepInputs.error) {
+        return stepInputs;
     }
-    const orchestrationsView = decidedSemantizer.orchestrations;
-    if (!orchestrationsView) {
-        return { error: "the associations of this database are not proposed" };
-    }
-    const prepared = await getPreparedSource(source);
-    if (prepared.error) {
-        return { error: prepared.error };
-    }
-    const preparedSource = prepared.preparedSource;
-    const { database, connection, schema, columnsByTable } = await readDatabaseSchema(source, databaseId, userInfo);
+    const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
+    const { database, connection, schema, columnsByTable } = databaseSchema;
     const clientDriver = databaseModel.getClientDriver(database.driver);
     const classStepViewList = getClassStepViewList(decidedSemantizer);
-    const { mappedClasses } = getMappedClasses(classStepViews, orchestrationsView);
+    const { mappedClasses } = getMappedClasses(decidedSemantizer, decidedSemantizer.orchestrations);
     const relations = decidedSemantizer.relations?.relations || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
         const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
@@ -360,7 +349,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
         await proposeClassMapping(
             classMapping,
             classAnchors.anchorTexts[classMapping.classLabel],
-            classStepViews.masterData.domain,
+            decidedSemantizer.masterData.domain,
             columnEvidencesByTable[classMapping.table],
             propertiesText,
             propertyByIri,

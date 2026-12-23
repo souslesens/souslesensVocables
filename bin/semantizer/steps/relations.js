@@ -1,7 +1,5 @@
-import { getClassStepViews, getClassIds, assignIds, getClassStepViewList } from "../semantizerView.js";
-import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
-import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
+import { classSteps, getClassIds, assignIds, getClassStepViewList } from "../semantizerView.js";
+import { readStepInputs } from "../database/databaseAnalysis.js";
 import { computeRelations, toStoredRelation } from "../relations/relationComputation.js";
 import { proposeRelationProperties, describeClassAnchors } from "../relations/relationProperties.js";
 import { semantizerModelId } from "../semantizerModel.js";
@@ -11,25 +9,24 @@ import { saveStepProposedAgain } from "./stepProposalSave.js";
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
 async function generateRelationProposals(source, databaseId, userInfo, userSources, tellStep) {
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
-    const classStepViews = getClassStepViews(decidedSemantizer);
-    if (classStepViews.error) {
-        return classStepViews;
+    const stepInputs = await readStepInputs(source, databaseId, userInfo, classSteps);
+    if (stepInputs.error) {
+        return stepInputs;
     }
-    const orchestrationsView = decidedSemantizer.orchestrations;
-    if (!orchestrationsView) {
-        return { error: "the associations of this database are not proposed" };
-    }
-    const prepared = await getPreparedSource(source);
-    if (prepared.error) {
-        return { error: prepared.error };
-    }
-    const preparedSource = prepared.preparedSource;
-    const { schema } = await readDatabaseSchema(source, databaseId, userInfo);
+    const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
+    const schema = databaseSchema.schema;
     const classStepViewList = getClassStepViewList(decidedSemantizer);
-    const relations = computeRelations(schema, decidedSemantizer, orchestrationsView);
+    const relations = computeRelations(schema, decidedSemantizer, decidedSemantizer.orchestrations);
     const userContext = { user: userInfo, userSources: userSources };
-    const propertiesError = await proposeRelationProperties(relations, describeClassAnchors(classStepViewList, true), classStepViews.masterData.domain, preparedSource, source, userContext, tellStep);
+    const propertiesError = await proposeRelationProperties(
+        relations,
+        describeClassAnchors(classStepViewList, true),
+        decidedSemantizer.masterData.domain,
+        preparedSource,
+        source,
+        userContext,
+        tellStep,
+    );
     if (propertiesError) {
         return propertiesError;
     }

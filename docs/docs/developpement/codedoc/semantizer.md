@@ -425,12 +425,12 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/semantizerView.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
 | Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
 | Server  | `bin/semantizer/database/*` | Schema with the AI keys, key detection, the analysis run when a database is opened (keys, then step 1) |
-| Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping |
+| Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping; steps 2 and 3 are a description run by `generateClassStepProposals` |
 | Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal` |
 | Server  | `bin/semantizer/relations/*` | Relations computed from the keys, properties fitting each relation, relations proposed again after a decision |
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
-| Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket |
+| Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket; `generateClassStepProposals` runs steps 2 and 3 |
 | Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI; `shared/` holds the blocks several prompts include as `{prompt:name}`, read by `readSemantizerPrompt` |
 
 ## Workflow

@@ -1,18 +1,12 @@
-import { readSemantizerPrompt } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, findByLabel, getClassStepViews, addClassTables } from "../semantizerView.js";
-import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
-import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
-import { getPreparedSource } from "../sourcePreparation.js";
-import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { describeDatabaseForProposals } from "../database/databaseSchema.js";
+import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerView.js";
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were proposed with, then those the model names for the entries of a proposal saved without them
-function readClassTables(answeredClassTables, columnsByTable, masterDataView, coreReferenceDataView) {
+function readClassTables(answeredClassTables, columnsByTable, decidedStepViews) {
     const classTables = {};
     const stepEntries = [];
-    [masterDataView, coreReferenceDataView].forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
+    decidedStepViews.forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
     stepEntries.forEach(function (stepEntry) {
         addClassTables(classTables, getDecidedClassLabel(stepEntry.entry, stepEntry.stepView), stepEntry.entry.tables || []);
     });
@@ -81,49 +75,13 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
     });
 }
 
-// { decidedSemantizer, droppedRelationsText } or { error }, step 3 of the workflow: the tables of the classes of steps 1 and
-// 2, then the orchestration classes of the business joining them (events, processes, relationships), explicit or
-// implicit, read and classified as the classes of steps 1 and 2; an undecided class is given with its alternatives
-async function generateOrchestrationProposals(source, databaseId, userInfo, tellStep) {
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
-    const classStepViews = getClassStepViews(decidedSemantizer);
-    if (classStepViews.error) {
-        return classStepViews;
-    }
-    const { masterData: masterDataView, coreReferenceData: coreReferenceDataView } = classStepViews;
-    const describedMasterData = describeDecidedClassStep(masterDataView);
-    const describedCoreReferenceData = describeDecidedClassStep(coreReferenceDataView);
-    const prepared = await getPreparedSource(source);
-    if (prepared.error) {
-        return { error: prepared.error };
-    }
-    const preparedSource = prepared.preparedSource;
-    const databaseSchema = await readDatabaseSchema(source, databaseId, userInfo);
-    const domain = masterDataView.domain;
-    const changeLogLines = describedMasterData.changeLogLines.concat(describedCoreReferenceData.changeLogLines);
-    const orchestrationsPrompt =
-        readSemantizerPrompt("orchestrations_identification") +
-        "\n\n# Domain\n\n" +
-        domain +
-        "\n\n# Master data\n\n" +
-        describedMasterData.decidedLines.join("\n") +
-        "\n\n# Core reference data\n\n" +
-        describedCoreReferenceData.decidedLines.join("\n") +
-        "\n\n# Why the user decided them\n\n" +
-        (changeLogLines.length > 0 ? changeLogLines.join("\n") : "decided on the cards, no discussion") +
-        "\n\n# Database\n\n" +
-        describeDatabaseForProposals(databaseSchema.database, databaseSchema.schema, databaseSchema.columnsByTable, decidedSemantizer);
-    const modelPhaseText = "the model names the tables of the classes and the associations, about a minute";
-    const read = await readClassStepProposal(orchestrationsPrompt, modelPhaseText, "orchestrationClasses", databaseSchema, tellStep);
-    if (read.error) {
-        return { error: read.error };
-    }
-    const orchestrationClasses = read.stepProposal.items;
-    const classTables = readClassTables(read.answer?.classTables, databaseSchema.columnsByTable, masterDataView, coreReferenceDataView);
-    const answeredOrchestrations = Array.isArray(read.answer?.orchestrationClasses) ? read.answer.orchestrationClasses : [];
-    attachOrchestrationSupports(orchestrationClasses, answeredOrchestrations, databaseSchema.columnsByTable, classTables);
+// the tables of the classes of steps 1 and 2 and the supports of the associations, from the rest of the answer
+function readOrchestrationAnswer(answer, stepProposal, decidedStepViews, columnsByTable) {
+    const classTables = readClassTables(answer?.classTables, columnsByTable, decidedStepViews);
+    const answeredOrchestrations = Array.isArray(answer?.orchestrationClasses) ? answer.orchestrationClasses : [];
+    attachOrchestrationSupports(stepProposal.items, answeredOrchestrations, columnsByTable, classTables);
     const tablesByClassId = {};
-    [masterDataView, coreReferenceDataView].forEach(function (stepView) {
+    decidedStepViews.forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const entryTables = classTables[getDecidedClassLabel(entry, stepView)];
             if (entryTables) {
@@ -131,10 +89,18 @@ async function generateOrchestrationProposals(source, databaseId, userInfo, tell
             }
         });
     });
-    read.stepProposal.tablesByClassId = tablesByClassId;
-    const decidedClasses = describedMasterData.decidedClasses.concat(describedCoreReferenceData.decidedClasses);
-    const proposedAgain = await classifyClassStepProposal("orchestrations", read.stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep);
-    return proposedAgain;
+    stepProposal.tablesByClassId = tablesByClassId;
 }
 
-export { generateOrchestrationProposals };
+// step 3 of the workflow: the tables of the classes of steps 1 and 2, then the orchestration classes of the business joining
+// them (events, processes, relationships), explicit or implicit, read and classified as the classes of steps 1 and 2
+const orchestrationsStep = {
+    step: "orchestrations",
+    promptName: "orchestrations_identification",
+    decidedSteps: ["masterData", "coreReferenceData"],
+    answeredListName: "orchestrationClasses",
+    modelPhaseText: "the model names the tables of the classes and the associations, about a minute",
+    readAnswer: readOrchestrationAnswer,
+};
+
+export { orchestrationsStep };

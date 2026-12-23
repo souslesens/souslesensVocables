@@ -2,11 +2,14 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./keyDetection.js";
 import { getDecidedSemantizer, hasProposedKeys } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
+import { getPreparedSource } from "../sourcePreparation.js";
 import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer, analysesByDatabaseId } from "../semantizerStore.js";
 import SocketManager from "../../socketManager.js";
 
 // the socket channel of the steps, read by socketIoProxy.js
 const databaseAnalysisChannel = "aiDatabaseAnalysis";
+// what a step proposed on demand says of a step it builds on that is not proposed yet
+const stepEntriesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };
 
 function hasEveryAiStep(semantizer) {
     const isComplete = Boolean(semantizer.aiProposals.tableGroups && semantizer.aiProposals.masterData);
@@ -179,6 +182,23 @@ async function readDecidedSemantizer(source, databaseId) {
     return decidedSemantizer;
 }
 
+// { decidedSemantizer, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
+// steps it builds on, requiredSteps, are proposed
+async function readStepInputs(source, databaseId, userInfo, requiredSteps) {
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const missingStep = requiredSteps.find((requiredStep) => !decidedSemantizer?.[requiredStep]);
+    if (missingStep) {
+        return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };
+    }
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
+    }
+    const databaseSchema = await readDatabaseSchema(source, databaseId, userInfo);
+    const stepInputs = { decidedSemantizer: decidedSemantizer, preparedSource: prepared.preparedSource, databaseSchema: databaseSchema };
+    return stepInputs;
+}
+
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the
 // server, so that the next opening of the database detects them again from scratch
 async function clearDatabaseAnalysis(source, databaseId) {
@@ -195,4 +215,4 @@ async function clearDatabaseAnalysis(source, databaseId) {
     return {};
 }
 
-export { databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, readDecidedSemantizer, clearDatabaseAnalysis };
+export { databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, readDecidedSemantizer, readStepInputs, clearDatabaseAnalysis };

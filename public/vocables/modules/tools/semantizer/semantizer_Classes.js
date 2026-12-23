@@ -27,7 +27,7 @@ var Semantizer_Classes = (function () {
     // the step of steps 1 to 3 holding a proposal item, undefined for none
     self.getItemStepName = function (proposalItemId) {
         var itemStepName = Semantizer.classStepAiProposalsKeys.find(function (stepName) {
-            var stepProposals = Semantizer.decidedSemantizer[stepName];
+            var stepProposals = Semantizer.semantizerState[stepName];
             return stepProposals && Semantizer.getStepItems(stepProposals).some((stepProposalItem) => stepProposalItem.id == proposalItemId);
         });
         return itemStepName;
@@ -114,7 +114,7 @@ var Semantizer_Classes = (function () {
     self.getReadingClassification = function (proposalItem, readingId) {
         var reading = readingId ? self.getReading(proposalItem, readingId) : self.getDecidedReading(proposalItem);
         var itemStepName = self.getItemStepName(proposalItem.id);
-        var classificationByClass = Semantizer.decidedSemantizer[itemStepName].classificationByClass;
+        var classificationByClass = Semantizer.semantizerState[itemStepName].classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || proposalItem.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };
@@ -125,7 +125,7 @@ var Semantizer_Classes = (function () {
     // the data mapped on the class, its tables or the columns of an implicit orchestration class, the main one first as the model names
     // them; a proposal saved without tables takes those step 3 found for its class, else the proposal label
     self.getProposalTablesOrColumns = function (proposalItem) {
-        var orchestrationsStepTables = ((Semantizer.decidedSemantizer.orchestrations || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
+        var orchestrationsStepTables = ((Semantizer.semantizerState.orchestrations || {}).classTables || {})[self.getDecidedClassLabel(proposalItem)];
         var tableOrColumnNames = [proposalItem.tables, proposalItem.columns, orchestrationsStepTables].find((candidateNames) => candidateNames && candidateNames.length > 0);
         var proposalTablesOrColumns = tableOrColumnNames || [proposalItem.label];
         return proposalTablesOrColumns;

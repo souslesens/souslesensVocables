@@ -62,7 +62,7 @@ export default function () {
         description:
             "POST the source, the database opened, what the user has open on the screen and the conversation. The model sees the proposals of every step of the database, " +
             "the screen and the schema with its keys, and reads the data with read-only SELECTs. Answers one JSON event per line: " +
-            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, proposalChange { summary, step, decidedSemantizer } for each change of the proposals the user asked for, " +
+            "textDelta, toolCall, toolResult, resultTable { purpose, sql, columns, rows } for each query read, proposalChange { summary, step, semantizerState } for each change of the proposals the user asked for, " +
             "then answer { text, toolTurns } or error { error }. toolTurns are the tool calls and results of the answer, to put in the conversation before its text: " +
             "the next question sends them back, and the model reads the last " +
             keptToolResultCount +

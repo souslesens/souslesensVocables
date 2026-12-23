@@ -21,8 +21,8 @@ const loggedRowCount = 5;
 // chatRequest { source, databaseId, screen, messages, clientSocketId }, userContext { user, userSources }
 async function answerChat(chatRequest, userContext, sendProgress, isRequestClosed, abortSignal) {
     const { source, databaseId, screen, messages, clientSocketId } = chatRequest;
-    const decidedSemantizer = await readSemantizerState(source, databaseId);
-    if (!decidedSemantizer?.masterData) {
+    const semantizerState = await readSemantizerState(source, databaseId);
+    if (!semantizerState?.masterData) {
         return { status: 409, error: "the master data of this database are not proposed yet" };
     }
     // the superclasses the chat proposes are searched in the upper ontologies the proposals were classified in, which a
@@ -36,19 +36,19 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
     const system =
         readSemantizerPrompt("chat") +
         "\n# Master data proposals, step 1\n\n" +
-        JSON.stringify(decidedSemantizer.masterData) +
+        JSON.stringify(semantizerState.masterData) +
         "\n\n# Core reference data proposals, step 2\n\n" +
-        JSON.stringify(decidedSemantizer.coreReferenceData || "not proposed yet") +
+        JSON.stringify(semantizerState.coreReferenceData || "not proposed yet") +
         "\n\n# Orchestration classes proposals, step 3\n\n" +
-        JSON.stringify(decidedSemantizer.orchestrations || "not proposed yet") +
+        JSON.stringify(semantizerState.orchestrations || "not proposed yet") +
         "\n\n# Relations proposals, step 4\n\n" +
-        JSON.stringify(decidedSemantizer.relations || "not proposed yet") +
+        JSON.stringify(semantizerState.relations || "not proposed yet") +
         "\n\n# Mapping proposals, step 6\n\n" +
-        JSON.stringify(decidedSemantizer.mapping || "not proposed yet") +
+        JSON.stringify(semantizerState.mapping || "not proposed yet") +
         "\n\n# What the user has open\n\n" +
         JSON.stringify(screen || {}) +
         "\n\n# Database\n\n" +
-        describeKeyedDatabase(database, schema, columnsByTable, null, decidedSemantizer);
+        describeKeyedDatabase(database, schema, columnsByTable, null, semantizerState);
 
     const clientDriver = databaseModel.getClientDriver(database.driver);
     // the queries read while answering this question, logged with the changes it makes: the server keeps them, the
@@ -79,7 +79,7 @@ async function answerChat(chatRequest, userContext, sendProgress, isRequestClose
             if (changed.error) {
                 return { error: changed.error };
             }
-            sendProgress({ type: "proposalChange", summary: changed.summary, step: changed.step, decidedSemantizer: changed.decidedSemantizer });
+            sendProgress({ type: "proposalChange", summary: changed.summary, step: changed.step, semantizerState: changed.semantizerState });
             return { summary: changed.summary };
         },
         search_upper_ontologies: upperOntologyReaders.search_upper_ontologies,

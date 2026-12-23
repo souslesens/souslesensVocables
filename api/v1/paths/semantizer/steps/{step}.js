@@ -18,7 +18,7 @@ export default function () {
             if (generated.error) {
                 return res.status(409).json({ error: generated.error });
             }
-            res.status(200).json({ decidedSemantizer: generated.decidedSemantizer, droppedRelationsText: generated.droppedRelationsText });
+            res.status(200).json({ semantizerState: generated.semantizerState, droppedRelationsText: generated.droppedRelationsText });
         } catch (error) {
             console.error("semantizer/steps/" + req.params.step + " route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -60,7 +60,7 @@ export default function () {
         responses: {
             200: {
                 description:
-                    "{ decidedSemantizer: the semantizer of the database as decided, the shape of GET /semantizer/proposals, droppedRelationsText: the relations added by hand dropped with their class, empty when none }",
+                    "{ semantizerState: the semantizer of the database as decided, the shape of GET /semantizer/proposals, droppedRelationsText: the relations added by hand dropped with their class, empty when none }",
             },
             400: { description: "An unknown step." },
             404: { description: "The source is unknown to the user." },

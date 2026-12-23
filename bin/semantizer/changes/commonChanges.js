@@ -34,7 +34,7 @@ const databaseChangeNames = ["add_entry", "set_entry_tables", "add_relation"];
 
 // the changes the chat makes to the proposal of a workflow step when the user asks, an entry changed, a relation changed, or
 // a local class added, logged with what the user asked, the rationale of the model and the queries it read before, so
-// that the next steps and the chat read why each choice was made; { summary, step, decidedSemantizer } once written in
+// that the next steps and the chat read why each choice was made; { summary, step, semantizerState } once written in
 // the mapping, or { error }.
 // userContext { user, userSources, clientSocketId } opens the database for the changes reading its tables, clientSocketId
 // told when the relations of a decided class are proposed again
@@ -63,8 +63,8 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     const preparedSource = prepared.preparedSource;
     const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
     const appliedChange = await changeMappingSemantizer(source, databaseId, async function (semantizer) {
-        const decidedSemantizer = getSemantizerState(semantizer);
-        const stepView = decidedSemantizer?.[step];
+        const semantizerState = getSemantizerState(semantizer);
+        const stepView = semantizerState?.[step];
         if (!stepView) {
             return { error: "no " + step + " proposal for this database yet" };
         }
@@ -72,24 +72,24 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         if (changeName == "update_class" && newLabel) {
             const renamedEntry = findByLabel(getStepItems(stepView), changeInput.entry);
             const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, stepView).toLowerCase() : null;
-            const heldClassLabel = getRelationClassLabels(decidedSemantizer)[newLabel.toLowerCase()];
+            const heldClassLabel = getRelationClassLabels(semantizerState)[newLabel.toLowerCase()];
             if (heldClassLabel && heldClassLabel.toLowerCase() != ownClassLabel) {
                 return { error: heldClassLabel + " is already the class of another entry, give another label" };
             }
         }
         let changed = null;
         if (changeName == "add_relation") {
-            changed = await addRelation(semantizer, decidedSemantizer, changeInput, databaseSchema);
+            changed = await addRelation(semantizer, semantizerState, changeInput, databaseSchema);
         } else if (changeName == "add_relation_property_option") {
             const relation = findProposedRelation(stepView, readText(changeInput.relation));
             const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
             const allowed =
                 relation && propertyIri
-                    ? await readAllowedAssumption(decidedSemantizer, relation, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext)
+                    ? await readAllowedAssumption(semantizerState, relation, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext)
                     : { assumptions: [] };
-            changed = allowed.error ? allowed : changeProposalRelation(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowed.assumptions);
+            changed = allowed.error ? allowed : changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowed.assumptions);
         } else if (changedProposalKind == "relations") {
-            changed = changeProposalRelation(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, []);
+            changed = changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, []);
         } else if (changedProposalKind == "mapping") {
             changed = await changeProposalMapping(semantizer, stepView, changeName, changeInput, preparedSource, userContext);
         } else if (changeName == "add_local_class") {
@@ -108,11 +108,11 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         let decidedClassLabel = null;
         let relationIdsToProposeAgain = [];
         if (changeName == "apply_decision" && !changeInput.isLeftToRelations) {
-            const changedDecidedSemantizer = getSemantizerState(semantizer);
-            const changedStepView = changedDecidedSemantizer[step];
+            const changedSemantizerState = getSemantizerState(semantizer);
+            const changedStepView = changedSemantizerState[step];
             const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
             decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
-            relationIdsToProposeAgain = decidedClassLabel ? getIds(getRelationsToProposeAgain(changedDecidedSemantizer, decidedClassLabel)) : [];
+            relationIdsToProposeAgain = decidedClassLabel ? getIds(getRelationsToProposeAgain(changedSemantizerState, decidedClassLabel)) : [];
             if (relationIdsToProposeAgain.length > 0) {
                 changed.summary += "; the AI proposes again the " + relationIdsToProposeAgain.length + " relations of " + decidedClassLabel + " proposed under other superclasses";
             }
@@ -131,7 +131,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
             queries: chatEvidence.queries,
             at: new Date().toISOString(),
         });
-        return { summary: changed.summary, decidedSemantizer: getSemantizerState(semantizer), decidedClassLabel, relationIdsToProposeAgain };
+        return { summary: changed.summary, semantizerState: getSemantizerState(semantizer), decidedClassLabel, relationIdsToProposeAgain };
     });
     if (appliedChange.error) {
         return { error: appliedChange.error };
@@ -140,7 +140,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     if (appliedChange.relationIdsToProposeAgain.length > 0) {
         proposeRelationsAgain(source, databaseId, appliedChange.decidedClassLabel, appliedChange.relationIdsToProposeAgain, userContext);
     }
-    return { summary: appliedChange.summary, step, decidedSemantizer: appliedChange.decidedSemantizer };
+    return { summary: appliedChange.summary, step, semantizerState: appliedChange.semantizerState };
 }
 
 export { changeNamesByKind, changeProposal };

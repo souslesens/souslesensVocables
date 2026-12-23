@@ -132,8 +132,8 @@ const allowedPropertiesBetweenTool = {
 // combination of superclass options their undecided classes may take, or { error }
 async function readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, userContext) {
     // read again: a change made earlier in the answer may have decided a superclass
-    const decidedSemantizer = await readSemantizerState(source, databaseId);
-    const classStepViews = getClassStepViewList(decidedSemantizer);
+    const semantizerState = await readSemantizerState(source, databaseId);
+    const classStepViews = getClassStepViewList(semantizerState);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
     const classLabels = Object.keys(upperClassesByClass);
     const relationUpperClassesByClass = {};

@@ -26,8 +26,8 @@ var Semantizer_Relations = (function () {
             <div>- Thick arrow: property chosen</div>
         `;
         helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
-        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.decidedSemantizer.masterData.domain)));
-        var classesWithoutTables = (Semantizer.decidedSemantizer.orchestrations || {}).classesWithoutTables || [];
+        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(Semantizer.semantizerState.masterData.domain)));
+        var classesWithoutTables = (Semantizer.semantizerState.orchestrations || {}).classesWithoutTables || [];
         if (classesWithoutTables.length > 0) {
             helpPanel.append($("<div class='semantizer-note'>").text("No table of the database was found for " + classesWithoutTables.join(", ") + ": no relation reaches them."));
         }
@@ -39,7 +39,7 @@ var Semantizer_Relations = (function () {
     self.drawRelationsGraph = function () {
         var stepClasses = self.readStepClasses();
         var drawnClassLabels = stepClasses.map((stepClass) => stepClass.classLabel);
-        var stepRelations = self.getRelations(Semantizer.decidedSemantizer);
+        var stepRelations = self.getRelations(Semantizer.semantizerState);
         var relations = stepRelations.filter((relation) => drawnClassLabels.indexOf(relation.fromClass) > -1 && drawnClassLabels.indexOf(relation.toClass) > -1);
         var layerPositionByClassLabel = self.placeClassesOnLayers(stepClasses, relations);
         var classGraphNodes = self.buildClassGraphNodes(stepClasses, layerPositionByClassLabel);
@@ -55,7 +55,7 @@ var Semantizer_Relations = (function () {
     self.readStepClasses = function () {
         var stepClasses = [];
         Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
-            var stepProposals = Semantizer.decidedSemantizer[stepName];
+            var stepProposals = Semantizer.semantizerState[stepName];
             if (!stepProposals) {
                 return;
             }
@@ -300,7 +300,7 @@ var Semantizer_Relations = (function () {
 
     // the report of the plan is left to the ontology and build steps
     self.getDecidedClassPlan = function () {
-        var classPlan = Semantizer_OntologyBuild.getClassPlan(Semantizer.decidedSemantizer, { mostProbableOptionLines: [], notBuiltLines: [] });
+        var classPlan = Semantizer_OntologyBuild.getClassPlan(Semantizer.semantizerState, { mostProbableOptionLines: [], notBuiltLines: [] });
         return classPlan;
     };
 
@@ -665,14 +665,14 @@ var Semantizer_Relations = (function () {
     };
 
     // the relations of step 4, none before the step is proposed
-    self.getRelations = function (decidedSemantizer) {
-        var relations = (decidedSemantizer.relations || {}).relations || [];
+    self.getRelations = function (semantizerState) {
+        var relations = (semantizerState.relations || {}).relations || [];
         return relations;
     };
 
     // a relation of step 4, null once it is no longer in the proposals
     self.getRelation = function (relationId) {
-        var relations = self.getRelations(Semantizer.decidedSemantizer);
+        var relations = self.getRelations(Semantizer.semantizerState);
         var relation = relations.find((candidateRelation) => candidateRelation.id == relationId) || null;
         return relation;
     };
@@ -888,7 +888,7 @@ var Semantizer_Relations = (function () {
         }
         var foreignKey = relation.foreignKey;
         var columnMatches = foreignKey.columns.map((column, columnIndex) => foreignKey.table + "." + column + " = " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[columnIndex]);
-        var aiPrimaryKeys = (Semantizer.decidedSemantizer && Semantizer.decidedSemantizer.primaryKeys) || [];
+        var aiPrimaryKeys = (Semantizer.semantizerState && Semantizer.semantizerState.primaryKeys) || [];
         var isAiPrimaryKey = aiPrimaryKeys.some((primaryKey) => primaryKey.table == foreignKey.referencedTable && primaryKey.columns.join(",") == foreignKey.referencedColumns.join(","));
         var keyOrigin = (isAiPrimaryKey ? "AI PK" : "PK") + " / " + (foreignKey.foundInData ? "AI FK" : "FK");
         var joinText = columnMatches.join(", ") + " (" + keyOrigin + ")";
@@ -962,7 +962,7 @@ var Semantizer_Relations = (function () {
     self.applySuperClassDecision = function (superClassDecision, callback) {
         var isDecisionApplied = false;
         Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
-            var stepProposals = Semantizer.decidedSemantizer[stepName];
+            var stepProposals = Semantizer.semantizerState[stepName];
             if (isDecisionApplied || !stepProposals) {
                 return;
             }

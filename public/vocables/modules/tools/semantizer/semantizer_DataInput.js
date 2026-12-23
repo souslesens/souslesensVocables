@@ -277,7 +277,7 @@ var Semantizer_DataInput = (function () {
                             return callbackSeries(common.getErrorText(error));
                         }
                         // the schema graph reads the keys the AI found as aiKeys
-                        proposals.aiKeys = proposals.decidedSemantizer;
+                        proposals.aiKeys = proposals.semantizerState;
                         schemaDatabase.proposals = proposals;
                         callbackSeries();
                     });
@@ -314,7 +314,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.currentDatabaseId = databaseId;
         // forces an async read, a cached one would rebuild the tree inside the jstree click
         self.currentDatabaseColumnsByTable = null;
-        Semantizer.decidedSemantizer = null;
+        Semantizer.semantizerState = null;
         Semantizer.currentStepIndex = 0;
         Semantizer.drawWorkflowTabs();
         $("#semantizer_databaseName").text(Semantizer.getDatabaseName(databaseId));

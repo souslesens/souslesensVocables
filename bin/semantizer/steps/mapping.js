@@ -288,7 +288,7 @@ function toStoredClassMapping(classMapping, classIdByLabel) {
     return storedMapping;
 }
 
-// { decidedSemantizer, droppedRelationsText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
+// { semantizerState, droppedRelationsText } or { error }, step 6 of the workflow: for each class of steps 1 to 3, how one
 // row of its table gives one instance, then what each column becomes, among the kinds of class_mapping.md, rested on what
 // the data shows. An implicit association gets no model call: one blank node per row of its table, no column of its own
 async function generateMappingProposals(source, databaseId, userInfo, userSources, tellStep) {
@@ -296,14 +296,14 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
     if (stepInputs.error) {
         return stepInputs;
     }
-    const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
+    const { semantizerState, preparedSource, databaseSchema } = stepInputs;
     const { database, connection, schema, columnsByTable } = databaseSchema;
     const clientDriver = databaseModel.getClientDriver(database.driver);
-    const classStepViewList = getClassStepViewList(decidedSemantizer);
-    const { mappedClasses } = getMappedClasses(decidedSemantizer, decidedSemantizer.orchestrations);
-    const relations = decidedSemantizer.relations?.relations || [];
+    const classStepViewList = getClassStepViewList(semantizerState);
+    const { mappedClasses } = getMappedClasses(semantizerState, semantizerState.orchestrations);
+    const relations = semantizerState.relations?.relations || [];
     const classMappings = mappedClasses.map(function (mappedClass) {
-        const primaryKey = decidedSemantizer.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
+        const primaryKey = semantizerState.primaryKeys.find((candidateKey) => candidateKey.table == mappedClass.table);
         const classMapping = {
             classLabel: mappedClass.classLabel,
             table: mappedClass.table,
@@ -349,7 +349,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
         await proposeClassMapping(
             classMapping,
             classAnchors.anchorTexts[classMapping.classLabel],
-            decidedSemantizer.masterData.domain,
+            semantizerState.masterData.domain,
             columnEvidencesByTable[classMapping.table],
             propertiesText,
             propertyByIri,
@@ -357,7 +357,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
         answeredCount++;
         tellModelStep("the model mapped " + answeredCount + "/" + modelledMappings.length + " classes, the last " + classMapping.classLabel);
     });
-    const classIdByLabel = getClassIds(decidedSemantizer).classIdByLabel;
+    const classIdByLabel = getClassIds(semantizerState).classIdByLabel;
     const storedClassMappings = classMappings.map((classMapping) => toStoredClassMapping(classMapping, classIdByLabel));
     const mappingProposal = { classMappings: storedClassMappings, model: semantizerModelId, proposedAt: new Date().toISOString() };
     const proposedAgain = await saveStepProposedAgain(source, databaseId, "mapping", mappingProposal, schema, { columnEvidences: columnEvidencesByTable });

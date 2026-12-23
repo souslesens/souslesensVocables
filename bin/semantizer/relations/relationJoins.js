@@ -51,7 +51,7 @@ function getNewRelation(relationId, fromClass, toClass, viaOrchestration) {
 // one relation per foreign key between the classes of its tables, named by the class label as every class. An implicit
 // association takes the foreign keys among its columns. viaOrchestration names the orchestration class entry, removed
 // with it
-function computeRelations(schema, decidedSemantizer, orchestrationsView) {
+function computeRelations(schema, semantizerState, orchestrationsView) {
     const classesByTable = {};
     const mainClassesByTable = {};
     const addTableClass = function (table, tableClass, isMainTable) {
@@ -115,7 +115,7 @@ function computeRelations(schema, decidedSemantizer, orchestrationsView) {
     };
     const multiplicitiesByForeignKey = getDeclaredKeyMultiplicities(schema);
     const relations = [];
-    getForeignKeyGroups(schema, decidedSemantizer).forEach(function (keyGroup) {
+    getForeignKeyGroups(schema, semantizerState).forEach(function (keyGroup) {
         const implicitOrchestration = implicitOrchestrationByColumn[keyGroup.table + "." + keyGroup.columns[0]];
         const fromClasses = implicitOrchestration ? [implicitOrchestration] : getRowClasses(keyGroup.table);
         const toClasses = getRowClasses(keyGroup.referencedTable);

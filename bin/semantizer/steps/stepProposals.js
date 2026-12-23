@@ -16,11 +16,11 @@ const stepEntriesTextByStep = { masterData: "the master data", coreReferenceData
 // how the prompts of the next steps head the classes of a step
 const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Core reference data" };
 
-// { decidedSemantizer, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
+// { semantizerState, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
 // steps it builds on, previousSteps, are proposed
 async function readStepInputs(source, databaseId, userInfo, previousSteps) {
-    const decidedSemantizer = await readSemantizerState(source, databaseId);
-    const missingStep = previousSteps.find((previousStep) => !decidedSemantizer?.[previousStep]);
+    const semantizerState = await readSemantizerState(source, databaseId);
+    const missingStep = previousSteps.find((previousStep) => !semantizerState?.[previousStep]);
     if (missingStep) {
         return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };
     }
@@ -29,11 +29,11 @@ async function readStepInputs(source, databaseId, userInfo, previousSteps) {
         return { error: prepared.error };
     }
     const databaseSchema = await readDatabaseSchema(source, databaseId, userInfo);
-    const stepInputs = { decidedSemantizer: decidedSemantizer, preparedSource: prepared.preparedSource, databaseSchema: databaseSchema };
+    const stepInputs = { semantizerState: semantizerState, preparedSource: prepared.preparedSource, databaseSchema: databaseSchema };
     return stepInputs;
 }
 
-// { decidedSemantizer, droppedRelationsText } or { error }: a class step written in the mapping in place of the one proposed
+// { semantizerState, droppedRelationsText } or { error }: a class step written in the mapping in place of the one proposed
 // before, with its decisions. classStep { step, promptName, previousSteps, answeredListName, modelPhaseText,
 // completeProposal }: the classes of previousSteps, an undecided one with its alternatives, and why the user decided them go
 // in the prompt; completeProposal(answer, stepProposal, previousStepViews, columnsByTable) adds what the answer gives beside
@@ -43,14 +43,14 @@ async function generateClassStepProposals(classStep, source, databaseId, userInf
     if (stepInputs.error) {
         return stepInputs;
     }
-    const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
-    const domain = decidedSemantizer.masterData.domain;
+    const { semantizerState, preparedSource, databaseSchema } = stepInputs;
+    const domain = semantizerState.masterData.domain;
     const previousStepViews = [];
     let classesSectionsText = "";
     let changeLogLines = [];
     let decidedClasses = [];
     classStep.previousSteps.forEach(function (previousStep) {
-        const previousStepView = decidedSemantizer[previousStep];
+        const previousStepView = semantizerState[previousStep];
         const describedStep = describeDecidedClassStep(previousStepView);
         previousStepViews.push(previousStepView);
         classesSectionsText += "\n\n# " + classesHeadingByStep[previousStep] + "\n\n" + describedStep.decidedLines.join("\n");
@@ -65,7 +65,7 @@ async function generateClassStepProposals(classStep, source, databaseId, userInf
         "\n\n# Why the user decided them\n\n" +
         (changeLogLines.length > 0 ? changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
-        describeDatabaseForProposals(databaseSchema.database, databaseSchema.schema, databaseSchema.columnsByTable, decidedSemantizer);
+        describeDatabaseForProposals(databaseSchema.database, databaseSchema.schema, databaseSchema.columnsByTable, semantizerState);
     const read = await readClassStepProposal(stepPrompt, classStep.modelPhaseText, classStep.answeredListName, databaseSchema, tellStep);
     if (read.error) {
         return { error: read.error };
@@ -97,7 +97,7 @@ const proposalGenerationsByStep = {
     },
 };
 
-// { decidedSemantizer, droppedRelationsText } or { error }; the page shows the steps as it shows those of the database analysis
+// { semantizerState, droppedRelationsText } or { error }; the page shows the steps as it shows those of the database analysis
 async function generateStepProposals(step, source, databaseId, foundSource, clientSocketId) {
     const proposalGeneration = proposalGenerationsByStep[step];
     const generated = await proposalGeneration.generateProposals(source, databaseId, foundSource, function (stepText) {

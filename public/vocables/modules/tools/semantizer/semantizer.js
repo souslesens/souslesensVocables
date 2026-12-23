@@ -49,7 +49,7 @@ var Semantizer = (function () {
     self.databaseSources = {};
     self.currentDatabaseId = null;
     // the semantizer of the database opened as the server decides it, holding the proposals of each step with their decisions
-    self.decidedSemantizer = null;
+    self.semantizerState = null;
     self.stepGraph = null;
     // the steps of the workflow, in their order, each one reached once the one before has its proposals, decided or not;
     // the next one is shown by its number only. aiProposalsKey names the proposals of the step in the decided semantizer,
@@ -164,14 +164,14 @@ var Semantizer = (function () {
     // a step is reached once the step before it has its proposals: an undecided class goes on with its alternatives
     self.isStepReached = function (stepIndex) {
         // the keys of the database are still read
-        if (!self.decidedSemantizer) {
+        if (!self.semantizerState) {
             return false;
         }
         if (stepIndex == 0) {
             return true;
         }
         // the ontology step proposes nothing: the step after it waits for the proposals before it
-        var isReached = Boolean(self.decidedSemantizer[self.getLastProposedStepBefore(stepIndex).aiProposalsKey]);
+        var isReached = Boolean(self.semantizerState[self.getLastProposedStepBefore(stepIndex).aiProposalsKey]);
         return isReached;
     };
 
@@ -190,7 +190,7 @@ var Semantizer = (function () {
 
     // a class step: { entries: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
     self.getCurrentStepProposals = function () {
-        var currentStepProposals = self.decidedSemantizer[self.getStepAiProposalsKey(self.currentStepIndex)];
+        var currentStepProposals = self.semantizerState[self.getStepAiProposalsKey(self.currentStepIndex)];
         return currentStepProposals;
     };
 
@@ -406,9 +406,9 @@ var Semantizer = (function () {
                 self.endAiWait("");
                 return self.showHelpMessage("The AI found no keys in this database: " + proposals.databaseAnalysisError);
             }
-            var masterDataProposals = proposals.decidedSemantizer ? proposals.decidedSemantizer.masterData : null;
+            var masterDataProposals = proposals.semantizerState ? proposals.semantizerState.masterData : null;
             if (proposals.databaseAnalysisStatus == "done" && masterDataProposals) {
-                self.decidedSemantizer = proposals.decidedSemantizer;
+                self.semantizerState = proposals.semantizerState;
                 return self.showStep(0);
             }
             if (proposals.databaseAnalysisStatus == "done") {
@@ -442,7 +442,7 @@ var Semantizer = (function () {
             if (error) {
                 return UI.message(CommonBotFunctions.escapeHtml("Relations proposed again, not read: " + common.getErrorText(error)));
             }
-            self.replaceStepProposals("relations", proposals.decidedSemantizer);
+            self.replaceStepProposals("relations", proposals.semantizerState);
             UI.message(CommonBotFunctions.escapeHtml(relationsProposedAgainText));
         });
     };
@@ -494,7 +494,7 @@ var Semantizer = (function () {
         if (workflowStep.isOntologyStep) {
             return Semantizer_OntologyBuild.showOntologyStep();
         }
-        var stepProposals = self.decidedSemantizer[workflowStep.aiProposalsKey];
+        var stepProposals = self.semantizerState[workflowStep.aiProposalsKey];
         if (stepProposals) {
             return self.showStepProposals();
         }
@@ -610,7 +610,7 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                self.decidedSemantizer = result.decidedSemantizer;
+                self.semantizerState = result.semantizerState;
                 if (result.droppedRelationsText) {
                     UI.message(CommonBotFunctions.escapeHtml(result.droppedRelationsText));
                 }
@@ -659,7 +659,7 @@ var Semantizer = (function () {
             <div>- Undecided: kept for later</div>
         `;
         helpPanel.prepend($("<div class='semantizer-note'>").html(helpText));
-        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.decidedSemantizer.masterData.domain)));
+        helpPanel.append($("<div>").append($("<b>").text("Domain: "), $("<span>").text(self.semantizerState.masterData.domain)));
         $("#semantizer_helpPanel").empty().append(helpPanel);
         Semantizer_Classes.drawStepGraph();
         SemantizerChat.show();
@@ -667,9 +667,9 @@ var Semantizer = (function () {
 
     // the semantizer as decided once the chat or a card changed the proposals of the step of aiProposalsKey: the graph of the step
     // shown is drawn again, and the card open shows the change
-    self.replaceStepProposals = function (aiProposalsKey, decidedSemantizer) {
-        var formerDecidedSemantizer = self.decidedSemantizer;
-        self.decidedSemantizer = decidedSemantizer;
+    self.replaceStepProposals = function (aiProposalsKey, semantizerState) {
+        var formerSemantizerState = self.semantizerState;
+        self.semantizerState = semantizerState;
         self.drawWorkflowTabs();
         // Export.dataTable is shared: another datatable opened since may have replaced the all proposals table
         var isAllProposalsTableOpen = Export.dataTable && $(Export.dataTable.table().node()).is(".allProposals-table:visible");
@@ -696,7 +696,7 @@ var Semantizer = (function () {
             return Semantizer_RelationCard.refreshRelationCard();
         }
         if (Semantizer_Classes.currentClassCard) {
-            Semantizer_Classes.refreshClassCard(formerDecidedSemantizer[aiProposalsKey]);
+            Semantizer_Classes.refreshClassCard(formerSemantizerState[aiProposalsKey]);
         }
     };
 
@@ -720,7 +720,7 @@ var Semantizer = (function () {
                 if (self.currentDatabaseId != databaseId) {
                     return;
                 }
-                self.replaceStepProposals(result.step, result.decidedSemantizer);
+                self.replaceStepProposals(result.step, result.semantizerState);
                 UI.message(CommonBotFunctions.escapeHtml(result.summary));
                 if (callback) {
                     callback();

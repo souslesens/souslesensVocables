@@ -5,7 +5,7 @@ import { proposeRelationProperties, describeClassAnchors } from "../relations/re
 import { semantizerModelId } from "../semantizerModel.js";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
-// { decidedSemantizer, droppedRelationsText } or { error }, step 4 of the workflow: the relations between the classes of steps 1
+// { semantizerState, droppedRelationsText } or { error }, step 4 of the workflow: the relations between the classes of steps 1
 // to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
 // still undecided
 async function generateRelationProposals(source, databaseId, userInfo, userSources, tellStep) {
@@ -13,15 +13,15 @@ async function generateRelationProposals(source, databaseId, userInfo, userSourc
     if (stepInputs.error) {
         return stepInputs;
     }
-    const { decidedSemantizer, preparedSource, databaseSchema } = stepInputs;
+    const { semantizerState, preparedSource, databaseSchema } = stepInputs;
     const schema = databaseSchema.schema;
-    const classStepViewList = getClassStepViewList(decidedSemantizer);
-    const relations = computeRelations(schema, decidedSemantizer, decidedSemantizer.orchestrations);
+    const classStepViewList = getClassStepViewList(semantizerState);
+    const relations = computeRelations(schema, semantizerState, semantizerState.orchestrations);
     const userContext = { user: userInfo, userSources: userSources };
     const propertiesError = await proposeRelationProperties(
         relations,
         describeClassAnchors(classStepViewList, true),
-        decidedSemantizer.masterData.domain,
+        semantizerState.masterData.domain,
         preparedSource,
         source,
         userContext,
@@ -30,7 +30,7 @@ async function generateRelationProposals(source, databaseId, userInfo, userSourc
     if (propertiesError) {
         return propertiesError;
     }
-    const classIds = getClassIds(decidedSemantizer);
+    const classIds = getClassIds(semantizerState);
     const storedRelations = relations.map((relation) => toStoredRelation(relation, classIds));
     storedRelations.forEach((storedRelation) => assignIds(storedRelation.propertyOptions, "o"));
     const relationsProposal = { items: storedRelations, model: semantizerModelId, proposedAt: new Date().toISOString() };

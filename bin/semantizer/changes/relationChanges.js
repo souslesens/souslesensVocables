@@ -15,9 +15,9 @@ const keyCheckSampleSize = 1000;
 const doubleQuoteRegex = /"/g;
 
 // the class label of each class of steps 1 to 3, by lower case label, as the relations name them
-function getRelationClassLabels(decidedSemantizer) {
+function getRelationClassLabels(semantizerState) {
     const classLabelByLowerCase = {};
-    const classLabels = Object.values(getClassLabels(decidedSemantizer).classLabelById);
+    const classLabels = Object.values(getClassLabels(semantizerState).classLabelById);
     classLabels.forEach((classLabel) => (classLabelByLowerCase[classLabel.toLowerCase()] = classLabel));
     return classLabelByLowerCase;
 }
@@ -63,8 +63,8 @@ async function checkForeignKeyInData(databaseSchema, foreignKey) {
 
 // { summary, entryLabel } of a relation the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
 // values are found in the referenced table, or on a row of a table holding both classes; its property is added after
-async function addRelation(semantizer, decidedSemantizer, changeInput, databaseSchema) {
-    const classLabelByLowerCase = getRelationClassLabels(decidedSemantizer);
+async function addRelation(semantizer, semantizerState, changeInput, databaseSchema) {
+    const classLabelByLowerCase = getRelationClassLabels(semantizerState);
     const fromClass = classLabelByLowerCase[readText(changeInput.fromClass).toLowerCase()];
     const toClass = classLabelByLowerCase[readText(changeInput.toClass).toLowerCase()];
     if (!fromClass || !toClass) {
@@ -113,7 +113,7 @@ async function addRelation(semantizer, decidedSemantizer, changeInput, databaseS
         }
         evidenceText = table + "." + keyColumns.columns.join(", ") + " matches " + referencedTable + "." + referencedColumns.columns.join(", ") + ", " + checked.matchedText;
     }
-    const storedRelation = toStoredRelation(relation, getClassIds(decidedSemantizer));
+    const storedRelation = toStoredRelation(relation, getClassIds(semantizerState));
     const proposedRelations = semantizer.aiProposals.relations.items.filter(isKept);
     const userRelations = getUserAdditionList(semantizer, "relations");
     const sameRelation = proposedRelations.concat(userRelations).find((otherRelation) => getRelationIdentityKey(otherRelation) == getRelationIdentityKey(storedRelation));
@@ -143,8 +143,8 @@ function findRelationOption(relation, optionReference) {
 // { assumptions } the combination of superclasses the property may carry the relation under, by the domain and range of the
 // upper ontologies, empty when the relation touches no undecided class, or { error }: an option the user or the chat adds
 // follows the rule of the model
-async function readAllowedAssumption(decidedSemantizer, relation, propertyIri, isInverse, preparedSource, source, userContext) {
-    const classStepViews = getClassStepViewList(decidedSemantizer);
+async function readAllowedAssumption(semantizerState, relation, propertyIri, isInverse, preparedSource, source, userContext) {
+    const classStepViews = getClassStepViewList(semantizerState);
     const classAnchors = describeClassAnchors(classStepViews);
     const { relationAlternatives, allowedByRelation } = await readAllowedRelationProperties([relation], classAnchors.upperClassesByClass, preparedSource, source, userContext);
     const allowedAlternative = relationAlternatives[0].find((alternative) => isRelationOptionAllowed(allowedByRelation[0], propertyIri, isInverse, alternative.assumptions));
@@ -158,9 +158,9 @@ async function readAllowedAssumption(decidedSemantizer, relation, propertyIri, i
 // { summary, entryLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change
 // written on the stored relation: in its decision for a relation of the AI, in place for a relation the user added.
 // allowedAssumptions are the superclasses an added option holds under, read by readAllowedAssumption
-function changeProposalRelation(preparedSource, semantizer, decidedSemantizer, changeName, changeInput, allowedAssumptions) {
+function changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowedAssumptions) {
     const relationId = readText(changeInput.relation);
-    const relation = relationId ? findProposedRelation(decidedSemantizer.relations, relationId) : null;
+    const relation = relationId ? findProposedRelation(semantizerState.relations, relationId) : null;
     if (!relation) {
         return { error: "no relation " + JSON.stringify(relationId) + " in the relations proposals, name its id" };
     }
@@ -201,7 +201,7 @@ function changeProposalRelation(preparedSource, semantizer, decidedSemantizer, c
         if (allowedAssumptions.length > 0) {
             addedOption.assumes = allowedAssumptions;
         }
-        const storedOption = toStoredRelationOption(addedOption, getClassIds(decidedSemantizer).classIdByLabel);
+        const storedOption = toStoredRelationOption(addedOption, getClassIds(semantizerState).classIdByLabel);
         if (isUserAddition) {
             storedRelation.propertyOptions.push(storedOption);
         } else {

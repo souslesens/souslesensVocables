@@ -67,10 +67,10 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
 }
 
 // the schema with its AI keys, then the tables a first reading set apart, as the proposal prompts read them
-function describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer) {
-    const tableGroupLines = decidedSemantizer.tableGroups.map((tableGroup) => tableGroup.table + ": " + tableGroup.group + ", " + tableGroup.reason);
+function describeDatabaseForProposals(database, schema, columnsByTable, semantizerState) {
+    const tableGroupLines = semantizerState.tableGroups.map((tableGroup) => tableGroup.table + ": " + tableGroup.group + ", " + tableGroup.reason);
     const databaseText =
-        describeKeyedDatabase(database, schema, columnsByTable, null, decidedSemantizer) +
+        describeKeyedDatabase(database, schema, columnsByTable, null, semantizerState) +
         "\n## Definition and computed tables\n\n" +
         (tableGroupLines.length > 0 ? tableGroupLines.join("\n") : "none") +
         "\n";

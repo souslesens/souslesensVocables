@@ -125,11 +125,11 @@ var Semantizer_AllProposalsTable = (function () {
     // column of showAllProposalsTable; the proposal item or the relation, in no column, is what a click on the class cell or an
     // option chip opens
     self.getAllProposalsTableRows = function () {
-        var decidedSemantizer = Semantizer.decidedSemantizer;
+        var semantizerState = Semantizer.semantizerState;
         var proposalRows = [];
-        var tablesByClassLabel = (decidedSemantizer.orchestrations || {}).classTables || {};
+        var tablesByClassLabel = (semantizerState.orchestrations || {}).classTables || {};
         Semantizer.classStepAiProposalsKeys.forEach(function (aiProposalsKey) {
-            var stepProposals = decidedSemantizer[aiProposalsKey];
+            var stepProposals = semantizerState[aiProposalsKey];
             if (!stepProposals) {
                 return;
             }
@@ -160,7 +160,7 @@ var Semantizer_AllProposalsTable = (function () {
             });
         });
         var relationsStepIndex = Semantizer.workflowSteps.findIndex((candidateStep) => candidateStep.aiProposalsKey == "relations");
-        Semantizer_Relations.getRelations(decidedSemantizer).forEach(function (relation) {
+        Semantizer_Relations.getRelations(semantizerState).forEach(function (relation) {
             var relationTables = relation.foreignKey ? [relation.foreignKey.table, relation.foreignKey.referencedTable] : [relation.sameRowTable].filter(Boolean);
             var tableChips = relationTables.map((table) => ({ label: table }));
             var propertyOptions = relation.propertyOptions || [];

@@ -10,11 +10,11 @@ import { classifyClasses } from "../classes/classClassification.js";
 import { assignClassProposalIds } from "../semantizerState.js";
 
 // { domain, items: [{ id, label, definition, reason, evidence, readings }], classificationByClass, model, proposedAt }, as
-// aiProposals.masterData stores it: the master data proposed from the schema and the AI keys of decidedSemantizer, the data
+// aiProposals.masterData stores it: the master data proposed from the schema and the AI keys of semantizerState, the data
 // read by their evidence queries, the readings of what a row denotes laid out from those data, then the class of each
 // reading classified under the upper ontologies, keyed by classKey. null when the ontologies are not prepared or a model
 // failed, asked again at the next server start
-async function generateMasterDataProposals(source, database, connection, schema, columnsByTable, decidedSemantizer, tellStep) {
+async function generateMasterDataProposals(source, database, connection, schema, columnsByTable, semantizerState, tellStep) {
     // checked first: the proposal alone would be thrown away
     const prepared = await getPreparedSource(source);
     if (prepared.error) {
@@ -28,7 +28,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
         return null;
     }
     const tellProposalStep = (stepText) => tellStep("Database analysis 5/6: " + stepText);
-    const masterDataPrompt = proposalPrompt.prompt + "\n\n# Database\n\n" + describeDatabaseForProposals(database, schema, columnsByTable, decidedSemantizer);
+    const masterDataPrompt = proposalPrompt.prompt + "\n\n# Database\n\n" + describeDatabaseForProposals(database, schema, columnsByTable, semantizerState);
     tellProposalStep("the model proposes the master data of the domain, about a minute");
     const masterDataAnswer = await askSemantizerModel(masterDataPrompt);
     if (masterDataAnswer.error) {

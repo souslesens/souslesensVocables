@@ -53,8 +53,8 @@ function changeMappingSemantizer(source, databaseId, changeSemantizer) {
 // holds the keys found before the mapping listed the database
 async function readSemantizerState(source, databaseId) {
     const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
-    const decidedSemantizer = getSemantizerState(databaseAnalysis.semantizer);
-    return decidedSemantizer;
+    const semantizerState = getSemantizerState(databaseAnalysis.semantizer);
+    return semantizerState;
 }
 
 export { readSavedSemantizer, readSemantizerState, writeMappingSemantizer, changeMappingSemantizer };

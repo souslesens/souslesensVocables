@@ -36,7 +36,7 @@ export default function () {
                 primaryKeys: schema.primaryKeys,
                 foreignKeys: schema.foreignKeys,
                 foreignKeyMultiplicities: foreignKeyMultiplicities,
-                decidedSemantizer: getSemantizerState(databaseAnalysis.semantizer),
+                semantizerState: getSemantizerState(databaseAnalysis.semantizer),
                 databaseAnalysisStatus: databaseAnalysis.status,
                 databaseAnalysisError: databaseAnalysis.error,
             });
@@ -69,7 +69,7 @@ export default function () {
                 description:
                     "{ primaryKeys: [{ table_name, column_name }], foreignKeys: [{ constraint_name, table_name, column_name, referenced_table, referenced_column }], " +
                     "foreignKeyMultiplicities: { 'table|constraint_name': { table, referencedTable } } the UML multiplicities of each declared foreign key, each next to the table it counts, " +
-                    "decidedSemantizer: the semantizer of the mapping as decided, the items the user deleted left out, his decisions and his additions applied: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
+                    "semantizerState: the semantizer of the mapping as decided, the items the user deleted left out, his decisions and his additions applied: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
                     "tablesWithoutIdentifier, rejectedPairs, tableGroups: [{ table, group: definition | computed, reason }], " +
                     "masterData: { domain, entries: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ id, parentId, parentLabel, parentSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, proposedAt }, " +
@@ -165,7 +165,7 @@ export default function () {
             if (changed.error) {
                 return res.status(409).json({ error: changed.error });
             }
-            res.status(200).json({ summary: changed.summary, step: changed.step, decidedSemantizer: changed.decidedSemantizer });
+            res.status(200).json({ summary: changed.summary, step: changed.step, semantizerState: changed.semantizerState });
         } catch (error) {
             console.error("semantizer/proposals PATCH route error:", error);
             res.status(error.status || 500).json({ error: describeExecutionError(error) });
@@ -208,7 +208,7 @@ export default function () {
         ],
         responses: {
             200: {
-                description: "{ summary, step, decidedSemantizer }: the step changed, by its key in the decided semantizer, and the semantizer of the database as decided once the change is saved",
+                description: "{ summary, step, semantizerState }: the step changed, by its key in the decided semantizer, and the semantizer of the database as decided once the change is saved",
             },
             404: { description: "The source is unknown to the user." },
             409: { description: "The change does not apply to the proposals, its message says why." },

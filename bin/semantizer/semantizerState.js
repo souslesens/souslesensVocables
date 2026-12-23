@@ -246,11 +246,11 @@ function getDecidedClassStep(step, semantizer) {
 }
 
 // the current class label of each class id of steps 1 to 3, and the entry label of each orchestration class id
-function getClassLabels(decidedSemantizer) {
+function getClassLabels(semantizerState) {
     const classLabelById = {};
     const orchestrationLabelById = {};
     classSteps.forEach(function (step) {
-        const stepView = decidedSemantizer[step];
+        const stepView = semantizerState[step];
         if (!stepView) {
             return;
         }
@@ -266,8 +266,8 @@ function getClassLabels(decidedSemantizer) {
 
 // the id of each class label of steps 1 to 3, the first entry holding it, and of each orchestration class label: what a
 // relation or a mapping computed on the labels of the view is stored with
-function getClassIds(decidedSemantizer) {
-    const { classLabelById, orchestrationLabelById } = getClassLabels(decidedSemantizer);
+function getClassIds(semantizerState) {
+    const { classLabelById, orchestrationLabelById } = getClassLabels(semantizerState);
     const classIdByLabel = {};
     const orchestrationIdByLabel = {};
     Object.entries(classLabelById).forEach(function ([classId, classLabel]) {
@@ -369,7 +369,7 @@ function getTableOfColumn(tableColumn) {
 
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
 // association has no table, its row is the table of its columns. A class several entries take is mapped once
-function getMappedClasses(decidedSemantizer, orchestrationsView) {
+function getMappedClasses(semantizerState, orchestrationsView) {
     const mappedClasses = [];
     const classesWithoutTables = [];
     const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
@@ -382,7 +382,7 @@ function getMappedClasses(decidedSemantizer, orchestrationsView) {
         }
         mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
     };
-    [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData].forEach(function (stepView) {
+    [semantizerState.masterData, semantizerState.coreReferenceData].forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, stepView);
             const tables = orchestrationsView.classTables[classLabel] || [];
@@ -425,7 +425,7 @@ function getDecidedColumnMappings(classMapping, evidenceByColumn, classLabelById
     return decidedColumnMappings;
 }
 
-function getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById) {
+function getDecidedMappingStep(semantizer, semantizerState, classLabelById) {
     const { classMappings, ...proposalFields } = semantizer.aiProposals.mapping;
     const columnEvidences = semantizer.computed.columnEvidences || {};
     const decidedClassMappings = [];
@@ -454,7 +454,7 @@ function getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById) {
     const mappingView = {
         ...proposalFields,
         classMappings: decidedClassMappings,
-        classesWithoutTables: getMappedClasses(decidedSemantizer, decidedSemantizer.orchestrations).classesWithoutTables,
+        classesWithoutTables: getMappedClasses(semantizerState, semantizerState.orchestrations).classesWithoutTables,
         changeLog: semantizer.changeLog.filter((logLine) => logLine.step == "mapping"),
     };
     return mappingView;
@@ -494,31 +494,31 @@ function getSemantizerState(storedSemantizer) {
     }
     // the view shares nothing with what is stored: a reader changing it changes nothing written
     const semantizer = { ...getEmptySemantizer(), ...structuredClone(storedSemantizer) };
-    const decidedSemantizer = getDecidedKeys(semantizer);
+    const semantizerState = getDecidedKeys(semantizer);
     classSteps.forEach(function (step) {
         if (semantizer.aiProposals[step]) {
-            decidedSemantizer[step] = getDecidedClassStep(step, semantizer);
+            semantizerState[step] = getDecidedClassStep(step, semantizer);
         }
     });
-    const { classLabelById, orchestrationLabelById } = getClassLabels(decidedSemantizer);
-    const orchestrationsView = decidedSemantizer.orchestrations;
+    const { classLabelById, orchestrationLabelById } = getClassLabels(semantizerState);
+    const orchestrationsView = semantizerState.orchestrations;
     if (orchestrationsView) {
         const { classTables, classesWithoutTables } = getClassTables(semantizer, classLabelById);
         orchestrationsView.classTables = classTables;
         orchestrationsView.classesWithoutTables = classesWithoutTables;
     }
     if (semantizer.aiProposals.relations) {
-        decidedSemantizer.relations = getDecidedRelationsStep(semantizer, classLabelById, orchestrationLabelById);
+        semantizerState.relations = getDecidedRelationsStep(semantizer, classLabelById, orchestrationLabelById);
     }
-    if (semantizer.aiProposals.mapping && orchestrationsView && decidedSemantizer.coreReferenceData) {
-        decidedSemantizer.mapping = getDecidedMappingStep(semantizer, decidedSemantizer, classLabelById);
+    if (semantizer.aiProposals.mapping && orchestrationsView && semantizerState.coreReferenceData) {
+        semantizerState.mapping = getDecidedMappingStep(semantizer, semantizerState, classLabelById);
     }
-    return decidedSemantizer;
+    return semantizerState;
 }
 
 // the proposals of steps 1 to 3 made so far, the steps whose entries are classes
-function getClassStepViewList(decidedSemantizer) {
-    const classStepViews = [decidedSemantizer.masterData, decidedSemantizer.coreReferenceData, decidedSemantizer.orchestrations];
+function getClassStepViewList(semantizerState) {
+    const classStepViews = [semantizerState.masterData, semantizerState.coreReferenceData, semantizerState.orchestrations];
     const classStepViewList = classStepViews.filter((classStepView) => classStepView);
     return classStepViewList;
 }

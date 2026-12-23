@@ -51,13 +51,13 @@ var Semantizer_MappingBuild = (function () {
 
     // callback(error, buildReport); no report when the user keeps the mapping in place
     self.buildMapping = function (callback) {
-        var decidedSemantizer = Semantizer.decidedSemantizer;
+        var semantizerState = Semantizer.semantizerState;
         var source = Semantizer.currentSource;
-        if (!decidedSemantizer.mapping) {
+        if (!semantizerState.mapping) {
             return callback("Propose the mapping of step 6 first");
         }
         var buildReport = { createdResourceLabels: [], mostProbableOptionLines: [], notBuiltLines: [] };
-        var classPlan = Semantizer_OntologyBuild.getClassPlan(decidedSemantizer, buildReport);
+        var classPlan = Semantizer_OntologyBuild.getClassPlan(semantizerState, buildReport);
         var mappingModelerFile = null;
         var isMappingKept = false;
         var resourceIriByLabel = {};
@@ -92,7 +92,7 @@ var Semantizer_MappingBuild = (function () {
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    self.writeNewResources(source, classPlan, decidedSemantizer.mapping, buildReport, function (error, iriByLabel) {
+                    self.writeNewResources(source, classPlan, semantizerState.mapping, buildReport, function (error, iriByLabel) {
                         if (error) {
                             return callbackSeries(error);
                         }
@@ -104,7 +104,7 @@ var Semantizer_MappingBuild = (function () {
                     if (isMappingKept) {
                         return callbackSeries();
                     }
-                    var mappingGraph = self.getMappingGraph(decidedSemantizer, classPlan, resourceIriByLabel, buildReport);
+                    var mappingGraph = self.getMappingGraph(semantizerState, classPlan, resourceIriByLabel, buildReport);
                     mappingModelerFile.nodes = mappingGraph.nodes;
                     mappingModelerFile.edges = mappingGraph.edges;
                     // MappingModeler lays out a graph without positions in levels
@@ -208,8 +208,8 @@ var Semantizer_MappingBuild = (function () {
     // its value columns as datatype properties of that column; the relations of step 4 as object property edges between
     // the identifier columns. A class read in another table than its own takes there the column of the same values, marked
     // definedInColumn by its identifier column so both give one URI
-    self.getMappingGraph = function (decidedSemantizer, classPlan, resourceIriByLabel, buildReport) {
-        var classMappings = decidedSemantizer.mapping.classMappings;
+    self.getMappingGraph = function (semantizerState, classPlan, resourceIriByLabel, buildReport) {
+        var classMappings = semantizerState.mapping.classMappings;
         var mappedPropertyKinds = ["existingProperty", "newProperty"];
         var mappingGraph = { nodes: [], edges: [] };
         // by label: two labels may share the IRI of one existing class, and the nodes written to the mapping file carry no label
@@ -220,7 +220,7 @@ var Semantizer_MappingBuild = (function () {
             mappingGraph: mappingGraph,
             identifierNodeByClassLabel: identifierNodeByClassLabel,
             columnsByTable: columnsByTable,
-            foreignKeys: decidedSemantizer.foreignKeys || [],
+            foreignKeys: semantizerState.foreignKeys || [],
             classPlan: classPlan,
             resourceIriByLabel: resourceIriByLabel,
         };
@@ -302,7 +302,7 @@ var Semantizer_MappingBuild = (function () {
             });
         });
 
-        var relations = Semantizer_Relations.getRelations(decidedSemantizer);
+        var relations = Semantizer_Relations.getRelations(semantizerState);
         relations.forEach(function (relation) {
             var relationText = Semantizer_Relations.getRelationLabel(relation);
             var propertyChoice = Semantizer_Relations.getRelationPropertyChoice(relation, classPlan);

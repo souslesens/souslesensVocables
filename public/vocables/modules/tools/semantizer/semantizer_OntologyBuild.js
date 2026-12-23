@@ -23,10 +23,10 @@ var Semantizer_OntologyBuild = (function () {
 
     // step 5: the choices of the user, else the most probable options
     self.showOntologyStep = function () {
-        var decidedSemantizer = Semantizer.decidedSemantizer;
+        var semantizerState = Semantizer.semantizerState;
         var ontologyPlanReport = { mostProbableOptionLines: [], notBuiltLines: [] };
-        var classPlan = self.getClassPlan(decidedSemantizer, ontologyPlanReport);
-        var ontologyGraph = self.getOntologyGraph(decidedSemantizer, classPlan, ontologyPlanReport);
+        var classPlan = self.getClassPlan(semantizerState, ontologyPlanReport);
+        var ontologyGraph = self.getOntologyGraph(semantizerState, classPlan, ontologyPlanReport);
         var ontologyPanel = $("<div class='semantizer-panel'>");
         var writeRulesText = `
             <div>- Your choices first, else the most probable option of the AI</div>
@@ -148,7 +148,7 @@ var Semantizer_OntologyBuild = (function () {
 
     // { nodes, edges } of the domain ontology: each class of the plan and its superclass, the relations of step 4 between
     // them with their property, decided else the most probable one fitting the superclasses of the plan
-    self.getOntologyGraph = function (decidedSemantizer, classPlan, ontologyPlanReport) {
+    self.getOntologyGraph = function (semantizerState, classPlan, ontologyPlanReport) {
         var ontologyGraph = { nodes: [], edges: [] };
         var source = Semantizer.currentSource;
         var plannedClassEntries = Object.entries(classPlan);
@@ -177,7 +177,7 @@ var Semantizer_OntologyBuild = (function () {
                 data: { type: "rdfs:subClassOf" },
             });
         });
-        var relations = Semantizer_Relations.getRelations(decidedSemantizer);
+        var relations = Semantizer_Relations.getRelations(semantizerState);
         relations.forEach(function (relation) {
             if (!classPlan[relation.fromClass] || !classPlan[relation.toClass]) {
                 return;
@@ -310,10 +310,10 @@ var Semantizer_OntologyBuild = (function () {
     // one class per class label of steps 1 to 3, several proposal items may hold the same: { classLabel: { classIri, classSource } }
     // for an existing class, { classIri: null, superClassIriOrLabel, superClassLabel, superClassSource, definition } for a class
     // to create. The local classes the user added come too, as new classes
-    self.getClassPlan = function (decidedSemantizer, stepReport) {
+    self.getClassPlan = function (semantizerState, stepReport) {
         var classPlan = {};
         Semantizer.classStepAiProposalsKeys.forEach(function (stepName) {
-            var stepProposals = decidedSemantizer[stepName];
+            var stepProposals = semantizerState[stepName];
             if (!stepProposals) {
                 return;
             }

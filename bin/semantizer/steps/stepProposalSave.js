@@ -2,7 +2,7 @@ import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getSemantizerState, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../semantizerState.js";
 import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationJoins.js";
 
-// { decidedSemantizer, droppedRelationsText }: the proposal of a step written in place of the one before, read again right
+// { semantizerState, droppedRelationsText }: the proposal of a step written in place of the one before, read again right
 // before so that the decisions taken while the model worked are kept; the decisions of the proposal replaced go with it,
 // the user additions stay. computedFacts, by their key in computed, are what the code read for the proposal
 async function saveStepProposedAgain(source, databaseId, step, stepProposal, schema, computedFacts) {
@@ -20,7 +20,7 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
         }
         savedSemantizer.aiProposals[step] = stepProposal;
         const droppedRelationsText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
-        return { decidedSemantizer: getSemantizerState(savedSemantizer), droppedRelationsText };
+        return { semantizerState: getSemantizerState(savedSemantizer), droppedRelationsText };
     });
     return savedStep;
 }
@@ -52,9 +52,9 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
 // AI is left out; { relationsText } says what changed
 function recomputeRelations(semantizer, schema) {
     const relationsProposal = semantizer.aiProposals.relations;
-    const decidedSemantizer = getSemantizerState(semantizer);
-    const classIds = getClassIds(decidedSemantizer);
-    const computedRelations = computeRelations(schema, decidedSemantizer, decidedSemantizer.orchestrations);
+    const semantizerState = getSemantizerState(semantizer);
+    const classIds = getClassIds(semantizerState);
+    const computedRelations = computeRelations(schema, semantizerState, semantizerState.orchestrations);
     const storedComputedRelations = computedRelations.map((computedRelation) => toStoredRelation(computedRelation, classIds));
     const relationByIdentity = {};
     relationsProposal.items.forEach((relation) => (relationByIdentity[getRelationIdentityKey(relation)] = relation));

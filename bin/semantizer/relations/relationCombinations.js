@@ -397,17 +397,17 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
 
 // the relations of the AI touching a decided class whose options were not proposed under its superclass, its own or one
 // the user chose, with every superclass the other end may take. A relation added by hand keeps the options of its user
-function getRelationsToProposeAgain(decidedSemantizer, classLabel) {
-    if (!decidedSemantizer.relations || !decidedSemantizer.orchestrations) {
+function getRelationsToProposeAgain(semantizerState, classLabel) {
+    if (!semantizerState.relations || !semantizerState.orchestrations) {
         return [];
     }
-    const upperClassesByClass = describeClassAnchors(getClassStepViewList(decidedSemantizer)).upperClassesByClass;
+    const upperClassesByClass = describeClassAnchors(getClassStepViewList(semantizerState)).upperClassesByClass;
     const upperClasses = upperClassesByClass[classLabel] || [];
     const isDecided = upperClasses.length == 1 && !upperClasses[0].superClass;
     if (!isDecided) {
         return [];
     }
-    const relationsToProposeAgain = decidedSemantizer.relations.relations.filter(
+    const relationsToProposeAgain = semantizerState.relations.relations.filter(
         (relation) =>
             !relation.isUserAddition && (relation.fromClass == classLabel || relation.toClass == classLabel) && !isProposedUnder(relation, classLabel, upperClasses[0].classIri, upperClassesByClass),
     );
@@ -443,27 +443,27 @@ async function proposeRelationsAgain(source, databaseId, classLabel, relationIds
 // { summary } once written and logged in the changeLog, { error }, or null when every relation changed during the call to
 // the model: the change made then proposes them again if needed
 async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, relationIds, userContext) {
-    const decidedSemantizer = await readSemantizerState(source, databaseId);
-    const relations = decidedSemantizer.relations.relations.filter((relation) => relationIds.includes(relation.id));
+    const semantizerState = await readSemantizerState(source, databaseId);
+    const relations = semantizerState.relations.relations.filter((relation) => relationIds.includes(relation.id));
     const prepared = await getPreparedSource(source);
     if (prepared.error) {
         return { error: prepared.error };
     }
     const preparedSource = prepared.preparedSource;
-    const classAnchors = describeClassAnchors(getClassStepViewList(decidedSemantizer));
+    const classAnchors = describeClassAnchors(getClassStepViewList(semantizerState));
     console.log("semantizer: relations of " + classLabel + " sent to the model again: " + relationIds.join(", "));
     // nothing waits on the progress lines of a change by hand
-    const propertiesError = await proposeRelationProperties(relations, classAnchors, decidedSemantizer.masterData.domain, preparedSource, source, userContext, function () {});
+    const propertiesError = await proposeRelationProperties(relations, classAnchors, semantizerState.masterData.domain, preparedSource, source, userContext, function () {});
     if (propertiesError) {
         return propertiesError;
     }
     // read again: the user went on deciding during the call to the model
     const proposedAgain = await changeMappingSemantizer(source, databaseId, function (semantizer) {
-        const currentDecidedSemantizer = getSemantizerState(semantizer);
-        if (currentDecidedSemantizer.relations?.proposedAt != decidedSemantizer.relations.proposedAt) {
+        const currentSemantizerState = getSemantizerState(semantizer);
+        if (currentSemantizerState.relations?.proposedAt != semantizerState.relations.proposedAt) {
             return null;
         }
-        const currentUpperClassesByClass = describeClassAnchors(getClassStepViewList(currentDecidedSemantizer)).upperClassesByClass;
+        const currentUpperClassesByClass = describeClassAnchors(getClassStepViewList(currentSemantizerState)).upperClassesByClass;
         // a relation whose end took another superclass meanwhile was proposed on superclasses gone
         const unchangedRelations = relations.filter((relation) =>
             [relation.fromClass, relation.toClass].every(
@@ -473,7 +473,7 @@ async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, rel
         if (unchangedRelations.length == 0) {
             return null;
         }
-        const keptChoiceTexts = writeRelationOptionsProposedAgain(semantizer, unchangedRelations, getClassIds(currentDecidedSemantizer).classIdByLabel, currentUpperClassesByClass);
+        const keptChoiceTexts = writeRelationOptionsProposedAgain(semantizer, unchangedRelations, getClassIds(currentSemantizerState).classIdByLabel, currentUpperClassesByClass);
         const keptChoicesText = keptChoiceTexts.length > 0 ? "; " + keptChoiceTexts.join("; ") : "";
         const unchangedRelationIds = getIds(unchangedRelations);
         const summary = unchangedRelations.length + " relations of " + classLabel + " proposed again by the AI: " + unchangedRelationIds.join(", ") + keptChoicesText;

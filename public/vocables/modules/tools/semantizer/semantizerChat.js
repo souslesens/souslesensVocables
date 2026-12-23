@@ -125,7 +125,7 @@ var SemantizerChat = (function () {
             ChatBotInterface.setWorking(true, "Thinking");
         } else if (streamEvent.type == "proposalChange") {
             ChatBotInterface.appendEntry($("<div class='chatBotInterface-version-event'>").text(streamEvent.summary));
-            Semantizer.replaceStepProposals(streamEvent.step, streamEvent.decidedSemantizer);
+            Semantizer.replaceStepProposals(streamEvent.step, streamEvent.semantizerState);
         } else if (streamEvent.type == "resultTable") {
             self.showResultTable(streamEvent);
         } else if (streamEvent.type == "answer") {

@@ -2,45 +2,174 @@ import { getTermSource } from "../sourcePreparation.js";
 import { join } from "path";
 import { promptsDirectory, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { readClassAnswer } from "./classAnswer.js";
+import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { findByLabel } from "../semantizerView.js";
 import { readFileSync } from "fs";
 
 const masterDataClassificationPromptPath = join(promptsDirectory, "master_data_classification.md");
 
 const answerHeadingRegex = /^Answer\r?$/m;
+const iriBracketsRegex = /^\s*<|>\s*$/g;
+// a label reaches the jstree of the classes, which reads it as html
+const markupCharacterRegex = /[<>&]/;
 const masterDataClassKinds = ["existingClass", "newClass"];
+// the prompt asks for at most as many superclasses of a new class
+const maxParentOptions = 3;
+const fullProbability = 100;
 
-// the upper ontology defining a class, the first checked ontology holding it; null for a class none of them holds
-// { classification } or { error }, read as the column suggestions read a class: { classKind: "existingClass", classId,
-// classLabel, classSource } or { classKind: "newClass", classLabel, parentOptions: [{ parentId, parentLabel, parentSource,
-// definition, probability, impact }] }; a class the answer itself declares is read as a class of the source
+// a number written as text counts, anything else is no probability
+function readProbability(givenValue) {
+    const givenProbability = Number(givenValue);
+    const probability = givenProbability > 0 ? givenProbability : 0;
+    return probability;
+}
+
+// probabilities whose total is exactly 100: the first, the most probable, takes what the rounding of the others leaves
+function normalizeProbabilities(weighedItems) {
+    let probabilityTotal = 0;
+    weighedItems.forEach(function (weighedItem) {
+        probabilityTotal += weighedItem.probability;
+    });
+    let othersTotal = 0;
+    weighedItems.forEach(function (weighedItem, itemIndex) {
+        // no probability given: the options share it evenly
+        const shareOfTotal = probabilityTotal > 0 ? weighedItem.probability / probabilityTotal : 1 / weighedItems.length;
+        weighedItem.probability = Math.round(shareOfTotal * fullProbability);
+        if (itemIndex > 0) {
+            othersTotal += weighedItem.probability;
+        }
+    });
+    weighedItems[0].probability = fullProbability - othersTotal;
+}
+
+// the most probable options, at most 3, their probabilities brought back to a total of 100; an option without probability
+// next to options with one is left out before the choice
+function keepMostProbable(weighedItems) {
+    const hasProbabilities = weighedItems.some((weighedItem) => weighedItem.probability > 0);
+    const probableItems = hasProbabilities ? weighedItems.filter((weighedItem) => weighedItem.probability > 0) : weighedItems;
+    // the order of the answer is kept between equal probabilities
+    const sortedItems = probableItems.sort((weighedItem1, weighedItem2) => weighedItem2.probability - weighedItem1.probability);
+    const keptItems = sortedItems.slice(0, maxParentOptions);
+    normalizeProbabilities(keptItems);
+    return keptItems;
+}
+
+// the class the same answer declares, a new local class of the source, matched by its label whatever case is written
+function findDeclaredClass(writtenClass, declaredClasses) {
+    const writtenLabel = String(writtenClass || "")
+        .trim()
+        .toLowerCase();
+    if (!writtenLabel) {
+        return null;
+    }
+    const declaredClass = declaredClasses.find((candidateClass) => candidateClass.label.toLowerCase() == writtenLabel);
+    return declaredClass || null;
+}
+
+// the imported class written by its label alone, whatever case, when no prefix or IRI was written; null for a label
+// none of the upper ontologies holds
+function findImportedClassByLabel(writtenClass, preparedSource) {
+    const writtenLabel = String(writtenClass || "")
+        .trim()
+        .toLowerCase();
+    if (!writtenLabel) {
+        return null;
+    }
+    const sortedImportedIris = Object.keys(preparedSource.classLabelByIri).sort();
+    const matchedIri = sortedImportedIris.find((classIri) => preparedSource.classLabelByIri[classIri].toLowerCase() == writtenLabel);
+    if (!matchedIri) {
+        return null;
+    }
+    return { id: matchedIri, label: preparedSource.classLabelByIri[matchedIri] };
+}
+
+// { id, label } of the class an answer names: an imported class by its IRI or prefixed name, else a class the answer
+// declares, else an imported class by its label alone; null for a class that does not exist
+function findNamedClass(writtenClass, preparedSource, declaredClasses) {
+    const classReference = String(writtenClass || "").replace(iriBracketsRegex, "");
+    const classIri = getTermIri(classReference, preparedSource.classPrefixes);
+    const classLabel = preparedSource.classLabelByIri[classIri];
+    if (classLabel !== undefined) {
+        const importedClass = { id: classIri, label: classLabel };
+        return importedClass;
+    }
+    const namedClass = findDeclaredClass(writtenClass, declaredClasses) ?? findImportedClassByLabel(writtenClass, preparedSource);
+    return namedClass;
+}
+
+// classSource is the first checked upper ontology holding the class, the source itself for a local class
+function getExistingClassification(existingClass, preparedSource, source) {
+    const existingClassification = {
+        classKind: "existingClass",
+        classId: existingClass.id,
+        classLabel: existingClass.label,
+        classSource: getTermSource(preparedSource, "classes", existingClass.id) || source,
+    };
+    return existingClassification;
+}
+
+// { classification } or { error }: { classKind: "existingClass", classId, classLabel, classSource } or { classKind: "newClass",
+// classLabel, parentOptions: [{ parentId, parentLabel, definition, probability, impact, readings, parentSource }], split };
+// a class the answer itself declares is read as a class of the source
 function readClassClassification(answeredEntry, preparedSource, declaredClasses, source) {
     if (!masterDataClassKinds.includes(answeredEntry.classKind)) {
         return { error: "unknown classKind " + JSON.stringify(answeredEntry.classKind) };
     }
-    const classAnswer = readClassAnswer(
-        { columnKind: answeredEntry.classKind, class: answeredEntry.class, label: answeredEntry.newLabel, parents: answeredEntry.parents },
-        preparedSource,
-        [],
-        declaredClasses,
-    );
-    if (classAnswer.error) {
-        return { error: classAnswer.error };
-    }
-    const suggestion = classAnswer.suggestion;
-    // a new class labelled as an imported one is read as that imported class
-    if (suggestion.columnKind == "existingClass") {
-        const existingClassification = {
-            classKind: "existingClass",
-            classId: suggestion.classId,
-            classLabel: suggestion.label,
-            classSource: getTermSource(preparedSource, "classes", suggestion.classId) || source,
-        };
+    if (answeredEntry.classKind == "existingClass") {
+        const existingClass = findNamedClass(answeredEntry.class, preparedSource, declaredClasses);
+        if (!existingClass) {
+            return { error: "the model named a class that does not exist: " + JSON.stringify(answeredEntry.class) };
+        }
+        const existingClassification = getExistingClassification(existingClass, preparedSource, source);
         return { classification: existingClassification };
     }
-    const parentOptions = suggestion.parentOptions.map((parentOption) => ({ ...parentOption, parentSource: getTermSource(preparedSource, "classes", parentOption.parentId) || source }));
-    const newClassification = { classKind: "newClass", classLabel: suggestion.label, parentOptions: parentOptions };
+    const newLabel = readText(answeredEntry.newLabel);
+    if (!newLabel || markupCharacterRegex.test(newLabel)) {
+        return { error: "the model gave a new class without a usable label" };
+    }
+    // a local class with the label of an imported class only renames it
+    const sameLabelImported = findImportedClassByLabel(newLabel, preparedSource);
+    if (sameLabelImported) {
+        const renamedClassification = getExistingClassification(sameLabelImported, preparedSource, source);
+        return { classification: renamedClassification };
+    }
+    // one superclass, or the ones the model hesitates between, each with the definition that names it
+    const parentAnswers = Array.isArray(answeredEntry.parents) ? answeredEntry.parents : [];
+    const parentOptions = [];
+    const parentRefusals = [];
+    parentAnswers.forEach(function (parentAnswer) {
+        const parentClass = findNamedClass(parentAnswer.class, preparedSource, declaredClasses);
+        if (!parentClass) {
+            parentRefusals.push("the model named a superclass that does not exist: " + JSON.stringify(parentAnswer.class));
+            return;
+        }
+        const definition = readText(parentAnswer.definition);
+        if (!definition) {
+            parentRefusals.push("the model gave a new class without a usable definition");
+            return;
+        }
+        if (parentOptions.some((parentOption) => parentOption.parentId == parentClass.id)) {
+            return;
+        }
+        // impact: of the superclass on the ontology; readings: of what a row denotes, the superclass rests on them
+        const parentOption = {
+            parentId: parentClass.id,
+            parentLabel: parentClass.label,
+            definition: definition,
+            probability: readProbability(parentAnswer.probability),
+            impact: readText(parentAnswer.impact),
+        };
+        if (Array.isArray(parentAnswer.readings)) {
+            const readingLabels = parentAnswer.readings.map(readText);
+            parentOption.readings = readingLabels.filter((readingLabel) => readingLabel);
+        }
+        parentOption.parentSource = getTermSource(preparedSource, "classes", parentClass.id) || source;
+        parentOptions.push(parentOption);
+    });
+    if (parentOptions.length == 0) {
+        return { error: parentRefusals[0] || "the model gave a new class without a superclass" };
+    }
+    const newClassification = { classKind: "newClass", classLabel: newLabel, parentOptions: keepMostProbable(parentOptions) };
     const split = readSplit(answeredEntry.split, preparedSource, source, declaredClasses);
     if (split) {
         newClassification.split = split;
@@ -55,8 +184,7 @@ function readSplit(answeredSplit, preparedSource, source, declaredClasses) {
     if (!newLabel) {
         return null;
     }
-    const certainProbability = 100;
-    const splitParentAnswer = { class: answeredSplit.class, definition: answeredSplit.definition, probability: certainProbability, impact: answeredSplit.impact };
+    const splitParentAnswer = { class: answeredSplit.class, definition: answeredSplit.definition, probability: fullProbability, impact: answeredSplit.impact };
     const splitClassification = readClassClassification({ classKind: "newClass", newLabel: newLabel, parents: [splitParentAnswer] }, preparedSource, declaredClasses, source);
     if (splitClassification.error || splitClassification.classification.classKind != "newClass") {
         return null;

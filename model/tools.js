@@ -179,7 +179,8 @@ class ToolModel {
 
             const repositoryPath = path.join(directoryPluginsRepositories, repositoryId);
 
-            if (!fs.existsSync(repositoryPath)) {
+            // without its own .git, git would act on the enclosing repository and rewrite its origin
+            if (!fs.existsSync(path.join(repositoryPath, ".git"))) {
                 await simpleGit().clone(url, repositoryPath);
             } else {
                 await simpleGit(repositoryPath).env("LC_ALL", "C").remote(["set-url", "origin", url]).fetch();

@@ -1,5 +1,5 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
-import { getTermSource } from "../sourcePreparation.js";
+import { getTermSource } from "../../AI/sourcePreparation.js";
 import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerView.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";

@@ -421,7 +421,8 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Browser | `semantizer/semantizer_OntologyBuild.js`, `semantizer_MappingBuild.js` | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
 | Browser | `semantizer/semantizer_SuperClasses.js` | `climbSuperClasses`: a class climbs its decided superclasses to the nearest class of an ontology; the server imports it too, for the combinations of step 4 |
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
-| Server  | `bin/semantizer/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database |
+| Server  | `bin/AI/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database; `getPreparedSource` and `getTermSource` read it |
+| Server  | `bin/AI/databaseReading/sqlEvidence.js` | `runSqlTool`, the read-only SELECT an agent runs on the database, and `getEvidenceText`, its rows as the prompts quote them |
 | Server  | `bin/semantizer/semantizerStore.js` | Read and write of the `semantizer` of a database in the mapping file, one change at a time; `readDecidedSemantizer` reads it with its decisions applied |
 | Server  | `bin/semantizer/semantizerView.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
 | Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
@@ -431,7 +432,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/relations/*` | `relationJoins.js`: the relations the keys allow, their stored form and evidence; `relationCombinations.js`: the combinations of superclasses of each relation, the properties fitting each, proposed by the model, and proposed again after a decision |
 | Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` in `commonChanges.js`, then one file per kind of proposal, `classChanges.js` for the classes of steps 1 to 3, `relationChanges.js`, `mappingChanges.js` |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
-| Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket; `readStepInputs` reads what each step builds on, `generateClassStepProposals` runs steps 2 and 3 |
+| Server  | `bin/semantizer/steps/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket; `readStepInputs` reads what each step builds on, `generateClassStepProposals` runs steps 2 and 3 |
 | Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI; `shared/` holds the blocks several prompts include as `{prompt:name}`, read by `readSemantizerPrompt` |
 
 ## Workflow

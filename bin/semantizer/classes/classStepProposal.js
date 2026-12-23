@@ -1,7 +1,7 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerView.js";
-import { getEvidenceText } from "../evidence.js";
+import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
 import { classifyClasses } from "./classClassification.js";
 import { askSemantizerModel, semantizerModelId } from "../semantizerModel.js";

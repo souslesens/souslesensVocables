@@ -1,7 +1,7 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerView.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
-import { getPreparedSource } from "../sourcePreparation.js";
+import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getRelationClassLabels, addRelation, findProposedRelation, readAllowedAssumption, changeProposalRelation } from "./relationChanges.js";

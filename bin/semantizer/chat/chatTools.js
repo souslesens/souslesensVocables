@@ -1,5 +1,5 @@
 import { changeNamesByKind } from "../changes/commonChanges.js";
-import { getTermSource } from "../sourcePreparation.js";
+import { getTermSource } from "../../AI/sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../semantizerStore.js";
 import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";

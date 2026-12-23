@@ -4,7 +4,7 @@ import { classSteps, getTableOfColumn, assignIds, getMappedClasses, getClassIds,
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { readStepInputs } from "../stepProposals.js";
+import { readStepInputs } from "./stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
 import { describeClassAnchors } from "../relations/relationCombinations.js";

@@ -1,4 +1,4 @@
-import { readOnlyQueryRowLimit } from "../databases/dbConnector.js";
+import { readOnlyQueryRowLimit } from "../../databases/dbConnector.js";
 
 const runSqlTool = {
     name: "run_sql",

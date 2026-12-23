@@ -1,5 +1,5 @@
 import { findUserSource } from "../../../../../bin/user.js";
-import { proposalGenerationsByStep, generateStepProposals } from "../../../../../bin/semantizer/stepProposals.js";
+import { proposalGenerationsByStep, generateStepProposals } from "../../../../../bin/semantizer/steps/stepProposals.js";
 import { describeExecutionError } from "../../../../../bin/errorText.js";
 
 export default function () {

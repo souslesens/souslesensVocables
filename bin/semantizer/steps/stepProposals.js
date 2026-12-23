@@ -1,15 +1,15 @@
-import SocketManager from "../socketManager.js";
-import { databaseAnalysisChannel } from "./database/databaseAnalysis.js";
-import { readDecidedSemantizer } from "./semantizerStore.js";
-import { getPreparedSource } from "./sourcePreparation.js";
-import { readDatabaseSchema } from "../AI/databaseReading/databaseSchema.js";
-import { readSemantizerPrompt } from "./semantizerModel.js";
-import { describeDatabaseForProposals } from "./database/keyedDatabase.js";
-import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "./classes/classStepProposal.js";
-import { coreReferenceDataStep } from "./steps/coreReferenceData.js";
-import { orchestrationsStep } from "./steps/orchestrations.js";
-import { generateRelationProposals } from "./steps/relations.js";
-import { generateMappingProposals } from "./steps/mapping.js";
+import SocketManager from "../../socketManager.js";
+import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
+import { readDecidedSemantizer } from "../semantizerStore.js";
+import { getPreparedSource } from "../../AI/sourcePreparation.js";
+import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
+import { readSemantizerPrompt } from "../semantizerModel.js";
+import { describeDatabaseForProposals } from "../database/keyedDatabase.js";
+import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
+import { coreReferenceDataStep } from "./coreReferenceData.js";
+import { orchestrationsStep } from "./orchestrations.js";
+import { generateRelationProposals } from "./relations.js";
+import { generateMappingProposals } from "./mapping.js";
 
 // what a step proposed on demand says of a step it builds on that is not proposed yet
 const stepEntriesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };

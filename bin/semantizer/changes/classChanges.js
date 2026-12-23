@@ -1,4 +1,4 @@
-import { getTermSource } from "../sourcePreparation.js";
+import { getTermSource } from "../../AI/sourcePreparation.js";
 import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerView.js";
 import { hasClassPerReading, getDefaultReading } from "../classes/classReadings.js";
 import { readText } from "../../AI/llm/modelAnswer.js";

@@ -2,9 +2,11 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./databaseStructure.js";
 import { getDecidedSemantizer, hasProposedKeys } from "../semantizerView.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
-import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer, analysesByDatabaseId } from "../semantizerStore.js";
+import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizerStore.js";
 import SocketManager from "../../socketManager.js";
 
+// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }
+const analysesByDatabaseId = {};
 // the socket channel of the steps, read by socketIoProxy.js
 const databaseAnalysisChannel = "aiDatabaseAnalysis";
 
@@ -188,4 +190,4 @@ async function clearDatabaseAnalysis(source, databaseId) {
     return {};
 }
 
-export { databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis };
+export { analysesByDatabaseId, databaseAnalysisChannel, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis };

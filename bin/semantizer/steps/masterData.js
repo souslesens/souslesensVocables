@@ -1,6 +1,6 @@
 import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getPreparedSource } from "../sourcePreparation.js";
+import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { insertSkillRules } from "../../AI/skills/skills.js";
 import { describeDatabaseForProposals } from "../database/keyedDatabase.js";
 import { readProposedItems } from "../classes/classStepProposal.js";

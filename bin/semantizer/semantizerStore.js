@@ -1,9 +1,6 @@
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
 import { hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
-import { getDatabaseAnalysis } from "./database/databaseAnalysis.js";
-
-// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }
-const analysesByDatabaseId = {};
+import { getDatabaseAnalysis, analysesByDatabaseId } from "./database/databaseAnalysis.js";
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
 // null when the mapping was never saved or holds none
@@ -60,4 +57,4 @@ async function readDecidedSemantizer(source, databaseId) {
     return decidedSemantizer;
 }
 
-export { readSavedSemantizer, readDecidedSemantizer, writeMappingSemantizer, changeMappingSemantizer, analysesByDatabaseId };
+export { readSavedSemantizer, readDecidedSemantizer, writeMappingSemantizer, changeMappingSemantizer };

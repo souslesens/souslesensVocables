@@ -1,7 +1,7 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
-import { getEvidenceText, runSqlTool } from "../evidence.js";
+import { getEvidenceText, runSqlTool } from "../../AI/databaseReading/sqlEvidence.js";
 import { runAgentLoop } from "../../AI/agent/agentLoop.js";
 
 const maxReadings = 3;

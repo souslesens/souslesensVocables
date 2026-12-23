@@ -34,20 +34,22 @@ function readKeyAnswers(answers) {
     return keyDecisions;
 }
 
+// a decision on a table still to decide, that no decision before took, naming known columns only
+function isValidIdentifierDecision(answeredTable, tablesToDecide, decidedTables, columnsByQualifiedName) {
+    const columns = Array.isArray(answeredTable.columns) ? answeredTable.columns : [];
+    const areKnownColumns = columns.every((column) => columnsByQualifiedName.has(answeredTable.table + "." + column));
+    const isValid = tablesToDecide.includes(answeredTable.table) && !decidedTables.includes(answeredTable.table) && areKnownColumns;
+    return isValid;
+}
+
 // per table declaring no primary key, the first valid decision: one known identifier column, or a table without identifier
 // with no column or the several columns identifying its rows together; { primaryKeys, tablesWithoutIdentifier, undecidedTables }
 function readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName) {
     const primaryKeys = [];
     const tablesWithoutIdentifier = [];
     const decidedTables = [];
-    const isValidDecision = function (answeredTable) {
-        const columns = Array.isArray(answeredTable.columns) ? answeredTable.columns : [];
-        const areKnownColumns = columns.every((column) => columnsByQualifiedName.has(answeredTable.table + "." + column));
-        const isValid = tablesToDecide.includes(answeredTable.table) && !decidedTables.includes(answeredTable.table) && areKnownColumns;
-        return isValid;
-    };
     keyDecisions.primaryKeys.forEach(function (answeredTable) {
-        if (!isValidDecision(answeredTable) || !Array.isArray(answeredTable.columns) || answeredTable.columns.length != 1) {
+        if (!isValidIdentifierDecision(answeredTable, tablesToDecide, decidedTables, columnsByQualifiedName) || !Array.isArray(answeredTable.columns) || answeredTable.columns.length != 1) {
             return;
         }
         decidedTables.push(answeredTable.table);
@@ -55,7 +57,7 @@ function readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName) {
     });
     keyDecisions.tablesWithoutIdentifier.forEach(function (answeredTable) {
         const columns = Array.isArray(answeredTable.columns) ? answeredTable.columns : [];
-        if (!isValidDecision(answeredTable) || columns.length == 1) {
+        if (!isValidIdentifierDecision(answeredTable, tablesToDecide, decidedTables, columnsByQualifiedName) || columns.length == 1) {
             return;
         }
         decidedTables.push(answeredTable.table);
@@ -289,6 +291,62 @@ async function readDatabaseSamples(source, databaseId, userInfo, tellStep) {
     return databaseSamples;
 }
 
+// the step text of the first reading of the database, whose profiles, relations proposed by the model and measures of the
+// pairs run at once
+function tellDatabaseReading(databaseReadingProgress, tellStep) {
+    const modelText = databaseReadingProgress.isModelProposingRelations ? ", the model proposes relations" : "";
+    const tablesText = databaseReadingProgress.profiledTableCount + "/" + databaseReadingProgress.tableCount + " tables profiled";
+    const pairsText = databaseReadingProgress.measuredPairCount + "/" + databaseReadingProgress.proposedPairCount + " pairs measured";
+    const readingText = "Database analysis 1/6: reading the database, " + tablesText + ", " + pairsText + modelText;
+    tellStep(readingText);
+}
+
+function followDatabaseReading(progressEvent, databaseReadingProgress, tellStep) {
+    if (progressEvent.type == "stepStart" && progressEvent.step != "relationCandidates") {
+        return;
+    }
+    if (progressEvent.step == "relationCandidates") {
+        databaseReadingProgress.isModelProposingRelations = true;
+    } else if (progressEvent.step == "profiles") {
+        databaseReadingProgress.profiledTableCount = progressEvent.done;
+    } else if (progressEvent.step == "pairs" && progressEvent.type == "progress") {
+        databaseReadingProgress.measuredPairCount = progressEvent.done;
+        databaseReadingProgress.proposedPairCount = progressEvent.total;
+    }
+    tellDatabaseReading(databaseReadingProgress, tellStep);
+}
+
+// { keyDecisions, missingDecisionsError } or { error }: what the first answer left out or decided wrongly is
+// asked once more, with that answer given back
+async function askKeyDecisions(keyPrompt, tablesToDecide, pairsToDecide, columnsByQualifiedName, tellStep) {
+    tellStep("Database analysis 2/6: the model decides the identifiers of " + tablesToDecide.length + " tables and " + pairsToDecide.length + " pairs, about a minute");
+    const keyAnswer = await askJsonAnswer(keyPrompt, semantizerModelId, semantizerReasoningEffort);
+    if (keyAnswer.error) {
+        return { error: keyAnswer.error };
+    }
+    const firstKeyDecisions = readKeyAnswers([keyAnswer.answer]);
+    const firstUndecidedTables = readIdentifiers(firstKeyDecisions, tablesToDecide, columnsByQualifiedName).undecidedTables;
+    const firstUndecidedPairs = getUndecidedPairs(firstKeyDecisions, pairsToDecide);
+    if (firstUndecidedTables.length == 0 && firstUndecidedPairs.length == 0) {
+        return { keyDecisions: firstKeyDecisions, missingDecisionsError: null };
+    }
+    const undecidedPairLines = firstUndecidedPairs.map((pair) => pair.id + " " + pair.left + " = " + pair.right);
+    const missingDecisionsPrompt =
+        keyPrompt +
+        "\n# Decisions your first answer left out\n\nYour first answer: " +
+        JSON.stringify(keyAnswer.answer) +
+        "\nIt left out, or decided against the rules, the tables and the pairs below. Answer the same JSON with the decisions for these only, every one of them.\nTables: " +
+        (firstUndecidedTables.length > 0 ? firstUndecidedTables.join(", ") : "none") +
+        "\nPairs:\n" +
+        (undecidedPairLines.length > 0 ? undecidedPairLines.join("\n") : "none") +
+        "\n";
+    tellStep("Database analysis 2/6: asking the model again for " + firstUndecidedTables.length + " tables and " + firstUndecidedPairs.length + " pairs left out");
+    const missingAnswer = await askJsonAnswer(missingDecisionsPrompt, semantizerModelId, semantizerReasoningEffort);
+    const keyDecisions = readKeyAnswers([keyAnswer.answer, missingAnswer.answer]);
+    const missingDecisionsError = missingAnswer.error || null;
+    return { keyDecisions, missingDecisionsError };
+}
+
 // { semantizer } or { error }: the readings of the ontology generation, profiles, relation candidates and overlaps, kept in the same
 // databaseMeasures.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
@@ -299,36 +357,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         userInfo,
         tellStep,
     );
-    const tableCount = Object.keys(columnsByTable).length;
-    // the profiles, the relations the model proposes and the measures of the pairs run at once
-    const readingProgress = { profiledTableCount: 0, measuredPairCount: 0, proposedPairCount: 0, isModelProposingRelations: false };
-    const tellReading = function () {
-        const modelText = readingProgress.isModelProposingRelations ? ", the model proposes relations" : "";
-        const tablesText = readingProgress.profiledTableCount + "/" + tableCount + " tables profiled";
-        const pairsText = readingProgress.measuredPairCount + "/" + readingProgress.proposedPairCount + " pairs measured";
-        const readingText = "Database analysis 1/6: reading the database, " + tablesText + ", " + pairsText + modelText;
-        tellStep(readingText);
-    };
-    const tellReadingProgress = function (progressEvent) {
-        if (progressEvent.type == "stepStart" && progressEvent.step != "relationCandidates") {
-            return;
-        }
-        if (progressEvent.step == "relationCandidates") {
-            readingProgress.isModelProposingRelations = true;
-        } else if (progressEvent.step == "profiles") {
-            readingProgress.profiledTableCount = progressEvent.done;
-        } else if (progressEvent.step == "pairs" && progressEvent.type == "progress") {
-            readingProgress.measuredPairCount = progressEvent.done;
-            readingProgress.proposedPairCount = progressEvent.total;
-        }
-        tellReading();
-    };
-    const endReadingStep = function (step) {
-        if (step == "relationCandidates") {
-            readingProgress.isModelProposingRelations = false;
-            tellReading();
-        }
-    };
+    const databaseReadingProgress = { tableCount: Object.keys(columnsByTable).length, profiledTableCount: 0, measuredPairCount: 0, proposedPairCount: 0, isModelProposingRelations: false };
     const measuredRelationCandidates = await measureRelationCandidates({
         connection: connection,
         clientDriver: clientDriver,
@@ -338,8 +367,13 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         databaseMeasures: databaseMeasures,
         isSchemaFile: !connection,
         stopSignal: neverStopped,
-        sendProgress: tellReadingProgress,
-        endStep: endReadingStep,
+        sendProgress: (progressEvent) => followDatabaseReading(progressEvent, databaseReadingProgress, tellStep),
+        endStep: function (step) {
+            if (step == "relationCandidates") {
+                databaseReadingProgress.isModelProposingRelations = false;
+                tellDatabaseReading(databaseReadingProgress, tellStep);
+            }
+        },
         preparationStart: Date.now(),
         relationCandidatesPrompt: getRelationCandidatesPrompt(database, schema, columnsByTable, tableInspections),
         givenRelationCandidates: null,
@@ -361,32 +395,11 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));
-    tellStep("Database analysis 2/6: the model decides the identifiers of " + tablesToDecide.length + " tables and " + pairsToDecide.length + " pairs, about a minute");
-    const keyAnswer = await askJsonAnswer(keyPrompt, semantizerModelId, semantizerReasoningEffort);
-    if (keyAnswer.error) {
-        return { error: keyAnswer.error };
+    const askedKeyDecisions = await askKeyDecisions(keyPrompt, tablesToDecide, pairsToDecide, columnsByQualifiedName, tellStep);
+    if (askedKeyDecisions.error) {
+        return { error: askedKeyDecisions.error };
     }
-    let keyDecisions = readKeyAnswers([keyAnswer.answer]);
-    const firstUndecidedTables = readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName).undecidedTables;
-    const firstUndecidedPairs = getUndecidedPairs(keyDecisions, pairsToDecide);
-    // what the first answer left out or decided wrongly is asked once more, with that answer given back
-    let missingDecisionsError = null;
-    if (firstUndecidedTables.length > 0 || firstUndecidedPairs.length > 0) {
-        const undecidedPairLines = firstUndecidedPairs.map((pair) => pair.id + " " + pair.left + " = " + pair.right);
-        const missingDecisionsPrompt =
-            keyPrompt +
-            "\n# Decisions your first answer left out\n\nYour first answer: " +
-            JSON.stringify(keyAnswer.answer) +
-            "\nIt left out, or decided against the rules, the tables and the pairs below. Answer the same JSON with the decisions for these only, every one of them.\nTables: " +
-            (firstUndecidedTables.length > 0 ? firstUndecidedTables.join(", ") : "none") +
-            "\nPairs:\n" +
-            (undecidedPairLines.length > 0 ? undecidedPairLines.join("\n") : "none") +
-            "\n";
-        tellStep("Database analysis 2/6: asking the model again for " + firstUndecidedTables.length + " tables and " + firstUndecidedPairs.length + " pairs left out");
-        const missingAnswer = await askJsonAnswer(missingDecisionsPrompt, semantizerModelId, semantizerReasoningEffort);
-        missingDecisionsError = missingAnswer.error || null;
-        keyDecisions = readKeyAnswers([keyAnswer.answer, missingAnswer.answer]);
-    }
+    const { keyDecisions, missingDecisionsError } = askedKeyDecisions;
     const identifiers = readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName);
     const repeatedValueChecks = {};
     const repeatTexts = await readRepeatedIdentifiers(connection, clientDriver, identifiers.primaryKeys, columnsByTable, tableInspections, repeatedValueChecks, tellStep);

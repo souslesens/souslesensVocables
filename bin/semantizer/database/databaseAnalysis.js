@@ -102,11 +102,7 @@ function startDatabaseAnalysis(source, databaseId, userInfo) {
     // registered before the first await: a page opening meanwhile joins this analysis instead of paying for another one
     const analysis = { isRunning: true, semantizer: null, error: null, clientSocketIds: new Set(), lastStepText: null };
     analysesByDatabaseId[databaseId] = analysis;
-    const tellStep = function (stepText) {
-        analysis.lastStepText = stepText;
-        analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, message: stepText }));
-    };
-    findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis)
+    findDatabaseKeys(source, databaseId, userInfo, (stepText) => tellAnalysisStep(analysis, databaseId, stepText), analysis)
         .then(function (foundKeys) {
             analysis.semantizer = foundKeys.semantizer || null;
             analysis.error = foundKeys.error || null;
@@ -122,6 +118,12 @@ function startDatabaseAnalysis(source, databaseId, userInfo) {
             // the pages read the keys once, instead of polling
             analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, isFinished: true }));
         });
+}
+
+// every page following the analysis is told the step, kept for the pages joining later
+function tellAnalysisStep(analysis, databaseId, stepText) {
+    analysis.lastStepText = stepText;
+    analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, message: stepText }));
 }
 
 // a page joining during a long step, as the call deciding the keys, gets that step at once

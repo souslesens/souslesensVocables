@@ -52,6 +52,18 @@ function getParentOption(preparedSource, stepView, source, optionInput) {
     return { parentOption };
 }
 
+function readParentOptions(preparedSource, stepView, source, optionInputs) {
+    const parentOptions = [];
+    for (const optionInput of optionInputs || []) {
+        const optionParent = getParentOption(preparedSource, stepView, source, optionInput);
+        if (optionParent.error) {
+            return { error: optionParent.error };
+        }
+        parentOptions.push(optionParent.parentOption);
+    }
+    return { parentOptions };
+}
+
 // a list of userAdditions, made on its first item
 function getUserAdditionList(semantizer, listName) {
     if (!semantizer.userAdditions[listName]) {
@@ -183,10 +195,9 @@ function removeItem(userItems, removedItemId, markRemoved) {
 
 function removeSuperClassOption(storedEntry, isUserAddition, classKey, removedOption) {
     const classEdit = isUserAddition ? null : getClassEdit(storedEntry, classKey);
-    let userOptions = classEdit ? classEdit.addedSuperClassOptions || [] : getUserClassHolder(storedEntry, classKey).classification.parentOptions;
-    if (classEdit?.classification) {
-        userOptions = classEdit.classification.parentOptions;
-    }
+    // a class of the user, or a new class replacing one of the AI, holds only options of the user
+    const userClassification = classEdit ? classEdit.classification : getUserClassHolder(storedEntry, classKey).classification;
+    const userOptions = userClassification ? userClassification.parentOptions : classEdit.addedSuperClassOptions || [];
     removeItem(userOptions, removedOption.id, function () {
         classEdit.removedSuperClassOptionIds = (classEdit.removedSuperClassOptionIds || []).concat([removedOption.id]);
     });
@@ -264,14 +275,11 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         if (!readingLabel || findByLabel(proposalItem.readings, readingLabel)) {
             return { error: "a new reading needs a label of its own" };
         }
-        const newParentOptions = [];
-        for (const optionInput of changeInput.superClassOptions || []) {
-            const optionParent = getParentOption(preparedSource, stepView, source, optionInput);
-            if (optionParent.error) {
-                return { error: optionParent.error };
-            }
-            newParentOptions.push(optionParent.parentOption);
+        const newParents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+        if (newParents.error) {
+            return { error: newParents.error };
         }
+        const newParentOptions = newParents.parentOptions;
         const isClassPerReading = hasClassPerReading(proposalItem.readings);
         const classKey = isClassPerReading ? proposalItem.label + ", read as " + readingLabel.toLowerCase() : proposalItem.readings[0].classKey;
         const addedReading = {
@@ -495,14 +503,11 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const parentOptions = [];
-    for (const optionInput of changeInput.superClassOptions || []) {
-        const optionParent = getParentOption(preparedSource, stepView, source, optionInput);
-        if (optionParent.error) {
-            return { error: optionParent.error };
-        }
-        parentOptions.push(optionParent.parentOption);
+    const parents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+    if (parents.error) {
+        return { error: parents.error };
     }
+    const parentOptions = parents.parentOptions;
     assignIds(parentOptions, userIdPrefix);
     const definition = readText(changeInput.definition);
     const addedEntry = {

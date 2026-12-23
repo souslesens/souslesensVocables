@@ -4,8 +4,8 @@ import { modelMaxOutputTokens, createMessage, getAnswerText, getCutAnswerError, 
 
 // the prompts of the steps, read by their file name
 const promptsDirectory = join(dirname(fileURLToPath(import.meta.url)), "prompts");
-// OpenRouter id, fixed here as in the suggestions: the page does not choose the model; as good as Claude Opus 5.5 on the
-// pazflor keys, for a third of its price
+// OpenRouter id, fixed here: the page does not choose the model; as good as Claude Opus 5.5 on the pazflor keys, for a
+// third of its price
 const semantizerModelId = "openai/gpt-6.1-sol";
 const semantizerReasoningEffort = "medium";
 

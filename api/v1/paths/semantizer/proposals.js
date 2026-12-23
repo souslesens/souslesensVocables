@@ -239,7 +239,7 @@ export default function () {
         security: [{ restrictLoggedUser: [] }],
         summary: "Delete the keys found by the AI for a database, and every step of Semantizer on them",
         description:
-            "Removes the semantizer from the mapping of the source (keys, table groups, master data, core reference data, orchestration classes, relations and mapping with their decisions, the readings of the tables kept) and the chat conversations of the workflow on the database. " +
+            "Removes the semantizer from the mapping of the source (keys, table groups, master data, core reference data, orchestration classes, relations and mapping with their decisions) and the chat conversations of the workflow on the database. " +
             "The next opening of the database in the workflow detects them again from scratch.",
         operationId: "deleteSemantizerProposals",
         parameters: [

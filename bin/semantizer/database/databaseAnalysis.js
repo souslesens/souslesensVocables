@@ -55,7 +55,6 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
         return { semantizer: savedSemantizer };
     }
     if (hasSavedKeys) {
-        // the suggestions read the saved keys while the missing steps run
         analysis.semantizer = savedSemantizer;
         let completedSemantizer = null;
         try {
@@ -181,7 +180,7 @@ async function readDecidedSemantizer(source, databaseId) {
 }
 
 // { error } while the keys are being detected; otherwise the keys and every AI step on them leave the mapping and the
-// server, so that the next opening of the database detects them again from scratch; the readings of the tables stay
+// server, so that the next opening of the database detects them again from scratch
 async function clearDatabaseAnalysis(source, databaseId) {
     const analysis = analysesByDatabaseId[databaseId];
     if (analysis && analysis.isRunning) {

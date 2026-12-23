@@ -1,7 +1,7 @@
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
-import { getEmptySemantizer, hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
+import { hasProposedKeys } from "./semantizerView.js";
 
-// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }; the suggestions read its keys
+// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }
 const analysesByDatabaseId = {};
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
@@ -13,20 +13,15 @@ async function readSavedSemantizer(source, databaseId) {
     return savedSemantizer;
 }
 
-// written whole on the mapping read right before, but for the readings of the tables, written apart by tableReading.js;
-// a mapping never saved, or one whose config does not list the database yet, gets nothing; undefined clears the semantizer
+// written whole on the mapping read right before; a mapping never saved, or one whose config does not list the database
+// yet, gets nothing; undefined clears the semantizer
 function writeMappingSemantizer(source, databaseId, semantizer) {
     const mappingUpdate = updateMappingModelerFile(source, function (mapping) {
         const databaseSource = mapping?.options?.config?.databaseSources?.[databaseId];
         if (!databaseSource) {
             return false;
         }
-        const tableReadings = databaseSource.semantizer?.aiProposals?.tableReadings;
-        const writtenSemantizer = semantizer ? structuredClone(semantizer) : tableReadings ? getEmptySemantizer() : undefined;
-        if (writtenSemantizer && tableReadings) {
-            writtenSemantizer.aiProposals.tableReadings = tableReadings;
-        }
-        databaseSource.semantizer = writtenSemantizer;
+        databaseSource.semantizer = semantizer ? structuredClone(semantizer) : undefined;
         return true;
     });
     return mappingUpdate;
@@ -56,11 +51,4 @@ function changeMappingSemantizer(source, databaseId, changeSemantizer) {
     return change;
 }
 
-// the decided semantizer the analysis of the database found, null before it ends: its keys do not change after
-function getKnownDecidedSemantizer(databaseId) {
-    const analysis = analysesByDatabaseId[databaseId];
-    const knownDecidedSemantizer = analysis ? getDecidedSemantizer(analysis.semantizer) : null;
-    return knownDecidedSemantizer;
-}
-
-export { readSavedSemantizer, writeMappingSemantizer, changeMappingSemantizer, getKnownDecidedSemantizer, analysesByDatabaseId };
+export { readSavedSemantizer, writeMappingSemantizer, changeMappingSemantizer, analysesByDatabaseId };

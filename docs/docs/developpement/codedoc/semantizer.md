@@ -519,7 +519,7 @@ Everything the AI proposed and the user decided is stored in the mapping file of
 ```mermaid
 flowchart LR
     semantizer[semantizer] --> computed[computed<br/>facts read by the code:<br/>rejectedPairs, repeatedValueChecks,<br/>columnEvidences]
-    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups, tableReadings,<br/>masterData, coreReferenceData, orchestrations,<br/>relations, mapping]
+    semantizer --> aiProposals[aiProposals<br/>what the AI answered:<br/>keys, tableGroups,<br/>masterData, coreReferenceData, orchestrations,<br/>relations, mapping]
     semantizer --> userAdditions[userAdditions<br/>classes, relations and local classes<br/>the user added]
     semantizer --> changeLog[changeLog<br/>every change, with its step]
 ```

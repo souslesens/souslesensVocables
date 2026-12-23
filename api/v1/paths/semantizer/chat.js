@@ -4,6 +4,15 @@ import { keptToolResultCount } from "../../../../bin/AI/agent/agentLoop.js";
 import { conversationIdRegex, listVersionConversations, saveConversation } from "../../../../bin/AI/conversations.js";
 import { describeExecutionError } from "../../../../bin/errorText.js";
 
+// one JSON event per line, the headers sent with the first one
+function sendProgress(res, progressEvent) {
+    if (!res.headersSent) {
+        res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+        res.flushHeaders();
+    }
+    res.write(JSON.stringify(progressEvent) + "\n");
+}
+
 export default function () {
     let operations = {
         POST,
@@ -19,28 +28,20 @@ export default function () {
             isRequestClosed = true;
             modelAbortController.abort();
         });
-        function sendProgress(progressEvent) {
-            if (!res.headersSent) {
-                res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-                res.flushHeaders();
-            }
-            res.write(JSON.stringify(progressEvent) + "\n");
-        }
-
         try {
             const found = await findUserSource(req, req.body.source);
             if (found.error) {
                 return res.status(found.status).json({ error: found.error });
             }
             const userContext = { user: found.userInfo, userSources: found.userSources };
-            const answered = await answerChat(req.body, userContext, sendProgress, () => isRequestClosed, modelAbortController.signal);
+            const answered = await answerChat(req.body, userContext, (progressEvent) => sendProgress(res, progressEvent), () => isRequestClosed, modelAbortController.signal);
             if (answered.error) {
                 return res.status(answered.status).json({ error: answered.error, isSourceNotPrepared: answered.isSourceNotPrepared });
             }
             if (answered.answerText === null) {
                 return;
             }
-            sendProgress({ type: "answer", text: answered.answerText, toolTurns: answered.toolTurns });
+            sendProgress(res, { type: "answer", text: answered.answerText, toolTurns: answered.toolTurns });
             res.end();
         } catch (error) {
             // the page stopped the answer: the model call under way was aborted on purpose
@@ -51,7 +52,7 @@ export default function () {
             if (!res.headersSent) {
                 return res.status(error.status || 500).json({ error: describeExecutionError(error) });
             }
-            sendProgress({ type: "error", error: describeExecutionError(error) });
+            sendProgress(res, { type: "error", error: describeExecutionError(error) });
             res.end();
         }
     }

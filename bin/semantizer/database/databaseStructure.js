@@ -490,16 +490,23 @@ function getDeclaredKeyMultiplicities(schema) {
     return multiplicitiesByForeignKey;
 }
 
-// { tables } as the database names them, or { error }: a name is taken as written first, then whatever its case when one
-// table alone has it, as EQUI2 and equi2 are two tables
-function readTableNames(tableNames, columnsByTable) {
+// { databaseTable, sameCaseTables } of a table name the user or a model writes: the table as the database names it, the
+// name as written first, then whatever its case when one table alone has it, as EQUI2 and equi2 are two tables; null
+// when none or several have it
+function findDatabaseTable(writtenTable, columnsByTable) {
     const databaseTables = Object.keys(columnsByTable);
+    const lowerCaseTable = writtenTable.toLowerCase();
+    const sameCaseTables = databaseTables.filter((databaseTable) => databaseTable.toLowerCase() == lowerCaseTable);
+    const databaseTable = databaseTables.includes(writtenTable) ? writtenTable : sameCaseTables.length == 1 ? sameCaseTables[0] : null;
+    return { databaseTable, sameCaseTables };
+}
+
+// { tables } as the database names them, or { error } on the first name it does not hold
+function readTableNames(tableNames, columnsByTable) {
     const tables = [];
     for (const tableName of Array.isArray(tableNames) ? tableNames : []) {
         const writtenTable = readText(tableName);
-        const lowerCaseTable = writtenTable.toLowerCase();
-        const sameCaseTables = databaseTables.filter((databaseTable) => databaseTable.toLowerCase() == lowerCaseTable);
-        const databaseTable = databaseTables.includes(writtenTable) ? writtenTable : sameCaseTables.length == 1 ? sameCaseTables[0] : null;
+        const { databaseTable, sameCaseTables } = findDatabaseTable(writtenTable, columnsByTable);
         if (!databaseTable) {
             return { error: "no table " + JSON.stringify(writtenTable) + " in the database" + (sameCaseTables.length > 1 ? ", write one of " + sameCaseTables.join(", ") : "") };
         }
@@ -510,11 +517,15 @@ function readTableNames(tableNames, columnsByTable) {
     return { tables };
 }
 
-// the tables a model answer names that the database holds, written exactly as it names them; the others left out
+// the tables a model answer names that the database holds, as the database names them; the others left out
 function readAnsweredTables(answeredTables, columnsByTable) {
-    const answeredTableList = Array.isArray(answeredTables) ? answeredTables : [];
-    const trimmedTables = answeredTableList.map(readText);
-    const existingTables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
+    const existingTables = [];
+    for (const answeredTable of Array.isArray(answeredTables) ? answeredTables : []) {
+        const { databaseTable } = findDatabaseTable(readText(answeredTable), columnsByTable);
+        if (databaseTable && !existingTables.includes(databaseTable)) {
+            existingTables.push(databaseTable);
+        }
+    }
     return existingTables;
 }
 

@@ -1,6 +1,6 @@
 import { readSemantizerPrompt } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, findByLabel, getClassStepViews } from "../semantizerView.js";
+import { getStepItems, getDecidedClassLabel, findByLabel, getClassStepViews, addClassTables } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
 import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
 import { getPreparedSource } from "../sourcePreparation.js";
@@ -14,10 +14,7 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataView, co
     const stepEntries = [];
     [masterDataView, coreReferenceDataView].forEach((stepView) => getStepItems(stepView).forEach((entry) => stepEntries.push({ entry: entry, stepView: stepView })));
     stepEntries.forEach(function (stepEntry) {
-        const classLabel = getDecidedClassLabel(stepEntry.entry, stepEntry.stepView);
-        const existingTables = classTables[classLabel] || [];
-        const entryTables = stepEntry.entry.tables || [];
-        classTables[classLabel] = existingTables.concat(entryTables.filter((table) => !existingTables.includes(table)));
+        addClassTables(classTables, getDecidedClassLabel(stepEntry.entry, stepEntry.stepView), stepEntry.entry.tables || []);
     });
     (Array.isArray(answeredClassTables) ? answeredClassTables : []).forEach(function (answeredClassTable) {
         const found = stepEntries.find((stepEntry) => findByLabel([stepEntry.entry], readText(answeredClassTable?.class)));
@@ -28,14 +25,7 @@ function readClassTables(answeredClassTables, columnsByTable, masterDataView, co
         const answeredTables = Array.isArray(answeredClassTable.tables) ? answeredClassTable.tables : [];
         const trimmedTables = answeredTables.map((tableName) => String(tableName).trim());
         const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
-        const existingTables = classTables[classLabel] || [];
-        classTables[classLabel] = existingTables.concat(tables.filter((table) => !existingTables.includes(table)));
-    });
-    // a class without tables takes part in no relation
-    Object.keys(classTables).forEach(function (classLabel) {
-        if (classTables[classLabel].length == 0) {
-            delete classTables[classLabel];
-        }
+        addClassTables(classTables, classLabel, tables);
     });
     return classTables;
 }

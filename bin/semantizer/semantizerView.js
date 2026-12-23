@@ -279,6 +279,16 @@ function getClassIds(decidedSemantizer) {
     return { classIdByLabel, orchestrationIdByLabel };
 }
 
+// the tables of a class gathered over its entries, each once; a class without tables takes part in no relation, it gets
+// no key
+function addClassTables(classTables, classLabel, tables) {
+    const existingTables = classTables[classLabel] || [];
+    const newTables = tables.filter((table) => !existingTables.includes(table));
+    if (existingTables.length + newTables.length > 0) {
+        classTables[classLabel] = existingTables.concat(newTables);
+    }
+}
+
 // the tables holding each class of steps 1 and 2 by class label: those the user set, else those step 3 named, else those
 // the entry was proposed with; { classTables, classesWithoutTables }
 function getClassTables(semantizer, classLabelById) {
@@ -297,12 +307,7 @@ function getClassTables(semantizer, classLabelById) {
                 return;
             }
             classLabels.push(classLabel);
-            const existingTables = classTables[classLabel] || [];
-            const newTables = classTablesOfItem.tables.filter((table) => !existingTables.includes(table));
-            // a class without tables takes part in no relation
-            if (existingTables.length + newTables.length > 0) {
-                classTables[classLabel] = existingTables.concat(newTables);
-            }
+            addClassTables(classTables, classLabel, classTablesOfItem.tables);
         });
     });
     const labelsWithoutTables = classLabels.filter((classLabel) => !classTables[classLabel]);
@@ -561,6 +566,7 @@ export {
     getDecidedClassLabel,
     getClassLabels,
     getClassIds,
+    addClassTables,
     getTableOfColumn,
     getMappedClasses,
     getDecidedSemantizer,

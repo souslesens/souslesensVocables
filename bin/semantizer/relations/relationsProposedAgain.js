@@ -75,11 +75,7 @@ async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, rel
         if (currentDecidedSemantizer.relations?.proposedAt != decidedSemantizer.relations.proposedAt) {
             return null;
         }
-        const currentUpperClassesByClass = describeClassAnchors([
-            currentDecidedSemantizer.masterData,
-            currentDecidedSemantizer.coreReferenceData,
-            currentDecidedSemantizer.orchestrations,
-        ]).upperClassesByClass;
+        const currentUpperClassesByClass = describeClassAnchors(getClassStepViewList(currentDecidedSemantizer)).upperClassesByClass;
         // a relation whose end took another superclass meanwhile was proposed on superclasses gone
         const unchangedRelations = relations.filter((relation) =>
             [relation.fromClass, relation.toClass].every(

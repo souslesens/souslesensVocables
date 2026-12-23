@@ -84,7 +84,10 @@ const migrateSemantizer = (semantizer, counts) => {
         renameKey(logLine, "entry", "entity", counts);
     });
     renameSuperClassKeys(semantizer, counts);
-    const relations = (semantizer.aiProposals?.relations?.items || []).concat(semantizer.userAdditions?.relations || []);
+    // migration_3.22.0_semantizer_relations.js, which renames links to relations, runs after this one
+    const proposedRelations = semantizer.aiProposals?.relations?.items || semantizer.aiProposals?.links?.items || [];
+    const userRelations = semantizer.userAdditions?.relations || semantizer.userAdditions?.links || [];
+    const relations = proposedRelations.concat(userRelations);
     relations.forEach((relation) => renameRelationBooleans(relation, counts));
 };
 

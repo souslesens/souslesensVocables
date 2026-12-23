@@ -28,12 +28,18 @@ function getPairKey(leftColumn, rightColumn) {
     return pairKey;
 }
 
-// { columnsByTable, columnsByQualifiedName }: the qualified name table.column is the form of the prompt and of the relation candidates
+// table.column, the form of the prompt and of the relation candidates
+function getQualifiedColumnName(table, column) {
+    const qualifiedColumnName = table + "." + column;
+    return qualifiedColumnName;
+}
+
+// { columnsByTable, columnsByQualifiedName }
 function indexSchemaColumns(schema) {
     const columnsByQualifiedName = new Map();
     const columnsByTable = {};
     schema.columns.forEach(function (column) {
-        columnsByQualifiedName.set(column.table_name + "." + column.column_name, column);
+        columnsByQualifiedName.set(getQualifiedColumnName(column.table_name, column.column_name), column);
         if (!columnsByTable[column.table_name]) {
             columnsByTable[column.table_name] = [];
         }
@@ -337,4 +343,4 @@ function getColumnMeasuresPromptText(measuredRelationCandidates, isSchemaFile, p
     return overlapsText;
 }
 
-export { getPairKey, indexSchemaColumns, readTableSamples, getRelationCandidatesPrompt, measureRelationCandidates, saveTableInspections, getColumnMeasuresPromptText };
+export { getPairKey, getQualifiedColumnName, indexSchemaColumns, readTableSamples, getRelationCandidatesPrompt, measureRelationCandidates, saveTableInspections, getColumnMeasuresPromptText };

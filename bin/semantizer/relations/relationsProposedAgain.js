@@ -1,10 +1,10 @@
 import { describeClassAnchors, proposeRelationProperties, getAllowedByAssumption, getRelationAlternatives, isRelationOptionAllowed } from "./relationProperties.js";
 import { describeExecutionError } from "../../errorText.js";
 import SocketManager from "../../socketManager.js";
-import { databaseAnalysisChannel, readDecidedSemantizer } from "../database/databaseAnalysis.js";
+import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
 import { getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerView.js";
 import { getPreparedSource } from "../sourcePreparation.js";
-import { changeMappingSemantizer } from "../semantizerStore.js";
+import { changeMappingSemantizer, readDecidedSemantizer } from "../semantizerStore.js";
 import { toStoredRelationOption, getOptionAssumptions } from "./relationComputation.js";
 
 // the relations of the AI touching a decided class whose options were not proposed under its superclass, its own or one

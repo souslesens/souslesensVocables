@@ -2,7 +2,7 @@ import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { insertSkillRules } from "../../AI/skills/skills.js";
-import { describeDatabaseForProposals } from "../database/databaseSchema.js";
+import { describeDatabaseForProposals } from "../database/keyedDatabase.js";
 import { readProposedItems } from "../classes/classStepProposal.js";
 import { databaseModel } from "../../../model/databases.js";
 import { layOutReadings } from "../classes/classReadings.js";

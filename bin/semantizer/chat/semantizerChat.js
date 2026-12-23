@@ -1,8 +1,8 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
-import { readDecidedSemantizer } from "../database/databaseAnalysis.js";
+import { readDecidedSemantizer } from "../semantizerStore.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { describeKeyedDatabase } from "../database/databaseSchema.js";
+import { describeKeyedDatabase } from "../database/keyedDatabase.js";
 import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { runSqlTool } from "../evidence.js";
 import { changeProposal } from "../changes/changeProposal.js";

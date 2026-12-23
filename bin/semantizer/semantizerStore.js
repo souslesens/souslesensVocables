@@ -1,5 +1,6 @@
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
-import { hasProposedKeys } from "./semantizerView.js";
+import { hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
+import { getDatabaseAnalysis } from "./database/databaseAnalysis.js";
 
 // per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }
 const analysesByDatabaseId = {};
@@ -51,4 +52,12 @@ function changeMappingSemantizer(source, databaseId, changeSemantizer) {
     return change;
 }
 
-export { readSavedSemantizer, writeMappingSemantizer, changeMappingSemantizer, analysesByDatabaseId };
+// the semantizer of the database with its decisions applied, null before its keys; read through the analysis, which
+// holds the keys found before the mapping listed the database
+async function readDecidedSemantizer(source, databaseId) {
+    const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
+    const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
+    return decidedSemantizer;
+}
+
+export { readSavedSemantizer, readDecidedSemantizer, writeMappingSemantizer, changeMappingSemantizer, analysesByDatabaseId };

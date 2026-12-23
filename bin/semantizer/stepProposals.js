@@ -1,15 +1,37 @@
 import SocketManager from "../socketManager.js";
-import { databaseAnalysisChannel, readStepInputs } from "./database/databaseAnalysis.js";
+import { databaseAnalysisChannel } from "./database/databaseAnalysis.js";
+import { readDecidedSemantizer } from "./semantizerStore.js";
+import { getPreparedSource } from "./sourcePreparation.js";
+import { readDatabaseSchema } from "../AI/databaseReading/databaseSchema.js";
 import { readSemantizerPrompt } from "./semantizerModel.js";
-import { describeDatabaseForProposals } from "./database/databaseSchema.js";
+import { describeDatabaseForProposals } from "./database/keyedDatabase.js";
 import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "./classes/classStepProposal.js";
 import { coreReferenceDataStep } from "./steps/coreReferenceData.js";
 import { orchestrationsStep } from "./steps/orchestrations.js";
 import { generateRelationProposals } from "./steps/relations.js";
 import { generateMappingProposals } from "./steps/mapping.js";
 
+// what a step proposed on demand says of a step it builds on that is not proposed yet
+const stepEntriesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };
 // how the prompts of the next steps head the classes of a step
 const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Core reference data" };
+
+// { decidedSemantizer, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
+// steps it builds on, previousSteps, are proposed
+async function readStepInputs(source, databaseId, userInfo, previousSteps) {
+    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const missingStep = previousSteps.find((previousStep) => !decidedSemantizer?.[previousStep]);
+    if (missingStep) {
+        return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };
+    }
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
+    }
+    const databaseSchema = await readDatabaseSchema(source, databaseId, userInfo);
+    const stepInputs = { decidedSemantizer: decidedSemantizer, preparedSource: prepared.preparedSource, databaseSchema: databaseSchema };
+    return stepInputs;
+}
 
 // { decidedSemantizer, droppedRelationsText } or { error }: a class step written in the mapping in place of the one proposed
 // before, with its decisions. classStep { step, promptName, previousSteps, answeredListName, modelPhaseText,
@@ -84,4 +106,4 @@ async function generateStepProposals(step, source, databaseId, foundSource, clie
     return generated;
 }
 
-export { proposalGenerationsByStep, generateStepProposals };
+export { readStepInputs, proposalGenerationsByStep, generateStepProposals };

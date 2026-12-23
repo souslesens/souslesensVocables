@@ -1,5 +1,5 @@
 import { classSteps, getClassIds, assignIds, getClassStepViewList } from "../semantizerView.js";
-import { readStepInputs } from "../database/databaseAnalysis.js";
+import { readStepInputs } from "../stepProposals.js";
 import { computeRelations, toStoredRelation } from "../relations/relationComputation.js";
 import { proposeRelationProperties, describeClassAnchors } from "../relations/relationProperties.js";
 import { semantizerModelId } from "../semantizerModel.js";

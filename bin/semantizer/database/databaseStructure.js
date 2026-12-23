@@ -2,7 +2,7 @@ import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { describeKeyedDatabase } from "./databaseSchema.js";
+import { describeKeyedDatabase } from "./keyedDatabase.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
@@ -194,7 +194,7 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
     tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askSemantizerModel(tableGroupsPrompt);
     if (groupsAnswer.error) {
-        console.warn("[semantizer/keyDetection] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
+        console.warn("[semantizer/databaseStructure] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
         return null;
     }
     const answeredGroups = Array.isArray(groupsAnswer.answer?.tableGroups) ? groupsAnswer.answer.tableGroups : [];
@@ -282,7 +282,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             await saveTableInspections(databaseFolder, databaseMeasures, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[semantizer/keyDetection] database measures not saved: " + writeError.message);
+        console.warn("[semantizer/databaseStructure] database measures not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredRelationCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
@@ -358,7 +358,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (proposalError) {
-        console.warn("[semantizer/keyDetection] " + database.database + ": master data not proposed: " + proposalError.message);
+        console.warn("[semantizer/databaseStructure] " + database.database + ": master data not proposed: " + proposalError.message);
     }
     return { semantizer: semantizer };
 }

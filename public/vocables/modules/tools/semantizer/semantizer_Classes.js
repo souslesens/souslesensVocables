@@ -25,12 +25,12 @@ var Semantizer_Classes = (function () {
     // a superclass, is blue
     self.classColorByStep = { masterData: "#2a9d8f", coreReferenceData: "#e05780", orchestrations: "#9b5de5", upperClass: "#00afef" };
     // the step of steps 1 to 3 holding an entity, undefined for none
-    self.getItemStepName = function (entityId) {
-        var itemStepName = Semantizer.classStepAiProposalsKeys.find(function (stepName) {
+    self.getEntityStepName = function (entityId) {
+        var entityStepName = Semantizer.classStepAiProposalsKeys.find(function (stepName) {
             var stepProposals = Semantizer.semantizerState[stepName];
             return stepProposals && Semantizer.getStepEntities(stepProposals).some((stepEntity) => stepEntity.id == entityId);
         });
-        return itemStepName;
+        return entityStepName;
     };
 
     // after the canvas of vis.js, which would cover a legend added before it
@@ -113,8 +113,8 @@ var Semantizer_Classes = (function () {
     // class with its superclass options, read in the step holding the entity; unclassified when the model gave none
     self.getReadingClassification = function (entity, readingId) {
         var reading = readingId ? self.getReading(entity, readingId) : self.getDecidedReading(entity);
-        var itemStepName = self.getItemStepName(entity.id);
-        var classificationByClass = Semantizer.semantizerState[itemStepName].classificationByClass;
+        var entityStepName = self.getEntityStepName(entity.id);
+        var classificationByClass = Semantizer.semantizerState[entityStepName].classificationByClass;
         var classification = (classificationByClass && classificationByClass[reading.classKey]) || entity.classification;
         if (!classification) {
             classification = { classKind: "unclassified", reason: "not classified" };

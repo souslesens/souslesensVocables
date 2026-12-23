@@ -149,7 +149,7 @@ var Semantizer = (function () {
         });
     };
 
-    // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
+    // the entities of the proposals of a step: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
     self.getStepEntities = function (stepProposals) {
         var stepEntities = stepProposals.entities;
         return stepEntities;

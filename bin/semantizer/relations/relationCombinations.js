@@ -636,74 +636,117 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
     if (!relation) {
         return { error: "no relation " + JSON.stringify(relationId) + " in the relations proposals, name its id" };
     }
-    const isUserAddition = Boolean(relation.isUserAddition);
-    const storedRelation = findStoredItem(semantizer.aiProposals.relations.items, semantizer.userAdditions.relations, relation);
-    let summary = null;
-    if (changeName == "apply_relation_decision") {
-        const option = findRelationOption(relation, changeInput.property);
-        if (!option) {
-            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
-        }
-        setChoice(storedRelation, isUserAddition, { propertyIri: option.propertyIri }, isUserMade(option));
-        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " decided: " + option.propertyLabel;
-    } else if (changeName == "undo_relation_decision") {
-        if (!relation.decision) {
-            return { error: "the relation " + relation.id + " is not decided" };
-        }
-        clearChoice(storedRelation, isUserAddition);
-        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " not decided";
-    } else if (changeName == "add_relation_property_option") {
-        const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-        const upperOntologyProperty = findUpperOntologyProperty(preparedSource, propertyIri);
-        if (!upperOntologyProperty) {
-            return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
-        }
-        const propertyLabel = upperOntologyProperty.property.label;
-        if (findRelationOption(relation, propertyIri)) {
-            return { error: propertyLabel + " is already an option of " + relation.id };
-        }
-        const addedOption = {
-            id: getUserId([relation.propertyOptions]),
-            propertyIri: propertyIri,
-            propertyLabel: propertyLabel,
-            propertySource: upperOntologyProperty.propertySource,
-            definition: readText(changeInput.definition),
-            probability: readPercentage(changeInput.probability),
-            isInverse: Boolean(changeInput.inverse),
-        };
-        if (allowedAssumptions.length > 0) {
-            addedOption.assumes = allowedAssumptions;
-        }
-        const storedOption = toStoredRelationOption(addedOption, getClassIds(semantizerState).classIdByLabel);
-        if (isUserAddition) {
-            storedRelation.propertyOptions.push(storedOption);
-        } else {
-            const decision = getItemDecision(storedRelation);
-            decision.addedPropertyOptions = (decision.addedPropertyOptions || []).concat([storedOption]);
-        }
-        summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + describeAssumptions(allowedAssumptions);
-    } else if (changeName == "remove_relation_property_option") {
-        const removedOption = findRelationOption(relation, changeInput.property);
-        if (!removedOption) {
-            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
-        }
-        const userOptions = isUserAddition ? storedRelation.propertyOptions : getItemDecision(storedRelation).addedPropertyOptions || [];
-        removeItem(userOptions, removedOption.id, function () {
-            storedRelation.decision.removedPropertyOptionIds = (storedRelation.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
-        });
-        if (relation.decision?.propertyIri == removedOption.propertyIri) {
-            clearChoice(storedRelation, isUserAddition);
-        }
-        summary = "property removed from the relation " + relation.id;
-    } else if (changeName == "remove_relation") {
-        // the relations computed again from the tables find one of the AI by its classes and its key, deleted
-        removeItem(semantizer.userAdditions.relations || [], storedRelation.id, function () {
-            clearChoice(storedRelation, false);
-            getItemDecision(storedRelation).status = "deleted";
-        });
-        summary = "relation " + relation.id + " removed";
+    const changeRelation = relationChangeByName[changeName];
+    if (!changeRelation) {
+        return { error: "unknown change " + changeName };
     }
-    return { summary, entityLabel: relationId };
+    const relationChange = {
+        preparedSource: preparedSource,
+        semantizer: semantizer,
+        semantizerState: semantizerState,
+        changeInput: changeInput,
+        allowedAssumptions: allowedAssumptions,
+        relation: relation,
+        isUserAddition: Boolean(relation.isUserAddition),
+        storedRelation: findStoredItem(semantizer.aiProposals.relations.items, semantizer.userAdditions.relations, relation),
+    };
+    const changed = changeRelation(relationChange);
+    if (changed.error) {
+        return { error: changed.error };
+    }
+    return { summary: changed.summary, entityLabel: relationId };
+}
+
+// each change of a relation, { summary } or { error } of the relationChange that changeProposalRelation reads
+const relationChangeByName = {
+    apply_relation_decision: applyRelationDecision,
+    undo_relation_decision: undoRelationDecision,
+    add_relation_property_option: addRelationPropertyOption,
+    remove_relation_property_option: removeRelationPropertyOption,
+    remove_relation: removeRelation,
+};
+
+function applyRelationDecision(relationChange) {
+    const { changeInput, relation, isUserAddition, storedRelation } = relationChange;
+    const option = findRelationOption(relation, changeInput.property);
+    if (!option) {
+        return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
+    }
+    setChoice(storedRelation, isUserAddition, { propertyIri: option.propertyIri }, isUserMade(option));
+    const summary = "relation " + relation.fromClass + " -> " + relation.toClass + " decided: " + option.propertyLabel;
+    return { summary };
+}
+
+function undoRelationDecision(relationChange) {
+    const { relation, isUserAddition, storedRelation } = relationChange;
+    if (!relation.decision) {
+        return { error: "the relation " + relation.id + " is not decided" };
+    }
+    clearChoice(storedRelation, isUserAddition);
+    const summary = "relation " + relation.fromClass + " -> " + relation.toClass + " not decided";
+    return { summary };
+}
+
+function addRelationPropertyOption(relationChange) {
+    const { preparedSource, semantizerState, changeInput, allowedAssumptions, relation, isUserAddition, storedRelation } = relationChange;
+    const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
+    const upperOntologyProperty = findUpperOntologyProperty(preparedSource, propertyIri);
+    if (!upperOntologyProperty) {
+        return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
+    }
+    const propertyLabel = upperOntologyProperty.property.label;
+    if (findRelationOption(relation, propertyIri)) {
+        return { error: propertyLabel + " is already an option of " + relation.id };
+    }
+    const addedOption = {
+        id: getUserId([relation.propertyOptions]),
+        propertyIri: propertyIri,
+        propertyLabel: propertyLabel,
+        propertySource: upperOntologyProperty.propertySource,
+        definition: readText(changeInput.definition),
+        probability: readPercentage(changeInput.probability),
+        isInverse: Boolean(changeInput.inverse),
+    };
+    if (allowedAssumptions.length > 0) {
+        addedOption.assumes = allowedAssumptions;
+    }
+    const storedOption = toStoredRelationOption(addedOption, getClassIds(semantizerState).classIdByLabel);
+    if (isUserAddition) {
+        storedRelation.propertyOptions.push(storedOption);
+    } else {
+        const decision = getItemDecision(storedRelation);
+        decision.addedPropertyOptions = (decision.addedPropertyOptions || []).concat([storedOption]);
+    }
+    const summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + describeAssumptions(allowedAssumptions);
+    return { summary };
+}
+
+function removeRelationPropertyOption(relationChange) {
+    const { changeInput, relation, isUserAddition, storedRelation } = relationChange;
+    const removedOption = findRelationOption(relation, changeInput.property);
+    if (!removedOption) {
+        return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
+    }
+    const userOptions = isUserAddition ? storedRelation.propertyOptions : getItemDecision(storedRelation).addedPropertyOptions || [];
+    removeItem(userOptions, removedOption.id, function () {
+        storedRelation.decision.removedPropertyOptionIds = (storedRelation.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
+    });
+    if (relation.decision?.propertyIri == removedOption.propertyIri) {
+        clearChoice(storedRelation, isUserAddition);
+    }
+    const summary = "property removed from the relation " + relation.id;
+    return { summary };
+}
+
+function removeRelation(relationChange) {
+    const { semantizer, relation, storedRelation } = relationChange;
+    // the relations computed again from the tables find one of the AI by its classes and its key, deleted
+    removeItem(semantizer.userAdditions.relations || [], storedRelation.id, function () {
+        clearChoice(storedRelation, false);
+        getItemDecision(storedRelation).status = "deleted";
+    });
+    const summary = "relation " + relation.id + " removed";
+    return { summary };
 }
 
 export {

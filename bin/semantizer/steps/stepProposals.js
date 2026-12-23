@@ -65,14 +65,14 @@ async function generateClassStepProposals(classStep, source, databaseId, userInf
         (changeLogLines.length > 0 ? changeLogLines.join("\n") : "decided on the cards, no discussion") +
         "\n\n# Database\n\n" +
         describeDatabaseForProposals(databaseSchema.database, databaseSchema.schema, databaseSchema.columnsByTable, semantizerState);
-    const read = await readClassStepProposal(stepPrompt, classStep.modelPhaseText, classStep.answeredListName, databaseSchema, tellStep);
-    if (read.error) {
-        return { error: read.error };
+    const readProposal = await readClassStepProposal(stepPrompt, classStep.modelPhaseText, classStep.answeredListName, databaseSchema, tellStep);
+    if (readProposal.error) {
+        return { error: readProposal.error };
     }
     if (classStep.completeProposal) {
-        classStep.completeProposal(read.answer, read.stepProposal, previousStepViews, databaseSchema.columnsByTable);
+        classStep.completeProposal(readProposal.answer, readProposal.stepProposal, previousStepViews, databaseSchema.columnsByTable);
     }
-    const proposedAgain = await classifyClassStepProposal(classStep.step, read.stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep);
+    const proposedAgain = await classifyClassStepProposal(classStep.step, readProposal.stepProposal, domain, decidedClasses, source, databaseId, databaseSchema, preparedSource, tellStep);
     return proposedAgain;
 }
 

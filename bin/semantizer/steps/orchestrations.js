@@ -12,30 +12,30 @@ function readClassTables(answeredClassTables, columnsByTable, previousStepViews)
         addClassTables(classTables, getDecidedClassLabel(stepEntry.entry, stepEntry.stepView), stepEntry.entry.tables || []);
     });
     (Array.isArray(answeredClassTables) ? answeredClassTables : []).forEach(function (answeredClassTable) {
-        const found = stepEntries.find((stepEntry) => findByLabel([stepEntry.entry], readText(answeredClassTable?.class)));
-        if (!found) {
+        const answeredStepEntry = stepEntries.find((stepEntry) => findByLabel([stepEntry.entry], readText(answeredClassTable?.class)));
+        if (!answeredStepEntry) {
             return;
         }
-        const classLabel = getDecidedClassLabel(found.entry, found.stepView);
+        const classLabel = getDecidedClassLabel(answeredStepEntry.entry, answeredStepEntry.stepView);
         addClassTables(classTables, classLabel, readAnsweredTables(answeredClassTable.tables, columnsByTable));
     });
     return classTables;
 }
 
 // the tables and columns carrying each class of step 3: an explicit one keeps the existing tables, one listed for a class
-// of steps 1 and 2 included; a table two associations claim goes to neither and is named in contestedTables; an implicit
+// of steps 1 and 2 included; a table two orchestration classes claim goes to neither and is named in contestedTables; an implicit
 // one keeps the columns of a table of a class. A class carried by nothing stays, marked hasNoData, with no relation
 function attachOrchestrationSupports(orchestrationClasses, answeredOrchestrations, columnsByTable, classTables) {
     const tablesHeldByClasses = new Set();
-    Object.values(classTables).forEach(function (classTablesOfSource) {
-        classTablesOfSource.forEach((table) => tablesHeldByClasses.add(table));
+    Object.values(classTables).forEach(function (tablesOfClass) {
+        tablesOfClass.forEach((table) => tablesHeldByClasses.add(table));
     });
-    const writtenTablesByOrchestration = {};
+    const existingTablesByOrchestration = {};
     const claimCountByTable = {};
     orchestrationClasses.forEach(function (orchestrationClass) {
         const answeredOrchestration = answeredOrchestrations.find((candidateOrchestration) => readText(candidateOrchestration?.label).toLowerCase() == orchestrationClass.label.toLowerCase());
         const existingTables = readAnsweredTables(answeredOrchestration?.tables, columnsByTable);
-        writtenTablesByOrchestration[orchestrationClass.label] = existingTables;
+        existingTablesByOrchestration[orchestrationClass.label] = existingTables;
         existingTables.forEach((tableName) => (claimCountByTable[tableName] = (claimCountByTable[tableName] || 0) + 1));
         const writtenColumns = Array.isArray(answeredOrchestration?.columns) ? answeredOrchestration.columns : [];
         const columns = [];
@@ -53,7 +53,7 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
         orchestrationClass.joins = joins.filter(Boolean);
     });
     orchestrationClasses.forEach(function (orchestrationClass) {
-        const existingTables = writtenTablesByOrchestration[orchestrationClass.label];
+        const existingTables = existingTablesByOrchestration[orchestrationClass.label];
         const tables = existingTables.filter((tableName) => claimCountByTable[tableName] == 1);
         const contestedTables = existingTables.filter((tableName) => claimCountByTable[tableName] > 1);
         if (tables.length > 0) {
@@ -72,7 +72,7 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
     });
 }
 
-// the tables of the classes of steps 1 and 2 and the supports of the associations, from the rest of the answer
+// the tables of the classes of steps 1 and 2 and the supports of the orchestration classes, from the rest of the answer
 function completeOrchestrationProposal(answer, stepProposal, previousStepViews, columnsByTable) {
     const classTables = readClassTables(answer?.classTables, columnsByTable, previousStepViews);
     const answeredOrchestrations = Array.isArray(answer?.orchestrationClasses) ? answer.orchestrationClasses : [];

@@ -190,9 +190,9 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         } else if (changeName == "add_relation_property_option") {
             const relation = findProposedRelation(stepView, readText(changeInput.relation));
             const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-            const allowed =
+            const allowedAssumption =
                 relation && propertyIri ? await readAllowedAssumption(semantizerState, relation, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
-            changed = allowed.error ? allowed : changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowed.assumptions);
+            changed = allowedAssumption.error ? allowedAssumption : changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowedAssumption.assumptions);
         } else if (changedProposalKind == "relations") {
             changed = changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, []);
         } else if (changedProposalKind == "mapping") {

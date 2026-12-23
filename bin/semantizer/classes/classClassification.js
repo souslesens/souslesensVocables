@@ -14,7 +14,7 @@ import {
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { findByLabel, getStepItems, getNextId, getIds, isUserMade, findParentOption, getUserId, assignIds } from "../semantizerState.js";
-import { findProposalReading, hasClassPerReading, getDefaultReading } from "./classReadings.js";
+import { findEntryReading, hasClassPerReading, getDefaultReading } from "./classReadings.js";
 import { addUserEntry } from "./classStepProposal.js";
 
 const answerHeadingRegex = /^Answer\r?$/m;
@@ -34,33 +34,33 @@ function readProbability(givenValue) {
 }
 
 // probabilities whose total is exactly 100: the first, the most probable, takes what the rounding of the others leaves
-function normalizeProbabilities(weighedItems) {
+function normalizeProbabilities(parentOptions) {
     let probabilityTotal = 0;
-    weighedItems.forEach(function (weighedItem) {
-        probabilityTotal += weighedItem.probability;
+    parentOptions.forEach(function (parentOption) {
+        probabilityTotal += parentOption.probability;
     });
     let othersTotal = 0;
-    weighedItems.forEach(function (weighedItem, itemIndex) {
+    parentOptions.forEach(function (parentOption, optionIndex) {
         // no probability given: the options share it evenly
-        const shareOfTotal = probabilityTotal > 0 ? weighedItem.probability / probabilityTotal : 1 / weighedItems.length;
-        weighedItem.probability = Math.round(shareOfTotal * fullProbability);
-        if (itemIndex > 0) {
-            othersTotal += weighedItem.probability;
+        const shareOfTotal = probabilityTotal > 0 ? parentOption.probability / probabilityTotal : 1 / parentOptions.length;
+        parentOption.probability = Math.round(shareOfTotal * fullProbability);
+        if (optionIndex > 0) {
+            othersTotal += parentOption.probability;
         }
     });
-    weighedItems[0].probability = fullProbability - othersTotal;
+    parentOptions[0].probability = fullProbability - othersTotal;
 }
 
 // the most probable options, at most 3, their probabilities brought back to a total of 100; an option without probability
 // next to options with one is left out before the choice
-function keepMostProbable(weighedItems) {
-    const hasProbabilities = weighedItems.some((weighedItem) => weighedItem.probability > 0);
-    const probableItems = hasProbabilities ? weighedItems.filter((weighedItem) => weighedItem.probability > 0) : weighedItems;
+function keepMostProbable(parentOptions) {
+    const hasProbabilities = parentOptions.some((parentOption) => parentOption.probability > 0);
+    const probableOptions = hasProbabilities ? parentOptions.filter((parentOption) => parentOption.probability > 0) : parentOptions;
     // the order of the answer is kept between equal probabilities
-    const sortedItems = probableItems.sort((weighedItem1, weighedItem2) => weighedItem2.probability - weighedItem1.probability);
-    const keptItems = sortedItems.slice(0, maxParentOptions);
-    normalizeProbabilities(keptItems);
-    return keptItems;
+    const sortedOptions = probableOptions.sort((parentOption1, parentOption2) => parentOption2.probability - parentOption1.probability);
+    const keptOptions = sortedOptions.slice(0, maxParentOptions);
+    normalizeProbabilities(keptOptions);
+    return keptOptions;
 }
 
 // the imported class written by its label alone, whatever case, when no prefix or IRI was written; null for a label
@@ -229,22 +229,22 @@ function getDeclaredClasses(answer) {
 // { classificationByLabel } of the class of each reading of the entries under the upper ontologies of the source, keyed by
 // classKey, or { error }; decidedClasses [{ label, definition }] are local classes a class may take as superclass; a label
 // the model could not classify after a second turn gets { classKind: "unclassified", reason }
-async function classifyClasses(source, domain, stepItems, decidedClasses, preparedSource, tellStep) {
+async function classifyClasses(source, domain, entries, decidedClasses, preparedSource, tellStep) {
     const classificationPromptText = readSemantizerPrompt("class_classification");
     // the answer section is moved after the ontologies and the classes, which would stand between it and the question
     const answerSectionStart = classificationPromptText.search(answerHeadingRegex);
     if (answerSectionStart == -1) {
         return { error: "the Answer section is missing from class_classification.md" };
     }
-    const classesToClassify = stepItems.map(function (proposalItem) {
-        const readingTexts = proposalItem.readings.map(function (reading) {
+    const classesToClassify = entries.map(function (entry) {
+        const readingTexts = entry.readings.map(function (reading) {
             const rowText = reading.rowIs ? " a row is " + reading.rowIs : "";
             const dataText = reading.inData ? " In the data: " + reading.inData : "";
             const readingText = "\n  - reading " + reading.label + ":" + rowText + dataText;
             return readingText;
         });
-        const readingsText = proposalItem.readings.length > 1 ? readingTexts.join("") : "";
-        return { label: proposalItem.readings[0].classKey, definition: proposalItem.definition + readingsText };
+        const readingsText = entry.readings.length > 1 ? readingTexts.join("") : "";
+        return { label: entry.readings[0].classKey, definition: entry.definition + readingsText };
     });
     const classLines = classesToClassify.map((classToClassify) => "- " + classToClassify.label + ": " + classToClassify.definition);
     const decidedClassLines = decidedClasses.map((decidedClass) => "- " + decidedClass.label + ": " + decidedClass.definition);
@@ -268,11 +268,11 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
     const allLabels = classesToClassify.map((classToClassify) => classToClassify.label);
     const decidedLocalClasses = decidedClasses.map((decidedClass) => ({ id: decidedClass.label, label: decidedClass.label }));
     const declaredClasses = decidedLocalClasses.concat(getDeclaredClasses(classificationAnswer.answer));
-    const firstReading = readClassClassifications(allLabels, classificationAnswer.answer, preparedSource, source, declaredClasses);
-    const refusedLabels = Object.keys(firstReading.refusalByLabel);
-    let correctedReading = { classificationByLabel: {}, refusalByLabel: firstReading.refusalByLabel };
+    const firstClassifications = readClassClassifications(allLabels, classificationAnswer.answer, preparedSource, source, declaredClasses);
+    const refusedLabels = Object.keys(firstClassifications.refusalByLabel);
+    let correctedClassifications = { classificationByLabel: {}, refusalByLabel: firstClassifications.refusalByLabel };
     if (refusedLabels.length > 0) {
-        const refusalTexts = refusedLabels.map((label) => label + ": " + firstReading.refusalByLabel[label]);
+        const refusalTexts = refusedLabels.map((label) => label + ": " + firstClassifications.refusalByLabel[label]);
         const correctionPrompt =
             classificationPrompt +
             "\n# Your first answer\n\n" +
@@ -284,11 +284,11 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
         const correctionAnswer = await askJsonAnswer(correctionPrompt, semantizerModelId, semantizerReasoningEffort);
         if (!correctionAnswer.error) {
             const correctionDeclaredClasses = declaredClasses.concat(getDeclaredClasses(correctionAnswer.answer));
-            correctedReading = readClassClassifications(refusedLabels, correctionAnswer.answer, preparedSource, source, correctionDeclaredClasses);
+            correctedClassifications = readClassClassifications(refusedLabels, correctionAnswer.answer, preparedSource, source, correctionDeclaredClasses);
         }
     }
-    const classificationByLabel = { ...firstReading.classificationByLabel, ...correctedReading.classificationByLabel };
-    const lastRefusals = Object.entries(correctedReading.refusalByLabel);
+    const classificationByLabel = { ...firstClassifications.classificationByLabel, ...correctedClassifications.classificationByLabel };
+    const lastRefusals = Object.entries(correctedClassifications.refusalByLabel);
     lastRefusals.forEach(([label, refusal]) => (classificationByLabel[label] = { classKind: "unclassified", reason: refusal }));
     return { classificationByLabel };
 }
@@ -407,22 +407,22 @@ function removeSuperClassOption(storedEntry, isUserAddition, classKey, removedOp
 // for a user addition
 function changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput) {
     const isWholeEntryChange = wholeEntryChangeNames.includes(changeName);
-    const found = findProposalReading(stepView, changeInput.entry, isWholeEntryChange ? null : changeInput.reading);
-    if (!found.proposalItem) {
-        return { error: found.error };
+    const entryReading = findEntryReading(stepView, changeInput.entry, isWholeEntryChange ? null : changeInput.reading);
+    if (!entryReading.entry) {
+        return { error: entryReading.error };
     }
     // the error of an entry with several readings, when the change names none
-    if (found.error && !isWholeEntryChange) {
-        return { error: found.error };
+    if (entryReading.error && !isWholeEntryChange) {
+        return { error: entryReading.error };
     }
-    const { proposalItem, reading, classification } = found;
-    const isUserAddition = Boolean(proposalItem.isUserAddition);
-    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
+    const { entry, reading, classification } = entryReading;
+    const isUserAddition = Boolean(entry.isUserAddition);
+    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], entry);
     const parentOptions = classification && classification.classKind == "newClass" ? classification.parentOptions : [];
     let summary = null;
     if (changeName == "apply_decision" && changeInput.isLeftToRelations) {
         setChoice(storedEntry, isUserAddition, { readingId: reading.id, superClassId: null, isLeftToRelations: true }, isUserMade(reading));
-        summary = proposalItem.label + " left open until the relations";
+        summary = entry.label + " left open until the relations";
     } else if (changeName == "apply_decision") {
         const chosenParent = changeInput.superClass ? findParentOption(parentOptions, changeInput.superClass) : null;
         if (classification.classKind == "newClass" && !chosenParent) {
@@ -430,7 +430,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             return {
                 error:
                     "name one superclass option of " +
-                    proposalItem.label +
+                    entry.label +
                     ": " +
                     parentLabels.join(", ") +
                     "; another class of the upper ontologies, or a local class, is added first with add_superclass_option",
@@ -440,12 +440,12 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         if (changeInput.isChosenInRelations) {
             retained.isChosenInRelations = true;
         }
-        const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(proposalItem.isClassReplaced);
+        const isUserChoice = isUserMade(reading) || isUserMade(chosenParent) || Boolean(entry.isClassReplaced);
         setChoice(storedEntry, isUserAddition, retained, isUserChoice);
-        summary = proposalItem.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
+        summary = entry.label + " decided" + (chosenParent ? ": subClassOf " + chosenParent.parentLabel : "");
     } else if (changeName == "add_superclass_option") {
         if (classification.classKind != "newClass") {
-            return { error: "the class of " + proposalItem.label + " is " + classification.classKind + ", it takes no superclass option" };
+            return { error: "the class of " + entry.label + " is " + classification.classKind + ", it takes no superclass option" };
         }
         const optionParent = getParentOption(preparedSource, stepView, source, changeInput);
         if (optionParent.error) {
@@ -456,21 +456,21 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         }
         const addedOption = { id: getUserId([parentOptions]), ...optionParent.parentOption };
         addSuperClassOption(storedEntry, isUserAddition, reading.classKey, addedOption);
-        summary = addedOption.parentLabel + " added as a superclass option of " + proposalItem.label;
+        summary = addedOption.parentLabel + " added as a superclass option of " + entry.label;
     } else if (changeName == "remove_superclass_option") {
         const removedParent = findParentOption(parentOptions, changeInput.superClass);
         if (!removedParent) {
-            return { error: "no superclass option " + JSON.stringify(changeInput.superClass) + " for " + proposalItem.label };
+            return { error: "no superclass option " + JSON.stringify(changeInput.superClass) + " for " + entry.label };
         }
         removeSuperClassOption(storedEntry, isUserAddition, reading.classKey, removedParent);
         // a decision on the removed superclass is undone
-        if (proposalItem.decision?.superClassId == removedParent.parentId) {
+        if (entry.decision?.superClassId == removedParent.parentId) {
             clearChoice(storedEntry, isUserAddition);
         }
-        summary = removedParent.parentLabel + " removed from the superclass options of " + proposalItem.label;
+        summary = removedParent.parentLabel + " removed from the superclass options of " + entry.label;
     } else if (changeName == "add_reading") {
         const readingLabel = readText(changeInput.newLabel);
-        if (!readingLabel || findByLabel(proposalItem.readings, readingLabel)) {
+        if (!readingLabel || findByLabel(entry.readings, readingLabel)) {
             return { error: "a new reading needs a label of its own" };
         }
         const newParents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
@@ -478,10 +478,10 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             return { error: newParents.error };
         }
         const newParentOptions = newParents.parentOptions;
-        const isClassPerReading = hasClassPerReading(proposalItem.readings);
-        const classKey = isClassPerReading ? proposalItem.label + ", read as " + readingLabel.toLowerCase() : proposalItem.readings[0].classKey;
+        const isClassPerReading = hasClassPerReading(entry.readings);
+        const classKey = isClassPerReading ? entry.label + ", read as " + readingLabel.toLowerCase() : entry.readings[0].classKey;
         const addedReading = {
-            id: getUserId([proposalItem.readings]),
+            id: getUserId([entry.readings]),
             label: readingLabel,
             rowIs: readText(changeInput.rowIs),
             inData: readText(changeInput.inData),
@@ -492,7 +492,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         const hasOwnClass = isClassPerReading || classification.classKind != "newClass";
         if (hasOwnClass) {
             assignIds(newParentOptions, userIdPrefix);
-            addedReading.classification = { classKind: "newClass", classLabel: proposalItem.label, parentOptions: newParentOptions };
+            addedReading.classification = { classKind: "newClass", classLabel: entry.label, parentOptions: newParentOptions };
         }
         if (isUserAddition) {
             storedEntry.readings.push(addedReading);
@@ -506,7 +506,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             assignIds(addedParentOptions, userIdPrefix, getIds(parentOptions));
             addedParentOptions.forEach((addedParentOption) => addSuperClassOption(storedEntry, isUserAddition, classKey, addedParentOption));
         }
-        summary = "reading " + readingLabel + " added to " + proposalItem.label;
+        summary = "reading " + readingLabel + " added to " + entry.label;
     } else if (changeName == "update_class") {
         const newLabel = readText(changeInput.newLabel);
         const definition = readText(changeInput.definition);
@@ -554,7 +554,7 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             }
         }
         // a superclass decided before no longer belongs to the class
-        if (replacingClassification && replacingClassification.classKind != "newClass" && proposalItem.decision?.readingId == reading.id) {
+        if (replacingClassification && replacingClassification.classKind != "newClass" && entry.decision?.readingId == reading.id) {
             storedEntry.decision.retained.superClassId = null;
         }
         if (definition) {
@@ -577,15 +577,15 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         if (definition) {
             changedTexts.push("definition changed");
         }
-        summary = "class of " + proposalItem.label + ": " + changedTexts.join(", ");
+        summary = "class of " + entry.label + ": " + changedTexts.join(", ");
     } else if (changeName == "undo_decision" && storedEntry.splitFromId) {
         // a class born of a split goes back into the proposal of the class it came from
         const userEntries = semantizer.userAdditions[step];
         userEntries.splice(userEntries.indexOf(storedEntry), 1);
-        summary = "split of " + (proposalItem.splitFrom || "a removed class") + " undone: " + proposalItem.label + " removed";
+        summary = "split of " + (entry.splitFrom || "a removed class") + " undone: " + entry.label + " removed";
     } else if (changeName == "undo_decision") {
-        if (!proposalItem.decision && !proposalItem.isClassReplaced) {
-            return { error: proposalItem.label + " is not decided" };
+        if (!entry.decision && !entry.isClassReplaced) {
+            return { error: entry.label + " is not decided" };
         }
         const classHolders = isUserAddition ? [storedEntry].concat(storedEntry.readings) : [];
         classHolders.forEach(function (classHolder) {
@@ -597,32 +597,32 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
         });
         Object.values(storedEntry.decision?.classEdits || {}).forEach((classEdit) => delete classEdit.classification);
         clearChoice(storedEntry, isUserAddition);
-        summary = "decision on " + proposalItem.label + " undone, back to the classes proposed";
+        summary = "decision on " + entry.label + " undone, back to the classes proposed";
     } else if (changeName == "remove_reading") {
-        if (proposalItem.readings.length == 1) {
-            return { error: proposalItem.label + " has a single reading, remove the entry itself" };
+        if (entry.readings.length == 1) {
+            return { error: entry.label + " has a single reading, remove the entry itself" };
         }
         const userReadings = isUserAddition ? storedEntry.readings : getItemDecision(storedEntry).addedReadings || [];
         removeItem(userReadings, reading.id, function () {
             storedEntry.decision.removedReadingIds = (storedEntry.decision.removedReadingIds || []).concat([reading.id]);
         });
-        if (proposalItem.decision?.readingId == reading.id) {
+        if (entry.decision?.readingId == reading.id) {
             clearChoice(storedEntry, isUserAddition);
         }
-        summary = "reading " + reading.label + " removed from " + proposalItem.label;
+        summary = "reading " + reading.label + " removed from " + entry.label;
     } else if (changeName == "remove_entry") {
         removeItem(semantizer.userAdditions[step] || [], storedEntry.id, function () {
             clearChoice(storedEntry, false);
             getItemDecision(storedEntry).status = "deleted";
         });
-        summary = proposalItem.label + " removed from the proposals";
+        summary = entry.label + " removed from the proposals";
     } else if (changeName == "split_entry") {
         const split = classification?.split;
         if (!split) {
-            return { error: "no second class is proposed for " + proposalItem.label };
+            return { error: "no second class is proposed for " + entry.label };
         }
-        if (proposalItem.decision) {
-            return { error: proposalItem.label + " is decided, undo the decision before splitting it" };
+        if (entry.decision) {
+            return { error: entry.label + " is decided, undo the decision before splitting it" };
         }
         if (findByLabel(getStepItems(stepView), split.newLabel)) {
             return { error: split.newLabel + " is already an entry" };
@@ -634,17 +634,17 @@ function changeProposalEntry(preparedSource, semantizer, step, stepView, source,
             label: split.newLabel,
             definition: split.definition,
             reason: split.reason,
-            evidence: proposalItem.evidence,
-            splitFromId: proposalItem.id,
+            evidence: entry.evidence,
+            splitFromId: entry.id,
             readings: [splitReading],
             classification: { classKind: "newClass", classLabel: split.newLabel, parentOptions: [splitParentOption] },
             decision: { retained: { readingId: splitReading.id, superClassId: splitParentOption.parentId } },
         });
-        summary = proposalItem.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.parentOption.parentLabel;
+        summary = entry.label + " split: " + split.newLabel + " added over the same rows, subClassOf " + split.parentOption.parentLabel;
     } else {
         return { error: "unknown change " + changeName };
     }
-    return { summary, entryLabel: proposalItem.label };
+    return { summary, entryLabel: entry.label };
 }
 
 export { classifyClasses, readParentOptions, addLocalClass, changeProposalEntry };

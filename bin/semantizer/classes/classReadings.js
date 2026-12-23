@@ -12,8 +12,8 @@ const exampleRowLimit = 3;
 const maxReadingQueries = 6;
 
 // the one reading of an entry whose data leave nothing open: its class keeps its label and definition
-function getDefaultReading(classStepEntry) {
-    const defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: classStepEntry.definition, classKey: classStepEntry.label };
+function getDefaultReading(entry) {
+    const defaultReading = { label: "", rowIs: "", inData: "", askBusiness: "", definition: entry.definition, classKey: entry.label };
     return defaultReading;
 }
 
@@ -26,7 +26,7 @@ function hasClassPerReading(readings) {
 
 // at most maxReadings readings of one answered entry, null when none holds a definition; the readings share the class of
 // the entry: the superclass chosen settles what a row denotes
-function readReadings(answeredEntry, classStepEntry) {
+function readReadings(answeredEntry, entry) {
     const answeredReadings = Array.isArray(answeredEntry?.readings) ? answeredEntry.readings : [];
     const definedReadings = answeredReadings.filter((answeredReading) => answeredReading && readText(answeredReading.label) && readText(answeredReading.definition));
     const keptReadings = definedReadings.slice(0, maxReadings);
@@ -42,7 +42,7 @@ function readReadings(answeredEntry, classStepEntry) {
             exampleQueryNumber: Number(answeredReading.exampleQuery) || null,
             askBusiness: readText(answeredReading.askBusiness),
             definition: readText(answeredReading.definition),
-            classKey: classStepEntry.label,
+            classKey: entry.label,
         };
     });
     return readings;
@@ -50,15 +50,15 @@ function readReadings(answeredEntry, classStepEntry) {
 
 // the readings of what a row denotes, each class tested by the model with queries of its own before it answers, all the
 // classes at once; an entry without data read, or that the model leaves without a reading, keeps one reading
-async function layOutReadings(stepItems, domain, connection, clientDriver, tellStep) {
-    const evidencedEntries = stepItems.filter((proposalItem) => proposalItem.evidence && !proposalItem.evidence.error);
+async function layOutReadings(entries, domain, connection, clientDriver, tellStep) {
+    const evidencedEntries = entries.filter((entry) => entry.evidence && !entry.evidence.error);
     tellStep("the model tests what a row denotes for " + evidencedEntries.length + " classes with queries of its own, a few minutes");
-    const answeredEntries = await Promise.all(evidencedEntries.map((proposalItem) => testEntryReadings(proposalItem, domain, connection, clientDriver)));
-    evidencedEntries.forEach(function (proposalItem, entryIndex) {
+    const answeredEntries = await Promise.all(evidencedEntries.map((entry) => testEntryReadings(entry, domain, connection, clientDriver)));
+    evidencedEntries.forEach(function (entry, entryIndex) {
         const testedEntry = answeredEntries[entryIndex];
-        proposalItem.readings = readReadings(testedEntry.answer, proposalItem);
+        entry.readings = readReadings(testedEntry.answer, entry);
         // the example of a reading: rows of a query the model ran and saw, never a query written blind
-        (proposalItem.readings || []).forEach(function (reading) {
+        (entry.readings || []).forEach(function (reading) {
             const exampleQuery = testedEntry.queries[reading.exampleQueryNumber - 1];
             if (exampleQuery && exampleQuery.rows.length > 0) {
                 reading.example = { purpose: exampleQuery.purpose, columns: exampleQuery.columns, rows: exampleQuery.rows.slice(0, exampleRowLimit) };
@@ -66,17 +66,17 @@ async function layOutReadings(stepItems, domain, connection, clientDriver, tellS
             delete reading.exampleQueryNumber;
         });
     });
-    stepItems.forEach(function (proposalItem) {
-        if (!proposalItem.readings) {
-            proposalItem.readings = [getDefaultReading(proposalItem)];
+    entries.forEach(function (entry) {
+        if (!entry.readings) {
+            entry.readings = [getDefaultReading(entry)];
         }
     });
 }
 
 // { answer, queries } of one class: the model runs at most maxReadingQueries queries, numbered from 1, then answers its
 // readings; an answer the model could not give is null
-async function testEntryReadings(proposalItem, domain, connection, clientDriver) {
-    const readingLabels = (proposalItem.readings || []).map((reading) => reading.label);
+async function testEntryReadings(entry, domain, connection, clientDriver) {
+    const readingLabels = (entry.readings || []).map((reading) => reading.label);
     // an entry read again keeps the labels of its readings, which the decisions of the user name
     const keptReadingsText = readingLabels.some(Boolean) ? "\n\nReadings to keep: " + readingLabels.join("; ") : "";
     const system =
@@ -84,13 +84,13 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n## " +
-        proposalItem.label +
+        entry.label +
         "\n" +
-        proposalItem.definition +
+        entry.definition +
         "\nTables: " +
-        (proposalItem.tables || []).join(", ") +
+        (entry.tables || []).join(", ") +
         "\n" +
-        getEvidenceText(proposalItem.evidence) +
+        getEvidenceText(entry.evidence) +
         keptReadingsText +
         "\n";
     const queries = [];
@@ -98,7 +98,7 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
     try {
         answerText = await runAgentLoop({
             system: system,
-            conversation: [{ role: "user", content: "Test the readings of " + proposalItem.label + " in the data, then answer." }],
+            conversation: [{ role: "user", content: "Test the readings of " + entry.label + " in the data, then answer." }],
             tools: [runSqlTool],
             toolFunctionsByName: {
                 run_sql: async function (toolInput) {
@@ -121,38 +121,38 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
             reasoningEffort: semantizerReasoningEffort,
         });
     } catch (loopError) {
-        console.warn("[semantizer/classReadings] readings of " + proposalItem.label + " not tested by the AI: " + loopError.message);
+        console.warn("[semantizer/classReadings] readings of " + entry.label + " not tested by the AI: " + loopError.message);
     }
     const readAnswer = answerText ? readJsonAnswer(answerText) : { error: "no answer" };
     if (readAnswer.error) {
-        console.warn("[semantizer/classReadings] readings of " + proposalItem.label + " not read: " + readAnswer.error);
+        console.warn("[semantizer/classReadings] readings of " + entry.label + " not read: " + readAnswer.error);
     }
     const testedEntry = { answer: readAnswer.answer || null, queries: queries };
     return testedEntry;
 }
 
-// { proposalItem, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
+// { entry, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
 // what the step holds; an entry with a class per reading needs its reading named
-function findProposalReading(stepView, entryLabel, readingLabel) {
-    const stepItems = getStepItems(stepView);
-    const proposalItem = findByLabel(stepItems, entryLabel);
-    if (!proposalItem) {
-        const entryLabels = stepItems.map((otherEntry) => otherEntry.label);
+function findEntryReading(stepView, entryLabel, readingLabel) {
+    const stepEntries = getStepItems(stepView);
+    const entry = findByLabel(stepEntries, entryLabel);
+    if (!entry) {
+        const entryLabels = stepEntries.map((stepEntry) => stepEntry.label);
         return { error: "no entry " + JSON.stringify(entryLabel) + " in the step, it holds: " + entryLabels.join(", ") };
     }
     let reading = null;
     if (readingLabel) {
         const lowerCaseReadingLabel = String(readingLabel).toLowerCase();
-        reading = proposalItem.readings.find((candidateReading) => candidateReading.label.toLowerCase() == lowerCaseReadingLabel);
-    } else if (!hasClassPerReading(proposalItem.readings)) {
-        reading = proposalItem.readings[0];
+        reading = entry.readings.find((candidateReading) => candidateReading.label.toLowerCase() == lowerCaseReadingLabel);
+    } else if (!hasClassPerReading(entry.readings)) {
+        reading = entry.readings[0];
     }
     if (!reading) {
-        const readingLabels = proposalItem.readings.map((otherReading) => otherReading.label);
-        return { proposalItem, error: "name one reading of " + proposalItem.label + ": " + readingLabels.join(", ") };
+        const readingLabels = entry.readings.map((entryReading) => entryReading.label);
+        return { entry, error: "name one reading of " + entry.label + ": " + readingLabels.join(", ") };
     }
     const classification = stepView.classificationByClass[reading.classKey] || { classKind: "unclassified", reason: "not classified" };
-    return { proposalItem, reading, classification };
+    return { entry, reading, classification };
 }
 
-export { layOutReadings, getDefaultReading, hasClassPerReading, findProposalReading };
+export { layOutReadings, getDefaultReading, hasClassPerReading, findEntryReading };

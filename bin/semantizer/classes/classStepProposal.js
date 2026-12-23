@@ -10,37 +10,37 @@ import { databaseModel } from "../../../model/databases.js";
 import { readTableNames, readAnsweredTables } from "../database/databaseStructure.js";
 
 // the entries the model answered, one per label, with the data of their evidence query read
-async function readProposedItems(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
-    const stepItems = [];
+async function readProposedEntries(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
+    const entries = [];
     for (const answeredEntry of answeredEntries) {
-        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(stepItems, answeredEntry.label)) {
+        if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(entries, answeredEntry.label)) {
             continue;
         }
         const tables = readAnsweredTables(answeredEntry.tables, columnsByTable);
-        const proposalItem = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
+        const entry = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
         // a core reference data names the master data it is about
         if (answeredEntry.aboutMasterData) {
-            proposalItem.aboutMasterData = readText(answeredEntry.aboutMasterData);
+            entry.aboutMasterData = readText(answeredEntry.aboutMasterData);
         }
         const evidenceSql = readText(answeredEntry.evidenceQuery?.sql);
         if (evidenceSql) {
-            tellStep("reading the data showing what a row of " + proposalItem.label + " denotes");
+            tellStep("reading the data showing what a row of " + entry.label + " denotes");
             const evidenceResult = await runReadOnlyQuery(connection, clientDriver, evidenceSql);
-            proposalItem.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
+            entry.evidence = { purpose: readText(answeredEntry.evidenceQuery.purpose), sql: evidenceSql, ...evidenceResult };
         }
-        stepItems.push(proposalItem);
+        entries.push(entry);
     }
-    return stepItems;
+    return entries;
 }
 
 // the text of what an entry may still be: each reading with its class and every superclass option, the next steps keep
 // them all as alternatives
-function describeUndecidedEntry(stepView, classStepEntry) {
-    const readings = classStepEntry.readings || [getDefaultReading(classStepEntry)];
+function describeUndecidedEntry(stepView, entry) {
+    const readings = entry.readings || [getDefaultReading(entry)];
     const readingClassKeys = readings.map((reading) => reading.classKey);
     const classKeys = [...new Set(readingClassKeys)];
     const classTexts = classKeys.map(function (classKey) {
-        const classification = getEntryClassification(classStepEntry, classKey, stepView) || { classKind: "unclassified" };
+        const classification = getEntryClassification(entry, classKey, stepView) || { classKind: "unclassified" };
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
@@ -54,7 +54,7 @@ function describeUndecidedEntry(stepView, classStepEntry) {
         const rowsText = rowTexts.length > 0 ? " (a row is " + rowTexts.join(" Or ") + ")" : "";
         return classText + rowsText;
     });
-    const undecidedLine = "- " + classStepEntry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (classStepEntry.definition || readings[0].definition || "");
+    const undecidedLine = "- " + entry.label + ": not decided yet, " + classTexts.join("; or ") + ". " + (entry.definition || readings[0].definition || "");
     return undecidedLine;
 }
 
@@ -63,24 +63,24 @@ function describeUndecidedEntry(stepView, classStepEntry) {
 function describeDecidedClassStep(stepView) {
     const decidedLines = [];
     const decidedClasses = [];
-    getStepItems(stepView).forEach(function (classStepEntry) {
+    getStepItems(stepView).forEach(function (entry) {
         // left open by the user: the relations settle its superclass
-        if (!classStepEntry.decision || classStepEntry.decision.isLeftToRelations) {
-            decidedLines.push(describeUndecidedEntry(stepView, classStepEntry));
+        if (!entry.decision || entry.decision.isLeftToRelations) {
+            decidedLines.push(describeUndecidedEntry(stepView, entry));
             return;
         }
-        const readings = classStepEntry.readings || [getDefaultReading(classStepEntry)];
-        const reading = getDecidedReading(classStepEntry) || readings[0];
-        const classification = getEntryClassification(classStepEntry, reading.classKey, stepView) || { classKind: "unclassified" };
+        const readings = entry.readings || [getDefaultReading(entry)];
+        const reading = getDecidedReading(entry) || readings[0];
+        const classification = getEntryClassification(entry, reading.classKey, stepView) || { classKind: "unclassified" };
         // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
         const isClassPerReading = hasClassPerReading(readings);
-        let definition = isClassPerReading ? reading.definition : classStepEntry.definition || reading.definition;
+        let definition = isClassPerReading ? reading.definition : entry.definition || reading.definition;
         // a decided entry while unclassified has no class yet
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
         } else if (classification.classKind == "newClass") {
-            const chosenParent = findParentOption(classification.parentOptions, classStepEntry.decision.superClassId);
+            const chosenParent = findParentOption(classification.parentOptions, entry.decision.superClassId);
             classText = "class " + classification.classLabel + (chosenParent ? ", subClassOf " + chosenParent.parentLabel : "");
             if (chosenParent && !isClassPerReading) {
                 definition = chosenParent.definition;
@@ -88,7 +88,7 @@ function describeDecidedClassStep(stepView) {
             decidedClasses.push({ label: classification.classLabel, definition: definition });
         }
         const rowText = isClassPerReading && reading.rowIs ? " A row is " + reading.rowIs : "";
-        decidedLines.push("- " + classStepEntry.label + ": " + classText + ". " + definition + rowText);
+        decidedLines.push("- " + entry.label + ": " + classText + ". " + definition + rowText);
     });
     (stepView.localClasses || []).forEach(function (localClass) {
         decidedClasses.push({ label: localClass.label, definition: localClass.definition });
@@ -126,7 +126,7 @@ async function readClassStepProposal(prompt, modelPhaseText, answeredListName, d
     }
     const answeredList = stepAnswer.answer?.[answeredListName];
     const answeredClasses = Array.isArray(answeredList) ? answeredList : [];
-    const proposedClasses = await readProposedItems(answeredClasses, databaseSchema.connection, clientDriver, databaseSchema.columnsByTable, getProposalPhaseStep(tellStep, 2));
+    const proposedClasses = await readProposedEntries(answeredClasses, databaseSchema.connection, clientDriver, databaseSchema.columnsByTable, getProposalPhaseStep(tellStep, 2));
     const stepProposal = { items: proposedClasses, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     return { answer: stepAnswer.answer, stepProposal: stepProposal };
 }
@@ -155,14 +155,14 @@ function addUserEntry(semantizer, step, userEntry) {
     userEntries.push(userEntry);
 }
 
-// { summary, entryLabel } of a class or an association the user adds, with its tables and its superclass options, or { error }
+// { summary, entryLabel } of a class or an orchestration class the user adds, with its tables and its superclass options, or { error }
 function addEntry(preparedSource, semantizer, step, stepView, source, changeInput, columnsByTable) {
     const label = readText(changeInput.newLabel);
     if (!label) {
         return { error: "a new class needs a label" };
     }
     const lowerCaseLabel = label.toLowerCase();
-    const isClassLabelTaken = getStepItems(stepView).some((proposalItem) => getDecidedClassLabel(proposalItem, stepView).toLowerCase() == lowerCaseLabel);
+    const isClassLabelTaken = getStepItems(stepView).some((entry) => getDecidedClassLabel(entry, stepView).toLowerCase() == lowerCaseLabel);
     if (findByLabel(getStepItems(stepView), label) || isClassLabelTaken) {
         return { error: label + " is already in the step" };
     }
@@ -198,23 +198,23 @@ function addEntry(preparedSource, semantizer, step, stepView, source, changeInpu
 // { summary, entryLabel } of the tables of an entry the user changes, or { error }; a class of steps 1 and 2 takes part
 // in the relations through them
 function changeEntryTables(semantizer, step, stepView, changeInput, columnsByTable) {
-    const proposalItem = findByLabel(getStepItems(stepView), changeInput.entry);
-    if (!proposalItem) {
+    const entry = findByLabel(getStepItems(stepView), changeInput.entry);
+    if (!entry) {
         return { error: "no entry " + JSON.stringify(changeInput.entry) + " in the step" };
     }
     const tableNames = readTableNames(changeInput.tables, columnsByTable);
     if (tableNames.error) {
         return { error: tableNames.error };
     }
-    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
+    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], entry);
     // the first table is the main one, whose key names a row of the class
-    if (proposalItem.isUserAddition) {
+    if (entry.isUserAddition) {
         storedEntry.tables = tableNames.tables;
     } else {
         getItemDecision(storedEntry).tables = tableNames.tables;
     }
-    const summary = "tables of " + proposalItem.label + ": " + (tableNames.tables.join(", ") || "none");
-    return { summary, entryLabel: proposalItem.label };
+    const summary = "tables of " + entry.label + ": " + (tableNames.tables.join(", ") || "none");
+    return { summary, entryLabel: entry.label };
 }
 
-export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal, addUserEntry, addEntry, changeEntryTables };
+export { readProposedEntries, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal, addUserEntry, addEntry, changeEntryTables };

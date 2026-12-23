@@ -80,7 +80,7 @@ async function testEntryReadings(entry, domain, connection, clientDriver) {
     // an entry read again keeps the labels of its readings, which the decisions of the user name
     const keptReadingsText = readingLabels.some(Boolean) ? "\n\nReadings to keep: " + readingLabels.join("; ") : "";
     const system =
-        readSemantizerPrompt("class_readings").split("{maxReadingQueries}").join(String(maxReadingQueries)) +
+        readSemantizerPrompt("class_readings").replaceAll("{maxReadingQueries}", String(maxReadingQueries)) +
         "\n\n# Domain\n\n" +
         domain +
         "\n\n# Class\n\n## " +

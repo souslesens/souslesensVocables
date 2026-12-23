@@ -119,10 +119,9 @@ function getDecidedClassLabel(entry, stepView) {
         return entry.label;
     }
     const classification = getEntryClassification(entry, reading.classKey, stepView);
-    if (!classification) {
-        return entry.label;
-    }
-    return classification.classKind == "newClass" || classification.classKind == "existingClass" ? classification.classLabel : entry.label;
+    const isClassified = classification && (classification.classKind == "newClass" || classification.classKind == "existingClass");
+    const decidedClassLabel = isClassified ? classification.classLabel : entry.label;
+    return decidedClassLabel;
 }
 
 // the class of a classKey with the edits of the user: a class he took instead, or the superclass options he added or
@@ -370,32 +369,34 @@ function getTableOfColumn(tableColumn) {
 // the classes of steps 1 to 3 with the table holding their objects, its main one first as step 3 named it; an implicit
 // orchestration class has no table, its row is the table of its columns. A class several entries take is mapped once
 function getMappedClasses(semantizerState, orchestrationsView) {
-    const mappedClasses = [];
-    const classesWithoutTables = [];
-    const addMappedClass = function (classLabel, tables, rowTable, isImplicit) {
-        if (mappedClasses.some((mappedClass) => mappedClass.classLabel == classLabel)) {
-            return;
-        }
-        if (!rowTable) {
-            classesWithoutTables.push(classLabel);
-            return;
-        }
-        mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: tables.filter((table) => table != rowTable), isImplicit: isImplicit });
-    };
+    const mappedClassList = { mappedClasses: [], classesWithoutTables: [] };
     [semantizerState.masterData, semantizerState.coreReferenceData].forEach(function (stepView) {
         getStepItems(stepView).forEach(function (entry) {
             const classLabel = getDecidedClassLabel(entry, stepView);
             const tables = orchestrationsView.classTables[classLabel] || [];
-            addMappedClass(classLabel, tables, tables[0], false);
+            addMappedClass(mappedClassList, classLabel, tables, tables[0], false);
         });
     });
     orchestrationsView.entries.forEach(function (orchestrationClass) {
         const classLabel = getDecidedClassLabel(orchestrationClass, orchestrationsView);
         const tables = orchestrationClass.tables || [];
         const implicitRowTable = orchestrationClass.columns?.length > 0 ? getTableOfColumn(orchestrationClass.columns[0]) : null;
-        addMappedClass(classLabel, tables, tables[0] || implicitRowTable, tables.length == 0);
+        addMappedClass(mappedClassList, classLabel, tables, tables[0] || implicitRowTable, tables.length == 0);
     });
-    return { mappedClasses, classesWithoutTables };
+    return mappedClassList;
+}
+
+// a class mapped on its row table, once; a class with no row table is named in classesWithoutTables
+function addMappedClass(mappedClassList, classLabel, tables, rowTable, isImplicit) {
+    if (mappedClassList.mappedClasses.some((mappedClass) => mappedClass.classLabel == classLabel)) {
+        return;
+    }
+    if (!rowTable) {
+        mappedClassList.classesWithoutTables.push(classLabel);
+        return;
+    }
+    const otherTables = tables.filter((table) => table != rowTable);
+    mappedClassList.mappedClasses.push({ classLabel: classLabel, table: rowTable, otherTables: otherTables, isImplicit: isImplicit });
 }
 
 // the columns of a class mapping, its own then those the user mapped by hand, with what the data shows of them, the

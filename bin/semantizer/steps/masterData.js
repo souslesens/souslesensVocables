@@ -37,12 +37,13 @@ async function generateMasterDataProposals(source, database, connection, schema,
     }
     const answer = masterDataAnswer.answer || {};
     const answeredMasterData = Array.isArray(answer.masterData) ? answer.masterData : [];
-    const masterData = await readProposedEntries(answeredMasterData, connection, databaseModel.getClientDriver(database.driver), columnsByTable, tellProposalStep);
+    const clientDriver = databaseModel.getClientDriver(database.driver);
+    const masterData = await readProposedEntries(answeredMasterData, connection, clientDriver, columnsByTable, tellProposalStep);
     const masterDataProposal = { domain: readText(answer.domain), items: masterData, classificationByClass: {}, model: semantizerModelId, proposedAt: new Date().toISOString() };
     if (masterData.length == 0) {
         return masterDataProposal;
     }
-    await layOutReadings(masterData, masterDataProposal.domain, connection, databaseModel.getClientDriver(database.driver), tellProposalStep);
+    await layOutReadings(masterData, masterDataProposal.domain, connection, clientDriver, tellProposalStep);
     const classified = await classifyClasses(source, masterDataProposal.domain, masterData, [], preparedSource, tellProposalStep);
     if (classified.error) {
         console.warn("[semantizer/masterData] " + database.database + ": master data not classified by the AI: " + classified.error);

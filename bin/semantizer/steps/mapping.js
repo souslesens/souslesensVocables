@@ -30,26 +30,28 @@ const mappingPhaseCount = 3;
 // orchestration class read in columns of the table; [{ classLabel, via }]
 function getRowResources(mappedClass, mappedClasses, relations) {
     const rowResources = [];
-    const addRowResource = function (classLabel, via) {
-        if (classLabel == mappedClass.classLabel || rowResources.some((rowResource) => rowResource.classLabel == classLabel)) {
-            return;
-        }
-        rowResources.push({ classLabel: classLabel, via: via });
-    };
     mappedClasses.forEach(function (otherClass) {
         if (otherClass.table == mappedClass.table || otherClass.otherTables.includes(mappedClass.table)) {
-            addRowResource(otherClass.classLabel, "read in the same table");
+            addRowResource(rowResources, mappedClass, otherClass.classLabel, "read in the same table");
         }
     });
     relations.forEach(function (relation) {
         if (relation.foreignKey?.table == mappedClass.table && relation.fromClass == mappedClass.classLabel) {
-            addRowResource(relation.toClass, "foreign key " + relation.foreignKey.columns.join(", "));
+            addRowResource(rowResources, mappedClass, relation.toClass, "foreign key " + relation.foreignKey.columns.join(", "));
         }
         if (relation.rowColumns && getTableOfColumn(relation.rowColumns[0]) == mappedClass.table) {
-            addRowResource(relation.fromClass, "association read in " + relation.rowColumns.join(", "));
+            addRowResource(rowResources, mappedClass, relation.fromClass, "association read in " + relation.rowColumns.join(", "));
         }
     });
     return rowResources;
+}
+
+// each class of the row once, the mapped class itself left out
+function addRowResource(rowResources, mappedClass, classLabel, via) {
+    if (classLabel == mappedClass.classLabel || rowResources.some((rowResource) => rowResource.classLabel == classLabel)) {
+        return;
+    }
+    rowResources.push({ classLabel: classLabel, via: via });
 }
 
 // per column of the table, what the data shows of it: { column, type, rowCount, filledCount, distinctCount,
@@ -234,6 +236,7 @@ function readClassMapping(answer, classMapping, columnEvidences, propertyByIri) 
 
 async function proposeClassMapping(classMapping, classAnchorText, domain, columnEvidences, propertiesText, propertyByIri) {
     const rowResourceLines = classMapping.rowResources.map((rowResource) => "- " + rowResource.classLabel + ", " + rowResource.via);
+    const columnTexts = columnEvidences.map(describeColumnEvidence);
     const mappingPrompt =
         readSemantizerPrompt("class_mapping") +
         "\n\n# Domain\n\n" +
@@ -247,7 +250,7 @@ async function proposeClassMapping(classMapping, classAnchorText, domain, column
         "\n\n# Resources of the row\n\n" +
         (rowResourceLines.length > 0 ? rowResourceLines.join("\n") : "none") +
         "\n\n# Columns\n\n" +
-        columnEvidences.map(describeColumnEvidence).join("\n") +
+        columnTexts.join("\n") +
         "\n\n# Properties available\n\n" +
         propertiesText +
         "\n";

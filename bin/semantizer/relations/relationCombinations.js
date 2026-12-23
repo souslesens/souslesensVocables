@@ -101,7 +101,25 @@ function getObjectPropertiesText(modelText) {
             propertiesTextBlocks.push("## " + textBlock.slice(propertiesStart));
         }
     });
-    return propertiesTextBlocks.join("\n");
+    const objectPropertiesText = propertiesTextBlocks.join("\n");
+    return objectPropertiesText;
+}
+
+// { propertySource, property } of the first checked upper ontology holding the property, null when none holds it
+function findUpperOntologyProperty(preparedSource, propertyIri) {
+    const propertySource = propertyIri ? getTermSource(preparedSource, "properties", propertyIri) : null;
+    if (!propertySource) {
+        return null;
+    }
+    const upperOntologyProperty = { propertySource: propertySource, property: preparedSource.ontologyModels[propertySource].properties[propertyIri] };
+    return upperOntologyProperty;
+}
+
+// a property as the relation prompt lists it: its label, then its IRI
+function getPropertyText(preparedSource, propertyIri) {
+    const upperOntologyProperty = findUpperOntologyProperty(preparedSource, propertyIri);
+    const propertyText = (upperOntologyProperty?.property.label || propertyIri) + " <" + propertyIri + ">";
+    return propertyText;
 }
 
 // what each class is under, by class label: anchorTexts its decided superclass, or every superclass it may still take;
@@ -287,9 +305,8 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, combi
         const optionCountByAssumption = {};
         (Array.isArray(answeredRelation.options) ? answeredRelation.options : []).forEach(function (option) {
             const propertyIri = getTermIri(readText(option.property), preparedSource.modelPrefixes);
-            const propertySource = propertyIri ? getTermSource(preparedSource, "properties", propertyIri) : null;
-            const property = propertySource ? preparedSource.ontologyModels[propertySource].properties[propertyIri] : null;
-            if (!propertySource || !property) {
+            const upperOntologyProperty = findUpperOntologyProperty(preparedSource, propertyIri);
+            if (!upperOntologyProperty) {
                 return;
             }
             const combination = combinationsByRelation[relationIndex][Number(option.combination) - 1];
@@ -307,8 +324,8 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, combi
             }
             const propertyOption = {
                 propertyIri: propertyIri,
-                propertyLabel: property.label || propertyIri,
-                propertySource: propertySource,
+                propertyLabel: upperOntologyProperty.property.label || propertyIri,
+                propertySource: upperOntologyProperty.propertySource,
                 reason: readText(option.reason),
                 probability: readPercentage(option.probability),
                 inverse: Boolean(option.inverse),
@@ -375,12 +392,6 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
     tellStep("the properties whose domain and range fit each relation are read in the upper ontologies");
     const { combinationsByRelation, allowedByRelation, fittingByRelation } = await readAllowedRelationProperties(relations, classAnchors.upperClassesByClass, preparedSource, source, userContext);
     relations.forEach((relation, relationIndex) => (relation.fittingPropertiesByClassPair = fittingByRelation[relationIndex]));
-    const getPropertyText = function (propertyIri) {
-        const propertySource = getTermSource(preparedSource, "properties", propertyIri);
-        const property = propertySource ? preparedSource.ontologyModels[propertySource].properties[propertyIri] : null;
-        const propertyText = (property?.label || propertyIri) + " <" + propertyIri + ">";
-        return propertyText;
-    };
     const relationLines = relations.map(function (relation, relationIndex) {
         const relationLine =
             "Relation " +
@@ -395,8 +406,8 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
         const anchorLines = [classAnchors.anchorTexts[relation.fromClass], classAnchors.anchorTexts[relation.toClass]].filter(Boolean);
         combinationsByRelation[relationIndex].forEach(function (combination, combinationIndex) {
             const allowedProperties = allowedByRelation[relationIndex][getAssumptionKey(combination.assumptions)];
-            const forwardTexts = Array.from(allowedProperties.forwardProperties).map(getPropertyText);
-            const inverseTexts = Array.from(allowedProperties.inverseProperties).map(getPropertyText);
+            const forwardTexts = Array.from(allowedProperties.forwardProperties).map((propertyIri) => getPropertyText(preparedSource, propertyIri));
+            const inverseTexts = Array.from(allowedProperties.inverseProperties).map((propertyIri) => getPropertyText(preparedSource, propertyIri));
             const combinationText = "combination " + (combinationIndex + 1) + describeAssumptions(combination.assumptions) + ", ";
             anchorLines.push(combinationText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
         });
@@ -595,7 +606,8 @@ function findProposedRelation(relationsView, relationId) {
 // { option } of one of the options of a relation, by the IRI the input names or by the label; null when none
 function findRelationOption(relation, optionReference) {
     const lowerCaseOptionReference = String(optionReference || "").toLowerCase();
-    return relation.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference) || null;
+    const relationOption = relation.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference);
+    return relationOption || null;
 }
 
 // { assumptions } the combination of superclasses the property may carry the relation under, by the domain and range of the
@@ -640,18 +652,19 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
         summary = "relation " + relation.fromClass + " -> " + relation.toClass + " not decided";
     } else if (changeName == "add_relation_property_option") {
         const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
-        const propertySource = propertyIri && getTermSource(preparedSource, "properties", propertyIri);
-        if (!propertySource) {
+        const upperOntologyProperty = findUpperOntologyProperty(preparedSource, propertyIri);
+        if (!upperOntologyProperty) {
             return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
         }
+        const propertyLabel = upperOntologyProperty.property.label;
         if (findRelationOption(relation, propertyIri)) {
-            return { error: preparedSource.ontologyModels[propertySource].properties[propertyIri].label + " is already an option of " + relation.id };
+            return { error: propertyLabel + " is already an option of " + relation.id };
         }
         const addedOption = {
             id: getUserId([relation.propertyOptions]),
             propertyIri: propertyIri,
-            propertyLabel: preparedSource.ontologyModels[propertySource].properties[propertyIri].label,
-            propertySource: propertySource,
+            propertyLabel: propertyLabel,
+            propertySource: upperOntologyProperty.propertySource,
             definition: readText(changeInput.definition),
             probability: readPercentage(changeInput.probability),
             inverse: Boolean(changeInput.inverse),

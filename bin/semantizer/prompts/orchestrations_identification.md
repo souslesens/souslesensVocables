@@ -14,13 +14,13 @@ Orchestration classes
 • An orchestration class is what the business manages that relates the classes given, with data of its own: an event or a process the business does in time (an order, a shipment, a work order, a notification, a production run, a payment, a hiring), or a relationship it manages as a thing of its own (an assignment of a person to a team for a period, a contract between two parties).
 • Each one joins at least two of the classes given: they take part in it, are its inputs or outputs, or are what it relates. Name them in joins, exactly as given.
 • Every date comes from a process, but not every process deserves a class. Name one only when it is central to the business: it relates several of the classes given, or the business plans, follows or records it. Otherwise its date stays a detail of the closest class: a birth date in a staff database is no birth process.
-• A class may be explicit, held by tables: they reference the tables of the classes it joins and carry data of their own, a date, a status, a quantity, an amount. A table whose rows are the orchestrations is one of them even when a class given names it among its tables because one of its columns names that class. Definition and computed tables are not. An order and its lines are one orchestration class: name the base table first, then the detail tables, then the views and copies of it, in tables.
+• A class may be explicit, held by tables: they reference the tables of the classes it joins and carry data of their own, a date, a status, a quantity, an amount. A table whose rows are instances of the orchestration class is one of them even when a class given names it among its tables because one of its columns names that class. Definition and computed tables are not. An order and its lines are one orchestration class: name the base table first, then the detail tables, then the views and copies of it, in tables.
 • A class may be implicit: no table holds it, but columns of a table of a class given carry it, as the hire date and the department of an employee row carry the hiring. Name those columns in columns, as table.column, those of the main table of the class first, and leave tables empty.
 • The user sees only the classes that matter to the business, so keep the few the business runs its work with.
 • Label each one as a class, by the business, in the singular: Order, not ORDERS_TABLE.
 
 Evidence query
-• What one row of an orchestration table denotes is often not what its name says: a single orchestration, one line of it, a state or a version of it. It decides how the ontology classifies the class, and the schema rarely settles it.
+• What one row of an orchestration table denotes is often not what its name says: a single instance, one line of it, a state or a version of it. It decides how the ontology classifies the class, and the schema rarely settles it.
 • When the schema leaves it open, give the entity an evidence query that reads the data showing it: how many rows point at the same row of a class given, how many rows share a value, the quantities they count.
 {prompt:evidence_query}
 

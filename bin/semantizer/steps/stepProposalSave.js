@@ -56,7 +56,7 @@ function recomputeRelations(semantizer, schema) {
     }
     const semantizerState = getSemantizerState(semantizer);
     const classIds = getClassIds(semantizerState);
-    const computedRelations = computeRelations(schema, semantizerState, semantizerState.orchestrations);
+    const computedRelations = computeRelations(schema, semantizerState);
     const storedComputedRelations = computedRelations.map((computedRelation) => toStoredRelation(computedRelation, classIds));
     const relationByIdentity = {};
     relationsProposal.items.forEach((relation) => (relationByIdentity[getRelationIdentityKey(relation)] = relation));

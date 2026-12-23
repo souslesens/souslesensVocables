@@ -16,7 +16,7 @@ async function generateRelationProposals(source, databaseId, userInfo, userSourc
     const { semantizerState, preparedSource, databaseSchema } = stepInputs;
     const schema = databaseSchema.schema;
     const classStepViewList = getClassStepViewList(semantizerState);
-    const relations = computeRelations(schema, semantizerState, semantizerState.orchestrations);
+    const relations = computeRelations(schema, semantizerState);
     const userContext = { user: userInfo, userSources: userSources };
     const propertiesError = await proposeRelationProperties(relations, describeClassAnchors(classStepViewList, true), semantizerState.masterData.domain, preparedSource, source, userContext, tellStep);
     if (propertiesError) {

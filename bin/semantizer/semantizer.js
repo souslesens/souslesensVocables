@@ -2,11 +2,21 @@ import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
-import { hasProposedKeys, getSemantizerState } from "./semantizerState.js";
+import { hasProposedKeys, getSemantizerState, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "./semantizerState.js";
 import { getDatabaseAnalysis, analysesByDatabaseId } from "./database/databaseAnalysis.js";
+import { readText } from "../AI/llm/modelAnswer.js";
+import { getPreparedSource } from "../AI/sourcePreparation.js";
+import { readDatabaseSchema } from "../AI/databaseReading/databaseSchema.js";
+import { getTermIri } from "../AI/ontologyText/ontologyModelReading.js";
+import { changeProposalMapping } from "./steps/mapping.js";
+import { getRelationClassLabels, addRelation } from "./relations/relationJoins.js";
+import { findProposedRelation, readAllowedAssumption, changeProposalRelation, getRelationsToProposeAgain, proposeRelationsAgain } from "./relations/relationCombinations.js";
+import { addLocalClass, changeProposalEntry } from "./classes/classClassification.js";
+import { addEntry, changeEntryTables } from "./classes/classStepProposal.js";
+import { recomputeRelations } from "./steps/stepProposalSave.js";
 
-// the semantizer of a database and its steps: their lists, the model and the prompts they ask, and the semantizer stored
-// in the mapping (see docs/docs/developpement/codedoc/semantizer.md)
+// the semantizer of a database and its steps: their lists, the model and the prompts they ask, the semantizer stored in
+// the mapping and every change of it (see docs/docs/developpement/codedoc/semantizer.md)
 
 // the steps by their key in aiProposals, userAdditions and the decided view, in their order
 const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"];
@@ -97,8 +107,202 @@ async function readSemantizerState(source, databaseId) {
     return semantizerState;
 }
 
+// every change of a proposal, from a card or from the chat: changeProposal hands it to the file of its domain, which
+// writes it on the stored item with the helpers after it
+
+// the changes of each kind of proposal: the entries of steps 1 to 3, the relations of step 4, the class mappings of step 6
+const changeNamesByKind = {
+    entries: [
+        "apply_decision",
+        "undo_decision",
+        "add_superclass_option",
+        "remove_superclass_option",
+        "update_class",
+        "add_reading",
+        "remove_reading",
+        "remove_entry",
+        "add_local_class",
+        "add_entry",
+        "set_entry_tables",
+        "split_entry",
+    ],
+    relations: ["apply_relation_decision", "undo_relation_decision", "add_relation_property_option", "remove_relation_property_option", "remove_relation", "add_relation"],
+    mapping: ["apply_class_mapping", "undo_class_mapping"],
+};
+// the changes reading the tables of the database
+const databaseChangeNames = ["add_entry", "set_entry_tables", "add_relation"];
+
+// the changes made to the proposal of a workflow step when the user asks, an entry changed, a relation changed, or
+// a local class added, logged with what the user asked, the rationale of the model and the queries it read before, so
+// that the next steps and the chat read why each choice was made; { summary, step, semantizerState } once written in
+// the mapping, or { error }.
+// userContext { user, userSources, clientSocketId } opens the database for the changes reading its tables, clientSocketId
+// told when the relations of a decided class are proposed again
+async function changeProposal(source, databaseId, changeName, changeInput, chatEvidence, userContext) {
+    const rationale = readText(changeInput.rationale);
+    if (!rationale) {
+        return { error: "give the rationale of the change" };
+    }
+    const step = changeInput.step;
+    if (!proposalSteps.includes(step)) {
+        return { error: "name the step of the proposal to change, one of " + proposalSteps.join(", ") };
+    }
+    // an unknown change is told by the entry changes
+    const proposalKinds = Object.keys(changeNamesByKind);
+    const changedProposalKind = proposalKinds.find((proposalKind) => changeNamesByKind[proposalKind].includes(changeName)) || "entries";
+    const stepProposalKind = step == "relations" || step == "mapping" ? step : "entries";
+    if (changedProposalKind != stepProposalKind) {
+        const changedTexts = { entries: "the entries of steps 1 to 3", relations: "the relations of step 4", mapping: "the class mappings of step 6" };
+        const wrongStepError = changeName + " changes " + changedTexts[changedProposalKind] + ", not the " + step;
+        return { error: wrongStepError };
+    }
+    const prepared = await getPreparedSource(source);
+    if (prepared.error) {
+        return { error: prepared.error };
+    }
+    const preparedSource = prepared.preparedSource;
+    const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
+    const appliedChange = await changeMappingSemantizer(source, databaseId, async function (semantizer) {
+        const semantizerState = getSemantizerState(semantizer);
+        const stepView = semantizerState?.[step];
+        if (!stepView) {
+            return { error: "no " + step + " proposal for this database yet" };
+        }
+        const newLabel = readText(changeInput.newLabel);
+        if (changeName == "update_class" && newLabel) {
+            const renamedEntry = findByLabel(getStepItems(stepView), changeInput.entry);
+            const ownClassLabel = renamedEntry ? getDecidedClassLabel(renamedEntry, stepView).toLowerCase() : null;
+            const heldClassLabel = getRelationClassLabels(semantizerState)[newLabel.toLowerCase()];
+            if (heldClassLabel && heldClassLabel.toLowerCase() != ownClassLabel) {
+                return { error: heldClassLabel + " is already the class of another entry, give another label" };
+            }
+        }
+        let changed = null;
+        if (changeName == "add_relation") {
+            changed = await addRelation(semantizer, semantizerState, changeInput, databaseSchema);
+        } else if (changeName == "add_relation_property_option") {
+            const relation = findProposedRelation(stepView, readText(changeInput.relation));
+            const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
+            const allowed =
+                relation && propertyIri ? await readAllowedAssumption(semantizerState, relation, propertyIri, Boolean(changeInput.inverse), preparedSource, source, userContext) : { assumptions: [] };
+            changed = allowed.error ? allowed : changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowed.assumptions);
+        } else if (changedProposalKind == "relations") {
+            changed = changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, []);
+        } else if (changedProposalKind == "mapping") {
+            changed = await changeProposalMapping(semantizer, stepView, changeName, changeInput, preparedSource, userContext);
+        } else if (changeName == "add_local_class") {
+            // a local class belongs to the ontology, to no entry of the step
+            changed = addLocalClass(preparedSource, semantizer, step, stepView, source, changeInput);
+        } else if (changeName == "add_entry") {
+            changed = addEntry(preparedSource, semantizer, step, stepView, source, changeInput, databaseSchema.columnsByTable);
+        } else if (changeName == "set_entry_tables") {
+            changed = changeEntryTables(semantizer, step, stepView, changeInput, databaseSchema.columnsByTable);
+        } else {
+            changed = changeProposalEntry(preparedSource, semantizer, step, stepView, source, changeName, changeInput);
+        }
+        if (changed.error) {
+            return { error: changed.error };
+        }
+        let decidedClassLabel = null;
+        let relationIdsToProposeAgain = [];
+        if (changeName == "apply_decision" && !changeInput.isLeftToRelations) {
+            const changedSemantizerState = getSemantizerState(semantizer);
+            const changedStepView = changedSemantizerState[step];
+            const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
+            decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
+            relationIdsToProposeAgain = decidedClassLabel ? getIds(getRelationsToProposeAgain(changedSemantizerState, decidedClassLabel)) : [];
+            if (relationIdsToProposeAgain.length > 0) {
+                changed.summary += "; the AI proposes again the " + relationIdsToProposeAgain.length + " relations of " + decidedClassLabel + " proposed under other superclasses";
+            }
+        }
+        const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
+        if (isTablesChange && semantizer.aiProposals.relations && semantizer.aiProposals.orchestrations) {
+            changed.summary += "; " + recomputeRelations(semantizer, databaseSchema.schema).relationsText;
+        }
+        semantizer.changeLog.push({
+            step: step,
+            change: changeName,
+            entry: changed.entryLabel,
+            summary: changed.summary,
+            userRequest: chatEvidence.userRequest,
+            rationale: rationale,
+            queries: chatEvidence.queries,
+            at: new Date().toISOString(),
+        });
+        return { summary: changed.summary, semantizerState: getSemantizerState(semantizer), decidedClassLabel, relationIdsToProposeAgain };
+    });
+    if (appliedChange.error) {
+        return { error: appliedChange.error };
+    }
+    // not awaited: the decision answers at once, the page is told on its socket
+    if (appliedChange.relationIdsToProposeAgain.length > 0) {
+        proposeRelationsAgain(source, databaseId, appliedChange.decidedClassLabel, appliedChange.relationIdsToProposeAgain, userContext);
+    }
+    return { summary: appliedChange.summary, step, semantizerState: appliedChange.semantizerState };
+}
+
+// a list of userAdditions, made on its first item
+function getUserAdditionList(semantizer, listName) {
+    if (!semantizer.userAdditions[listName]) {
+        semantizer.userAdditions[listName] = [];
+    }
+    return semantizer.userAdditions[listName];
+}
+
+// the item of the AI or the user addition a view entry or relation comes from, as stored
+function findStoredItem(proposedItems, userItems, viewItem) {
+    const storedItems = viewItem.isUserAddition ? userItems || [] : proposedItems;
+    const storedItem = storedItems.find((candidateItem) => candidateItem.id == viewItem.id);
+    return storedItem;
+}
+
+// the decision of an item of the AI, made on its first change
+function getItemDecision(proposedItem) {
+    if (!proposedItem.decision) {
+        proposedItem.decision = {};
+    }
+    return proposedItem.decision;
+}
+
+// what the user chose for an entry or a relation: on an item of the AI with its status, replaced when what is chosen is his
+function setChoice(storedItem, isUserAddition, retained, isUserChoice) {
+    if (isUserAddition) {
+        storedItem.decision = { retained: retained };
+        return;
+    }
+    const decision = getItemDecision(storedItem);
+    decision.status = isUserChoice ? "replaced" : "retained";
+    decision.retained = retained;
+}
+
+function clearChoice(storedItem, isUserAddition) {
+    if (isUserAddition) {
+        storedItem.decision = { retained: null };
+        return;
+    }
+    if (!storedItem.decision) {
+        return;
+    }
+    delete storedItem.decision.status;
+    delete storedItem.decision.retained;
+    // no decision left is a pending item, as one never decided
+    if (Object.keys(storedItem.decision).length == 0) {
+        delete storedItem.decision;
+    }
+}
+
+// an item the user made leaves its list; one of the AI, found in no list of the user, stays in the proposal and
+// markRemoved marks it in its decision
+function removeItem(userItems, removedItemId, markRemoved) {
+    const userItem = userItems.find((candidateItem) => candidateItem.id == removedItemId);
+    if (!userItem) {
+        markRemoved();
+        return;
+    }
+    userItems.splice(userItems.indexOf(userItem), 1);
+}
+
 export {
-    proposalSteps,
     classSteps,
     classIdPrefixByStep,
     userIdPrefix,
@@ -110,4 +314,12 @@ export {
     readSemantizerState,
     writeMappingSemantizer,
     changeMappingSemantizer,
+    getUserAdditionList,
+    findStoredItem,
+    getItemDecision,
+    setChoice,
+    clearChoice,
+    removeItem,
+    changeNamesByKind,
+    changeProposal,
 };

@@ -6,7 +6,7 @@ import { getSemantizerState } from "../../../../bin/semantizer/semantizerState.j
 import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 import { semantizerConversationKind } from "../../../../bin/semantizer/chat/semantizerChat.js";
 import { prepareSource } from "../../../../bin/AI/sourcePreparation.js";
-import { changeProposal } from "../../../../bin/semantizer/changes/commonChanges.js";
+import { changeProposal } from "../../../../bin/semantizer/semantizer.js";
 import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {

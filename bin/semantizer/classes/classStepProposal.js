@@ -1,12 +1,13 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
-import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerState.js";
+import { findByLabel, getStepItems, getDecidedReading, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
 import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
-import { classifyClasses } from "./classClassification.js";
-import { semantizerModelId, semantizerReasoningEffort } from "../semantizer.js";
+import { classifyClasses, readParentOptions } from "./classClassification.js";
+import { semantizerModelId, semantizerReasoningEffort, userIdPrefix, classIdPrefixByStep, getUserAdditionList, findStoredItem, getItemDecision } from "../semantizer.js";
 import { saveStepProposedAgain } from "../steps/stepProposalSave.js";
 import { databaseModel } from "../../../model/databases.js";
+import { readTableNames } from "../database/databaseStructure.js";
 
 // the entries the model answered, one per label, with the data of their evidence query read
 // the tables of an entry are those the model named that exist, exactly as the description names them
@@ -150,4 +151,73 @@ async function classifyClassStepProposal(step, stepProposal, domain, decidedClas
     return proposedAgain;
 }
 
-export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal };
+// a class the user adds to a step, after those of the AI, with the next id of his classes of the step
+function addUserEntry(semantizer, step, userEntry) {
+    const userEntries = getUserAdditionList(semantizer, step);
+    userEntry.id = getNextId(userIdPrefix + classIdPrefixByStep[step], getIds(userEntries));
+    userEntries.push(userEntry);
+}
+
+// { summary, entryLabel } of a class or an association the user adds, with its tables and its superclass options, or { error }
+function addEntry(preparedSource, semantizer, step, stepView, source, changeInput, columnsByTable) {
+    const label = readText(changeInput.newLabel);
+    if (!label) {
+        return { error: "a new class needs a label" };
+    }
+    const lowerCaseLabel = label.toLowerCase();
+    const isClassLabelTaken = getStepItems(stepView).some((proposalItem) => getDecidedClassLabel(proposalItem, stepView).toLowerCase() == lowerCaseLabel);
+    if (findByLabel(getStepItems(stepView), label) || isClassLabelTaken) {
+        return { error: label + " is already in the step" };
+    }
+    const tableNames = readTableNames(changeInput.tables, columnsByTable);
+    if (tableNames.error) {
+        return { error: tableNames.error };
+    }
+    const parents = readParentOptions(preparedSource, stepView, source, changeInput.superClassOptions);
+    if (parents.error) {
+        return { error: parents.error };
+    }
+    const parentOptions = parents.parentOptions;
+    assignIds(parentOptions, userIdPrefix);
+    const definition = readText(changeInput.definition);
+    const addedEntry = {
+        label: label,
+        definition: definition,
+        reason: readText(changeInput.rationale),
+        readings: [{ id: "r1", ...getDefaultReading({ label: label, definition: definition }) }],
+        classification: { classKind: "newClass", classLabel: label, parentOptions: parentOptions },
+        decision: { retained: null },
+    };
+    // without tables, those step 3 names for it
+    if (tableNames.tables.length > 0) {
+        addedEntry.tables = tableNames.tables;
+    }
+    addUserEntry(semantizer, step, addedEntry);
+    const tablesText = tableNames.tables.length > 0 ? ", on " + tableNames.tables.join(", ") : "";
+    const summary = label + " added" + tablesText;
+    return { summary, entryLabel: label };
+}
+
+// { summary, entryLabel } of the tables of an entry the user changes, or { error }; a class of steps 1 and 2 takes part
+// in the relations through them
+function changeEntryTables(semantizer, step, stepView, changeInput, columnsByTable) {
+    const proposalItem = findByLabel(getStepItems(stepView), changeInput.entry);
+    if (!proposalItem) {
+        return { error: "no entry " + JSON.stringify(changeInput.entry) + " in the step" };
+    }
+    const tableNames = readTableNames(changeInput.tables, columnsByTable);
+    if (tableNames.error) {
+        return { error: tableNames.error };
+    }
+    const storedEntry = findStoredItem(semantizer.aiProposals[step].items, semantizer.userAdditions[step], proposalItem);
+    // the first table is the main one, whose key names a row of the class
+    if (proposalItem.isUserAddition) {
+        storedEntry.tables = tableNames.tables;
+    } else {
+        getItemDecision(storedEntry).tables = tableNames.tables;
+    }
+    const summary = "tables of " + proposalItem.label + ": " + (tableNames.tables.join(", ") || "none");
+    return { summary, entryLabel: proposalItem.label };
+}
+
+export { readProposedItems, describeDecidedClassStep, getProposalPhaseStep, readClassStepProposal, classifyClassStepProposal, addUserEntry, addEntry, changeEntryTables };

@@ -1,5 +1,9 @@
-import { addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "../database/databaseStructure.js";
-import { getDecidedClassLabel } from "../semantizerState.js";
+import { addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities, readTableNames, readColumnNames } from "../database/databaseStructure.js";
+import { getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, getIds } from "../semantizerState.js";
+import { runReadOnlyQuery } from "../../databases/dbConnector.js";
+import { databaseModel } from "../../../model/databases.js";
+import { readText } from "../../AI/llm/modelAnswer.js";
+import { userIdPrefix, getUserAdditionList } from "../semantizer.js";
 
 // the foreign keys of the schema and of the AI keys, one group per constraint so that a composite key stays one relation
 function getForeignKeyGroups(schema, proposedKeys) {
@@ -241,4 +245,123 @@ function getOptionAssumptions(option) {
     return optionAssumptions;
 }
 
-export { computeRelations, toStoredRelation, toStoredRelationOption, getRelationIdentityKey, describeRelationEvidence, getOptionAssumptions };
+// the distinct key values a relation added by the user is checked on, enough to tell a key from a coincidence within the
+// timeout of an evidence query
+const keyCheckSampleSize = 1000;
+// a double quote inside a quoted Postgres name is written twice
+const doubleQuoteRegex = /"/g;
+
+// the class label of each class of steps 1 to 3, by lower case label, as the relations name them
+function getRelationClassLabels(semantizerState) {
+    const classLabelByLowerCase = {};
+    const classLabels = Object.values(getClassLabels(semantizerState).classLabelById);
+    classLabels.forEach((classLabel) => (classLabelByLowerCase[classLabel.toLowerCase()] = classLabel));
+    return classLabelByLowerCase;
+}
+
+// the whole name quoted, a dot or a space included: knex ?? would split it at a dot
+function quotePostgresName(name) {
+    const quotedName = '"' + name.replace(doubleQuoteRegex, '""') + '"';
+    return quotedName;
+}
+
+// { matchedText } of the distinct values of a foreign key found in the referenced table, on a sample, or { error } when
+// none is; a query the database stops leaves the key unchecked rather than refused
+async function checkForeignKeyInData(databaseSchema, foreignKey) {
+    // one text value per key, a composite key joined by a separator no value is compared with
+    const keyValueTexts = foreignKey.columns.map((column) => quotePostgresName(column) + "::text");
+    const referencedKeyValueTexts = foreignKey.referencedColumns.map((column) => quotePostgresName(column) + "::text");
+    const sql =
+        "SELECT COUNT(*) AS sampled_values, COUNT(referenced.key_value) AS found_values FROM (SELECT DISTINCT " +
+        keyValueTexts.join(" || '|' || ") +
+        " AS key_value FROM " +
+        quotePostgresName(foreignKey.table) +
+        " WHERE " +
+        quotePostgresName(foreignKey.columns[0]) +
+        " IS NOT NULL ORDER BY key_value LIMIT " +
+        keyCheckSampleSize +
+        ") AS keyed LEFT JOIN (SELECT DISTINCT " +
+        referencedKeyValueTexts.join(" || '|' || ") +
+        " AS key_value FROM " +
+        quotePostgresName(foreignKey.referencedTable) +
+        ") AS referenced ON keyed.key_value = referenced.key_value";
+    const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
+    const evidence = await runReadOnlyQuery(databaseSchema.connection, clientDriver, sql);
+    if (evidence.error) {
+        return { matchedText: "not checked in the data: " + evidence.error };
+    }
+    const [sampledValues, foundValues] = evidence.rows[0];
+    if (Number(foundValues) == 0) {
+        return { error: "no value of " + foreignKey.table + "." + foreignKey.columns.join(", ") + " is found in " + foreignKey.referencedTable + ", the key joins nothing" };
+    }
+    const matchedText = foundValues + " of " + sampledValues + " distinct values found in " + foreignKey.referencedTable;
+    return { matchedText };
+}
+
+// { summary, entryLabel } of a relation the user adds between two classes of steps 1 to 3, or { error }: on a foreign key whose
+// values are found in the referenced table, or on a row of a table holding both classes; its property is added after
+async function addRelation(semantizer, semantizerState, changeInput, databaseSchema) {
+    const classLabelByLowerCase = getRelationClassLabels(semantizerState);
+    const fromClass = classLabelByLowerCase[readText(changeInput.fromClass).toLowerCase()];
+    const toClass = classLabelByLowerCase[readText(changeInput.toClass).toLowerCase()];
+    if (!fromClass || !toClass) {
+        return { error: "name two classes of steps 1 to 3: " + Object.values(classLabelByLowerCase).join(", ") };
+    }
+    const columnsByTable = databaseSchema.columnsByTable;
+    const relation = {
+        fromClass: fromClass,
+        toClass: toClass,
+        viaOrchestration: null,
+        foreignKey: null,
+        rowColumns: null,
+        sameRowTable: null,
+        propertyOptions: [],
+        cardinality: "",
+        inverseCardinality: "",
+        reason: readText(changeInput.rationale),
+    };
+    let evidenceText = null;
+    if (readText(changeInput.sameRowTable)) {
+        const rowTable = readTableNames([changeInput.sameRowTable], columnsByTable);
+        if (rowTable.error) {
+            return { error: rowTable.error };
+        }
+        relation.sameRowTable = rowTable.tables[0];
+        evidenceText = "both in one row of " + relation.sameRowTable;
+    } else {
+        const keyTables = readTableNames([changeInput.table, changeInput.referencedTable], columnsByTable);
+        if (keyTables.error) {
+            return { error: keyTables.error };
+        }
+        const [table, referencedTable] = keyTables.tables.length == 2 ? keyTables.tables : [keyTables.tables[0], keyTables.tables[0]];
+        const keyColumns = readColumnNames(table, changeInput.columns, columnsByTable);
+        const referencedColumns = readColumnNames(referencedTable, changeInput.referencedColumns, columnsByTable);
+        const columnsError = keyColumns.error || referencedColumns.error;
+        if (columnsError) {
+            return { error: columnsError };
+        }
+        if (keyColumns.columns.length != referencedColumns.columns.length) {
+            return { error: "the key names as many columns as the referenced columns" };
+        }
+        relation.foreignKey = { table: table, columns: keyColumns.columns, referencedTable: referencedTable, referencedColumns: referencedColumns.columns, foundInData: true };
+        const checked = await checkForeignKeyInData(databaseSchema, relation.foreignKey);
+        if (checked.error) {
+            return { error: checked.error };
+        }
+        evidenceText = table + "." + keyColumns.columns.join(", ") + " matches " + referencedTable + "." + referencedColumns.columns.join(", ") + ", " + checked.matchedText;
+    }
+    const storedRelation = toStoredRelation(relation, getClassIds(semantizerState));
+    const proposedRelations = semantizer.aiProposals.relations.items.filter(isKept);
+    const userRelations = getUserAdditionList(semantizer, "relations");
+    const sameRelation = proposedRelations.concat(userRelations).find((otherRelation) => getRelationIdentityKey(otherRelation) == getRelationIdentityKey(storedRelation));
+    if (sameRelation) {
+        return { error: "the relation " + sameRelation.id + " already joins these classes on this key" };
+    }
+    storedRelation.id = getNextId(userIdPrefix + "l", getIds(userRelations));
+    storedRelation.decision = { retained: null };
+    userRelations.push(storedRelation);
+    const summary = "relation " + fromClass + " -> " + toClass + " added: " + evidenceText;
+    return { summary, entryLabel: storedRelation.id };
+}
+
+export { computeRelations, toStoredRelation, toStoredRelationOption, getRelationIdentityKey, describeRelationEvidence, getOptionAssumptions, getRelationClassLabels, addRelation };

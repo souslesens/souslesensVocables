@@ -1,10 +1,9 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
-import { readSemantizerState, readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizer.js";
+import { readSemantizerState, readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, changeProposal } from "../semantizer.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "../database/databaseStructure.js";
 import { runSqlTool } from "../../AI/databaseReading/sqlEvidence.js";
-import { changeProposal } from "../changes/commonChanges.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { runAgentLoop, getConversationWithRecentToolResults } from "../../AI/agent/agentLoop.js";
 import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders } from "../../AI/agent/readingTools.js";

@@ -1,7 +1,30 @@
 import { getTermSource, getPreparedSource } from "../../AI/sourcePreparation.js";
-import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, changeMappingSemantizer, readSemantizerState } from "../semantizer.js";
+import {
+    readSemantizerPrompt,
+    semantizerModelId,
+    semantizerReasoningEffort,
+    changeMappingSemantizer,
+    readSemantizerState,
+    findStoredItem,
+    setChoice,
+    clearChoice,
+    getItemDecision,
+    removeItem,
+} from "../semantizer.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getSemantizerState, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerState.js";
+import {
+    getStepItems,
+    getDecidedClassLabel,
+    getDecidedReading,
+    findParentOption,
+    getSemantizerState,
+    getClassIds,
+    getIds,
+    assignIds,
+    getClassStepViewList,
+    isUserMade,
+    getUserId,
+} from "../semantizerState.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
 // imported after RemoteCodeRunner, which defines the window global this client module assigns itself to
 import Semantizer_SuperClasses from "../../../public/vocables/modules/tools/semantizer/semantizer_SuperClasses.js";
@@ -549,4 +572,121 @@ function readKeptChosenOption(chosenOption, relation, upperClassesByClass, class
     return { keptOption: storedKeptOption, isFitting };
 }
 
-export { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed, proposeRelationProperties, getRelationsToProposeAgain, proposeRelationsAgain };
+// one relation of the relations step by its id, null when none
+function findProposedRelation(relationsView, relationId) {
+    const proposedRelations = relationsView.relations || [];
+    const relation = proposedRelations.find((proposedRelation) => proposedRelation.id == relationId);
+    return relation || null;
+}
+
+// { option } of one of the options of a relation, by the IRI the input names or by the label; null when none
+function findRelationOption(relation, optionReference) {
+    const lowerCaseOptionReference = String(optionReference || "").toLowerCase();
+    return relation.propertyOptions.find((option) => option.propertyIri == optionReference || String(option.propertyLabel).toLowerCase() == lowerCaseOptionReference) || null;
+}
+
+// { assumptions } the combination of superclasses the property may carry the relation under, by the domain and range of the
+// upper ontologies, empty when the relation touches no undecided class, or { error }: an option the user or the chat adds
+// follows the rule of the model
+async function readAllowedAssumption(semantizerState, relation, propertyIri, isInverse, preparedSource, source, userContext) {
+    const classStepViews = getClassStepViewList(semantizerState);
+    const classAnchors = describeClassAnchors(classStepViews);
+    const { relationAlternatives, allowedByRelation } = await readAllowedRelationProperties([relation], classAnchors.upperClassesByClass, preparedSource, source, userContext);
+    const allowedAlternative = relationAlternatives[0].find((alternative) => isRelationOptionAllowed(allowedByRelation[0], propertyIri, isInverse, alternative.assumptions));
+    if (!allowedAlternative) {
+        const wayText = isInverse ? relation.toClass + " to " + relation.fromClass : relation.fromClass + " to " + relation.toClass;
+        return { error: "the domain and range of " + propertyIri + " do not fit a relation from " + wayText + " under the superclasses of these classes" };
+    }
+    return { assumptions: allowedAlternative.assumptions };
+}
+
+// { summary, entryLabel } of one change on one relation of step 4, or { error }; the relation is found in the view, the change
+// written on the stored relation: in its decision for a relation of the AI, in place for a relation the user added.
+// allowedAssumptions are the superclasses an added option holds under, read by readAllowedAssumption
+function changeProposalRelation(preparedSource, semantizer, semantizerState, changeName, changeInput, allowedAssumptions) {
+    const relationId = readText(changeInput.relation);
+    const relation = relationId ? findProposedRelation(semantizerState.relations, relationId) : null;
+    if (!relation) {
+        return { error: "no relation " + JSON.stringify(relationId) + " in the relations proposals, name its id" };
+    }
+    const isUserAddition = Boolean(relation.isUserAddition);
+    const storedRelation = findStoredItem(semantizer.aiProposals.relations.items, semantizer.userAdditions.relations, relation);
+    let summary = null;
+    if (changeName == "apply_relation_decision") {
+        const option = findRelationOption(relation, changeInput.property);
+        if (!option) {
+            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
+        }
+        setChoice(storedRelation, isUserAddition, { propertyIri: option.propertyIri }, isUserMade(option));
+        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " decided: " + option.propertyLabel;
+    } else if (changeName == "undo_relation_decision") {
+        if (!relation.decision) {
+            return { error: "the relation " + relation.id + " is not decided" };
+        }
+        clearChoice(storedRelation, isUserAddition);
+        summary = "relation " + relation.fromClass + " -> " + relation.toClass + " not decided";
+    } else if (changeName == "add_relation_property_option") {
+        const propertyIri = getTermIri(readText(changeInput.propertyIri), preparedSource.modelPrefixes);
+        const propertySource = propertyIri && getTermSource(preparedSource, "properties", propertyIri);
+        if (!propertySource) {
+            return { error: JSON.stringify(changeInput.propertyIri) + " is no property of the upper ontologies, search them with search_upper_ontologies" };
+        }
+        if (findRelationOption(relation, propertyIri)) {
+            return { error: preparedSource.ontologyModels[propertySource].properties[propertyIri].label + " is already an option of " + relation.id };
+        }
+        const addedOption = {
+            id: getUserId([relation.propertyOptions]),
+            propertyIri: propertyIri,
+            propertyLabel: preparedSource.ontologyModels[propertySource].properties[propertyIri].label,
+            propertySource: propertySource,
+            definition: readText(changeInput.definition),
+            probability: Math.min(100, Math.max(0, Number(changeInput.probability) || 0)),
+            inverse: Boolean(changeInput.inverse),
+        };
+        if (allowedAssumptions.length > 0) {
+            addedOption.assumes = allowedAssumptions;
+        }
+        const storedOption = toStoredRelationOption(addedOption, getClassIds(semantizerState).classIdByLabel);
+        if (isUserAddition) {
+            storedRelation.propertyOptions.push(storedOption);
+        } else {
+            const decision = getItemDecision(storedRelation);
+            decision.addedPropertyOptions = (decision.addedPropertyOptions || []).concat([storedOption]);
+        }
+        const assumptionTexts = allowedAssumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
+        const assumptionText = assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "";
+        summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + assumptionText;
+    } else if (changeName == "remove_relation_property_option") {
+        const removedOption = findRelationOption(relation, changeInput.property);
+        if (!removedOption) {
+            return { error: "no property " + JSON.stringify(changeInput.property) + " among the options of " + relation.id };
+        }
+        const userOptions = isUserAddition ? storedRelation.propertyOptions : getItemDecision(storedRelation).addedPropertyOptions || [];
+        removeItem(userOptions, removedOption.id, function () {
+            storedRelation.decision.removedPropertyOptionIds = (storedRelation.decision.removedPropertyOptionIds || []).concat([removedOption.id]);
+        });
+        if (relation.decision?.propertyIri == removedOption.propertyIri) {
+            clearChoice(storedRelation, isUserAddition);
+        }
+        summary = "property removed from the relation " + relation.id;
+    } else if (changeName == "remove_relation") {
+        // the relations computed again from the tables find one of the AI by its classes and its key, deleted
+        removeItem(semantizer.userAdditions.relations || [], storedRelation.id, function () {
+            clearChoice(storedRelation, false);
+            getItemDecision(storedRelation).status = "deleted";
+        });
+        summary = "relation " + relation.id + " removed";
+    }
+    return { summary, entryLabel: relationId };
+}
+
+export {
+    describeClassAnchors,
+    readAllowedRelationProperties,
+    proposeRelationProperties,
+    getRelationsToProposeAgain,
+    proposeRelationsAgain,
+    findProposedRelation,
+    readAllowedAssumption,
+    changeProposalRelation,
+};

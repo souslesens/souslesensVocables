@@ -3,6 +3,7 @@ import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } fr
 import { readText, readJsonAnswer } from "../../AI/llm/modelAnswer.js";
 import { getEvidenceText, runSqlTool } from "../../AI/databaseReading/sqlEvidence.js";
 import { runAgentLoop } from "../../AI/agent/agentLoop.js";
+import { getStepItems, findByLabel } from "../semantizerState.js";
 
 const maxReadings = 3;
 // the rows a reading shows as its example: a few, read by a person at a glance
@@ -130,4 +131,28 @@ async function testEntryReadings(proposalItem, domain, connection, clientDriver)
     return testedEntry;
 }
 
-export { layOutReadings, getDefaultReading, hasClassPerReading };
+// { proposalItem, reading, classification } of the entry and the reading the chat names in a step view, or { error } naming
+// what the step holds; an entry with a class per reading needs its reading named
+function findProposalReading(stepView, entryLabel, readingLabel) {
+    const stepItems = getStepItems(stepView);
+    const proposalItem = findByLabel(stepItems, entryLabel);
+    if (!proposalItem) {
+        const entryLabels = stepItems.map((otherEntry) => otherEntry.label);
+        return { error: "no entry " + JSON.stringify(entryLabel) + " in the step, it holds: " + entryLabels.join(", ") };
+    }
+    let reading = null;
+    if (readingLabel) {
+        const lowerCaseReadingLabel = String(readingLabel).toLowerCase();
+        reading = proposalItem.readings.find((candidateReading) => candidateReading.label.toLowerCase() == lowerCaseReadingLabel);
+    } else if (!hasClassPerReading(proposalItem.readings)) {
+        reading = proposalItem.readings[0];
+    }
+    if (!reading) {
+        const readingLabels = proposalItem.readings.map((otherReading) => otherReading.label);
+        return { proposalItem, error: "name one reading of " + proposalItem.label + ": " + readingLabels.join(", ") };
+    }
+    const classification = stepView.classificationByClass[reading.classKey] || { classKind: "unclassified", reason: "not classified" };
+    return { proposalItem, reading, classification };
+}
+
+export { layOutReadings, getDefaultReading, hasClassPerReading, findProposalReading };

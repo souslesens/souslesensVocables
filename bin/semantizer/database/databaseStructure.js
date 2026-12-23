@@ -1,5 +1,5 @@
 import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, getEmptySemantizer } from "../semantizer.js";
-import { askJsonAnswer } from "../../AI/llm/modelAnswer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
@@ -463,4 +463,54 @@ function getDeclaredKeyMultiplicities(schema) {
     return multiplicitiesByForeignKey;
 }
 
-export { aiForeignKeyPrefix, addProposedKeysToSchema, describeKeyedDatabase, describeDatabaseForProposals, getDeclaredKeyMultiplicities, readDatabaseSamples, suggestTableGroups, detectDatabaseKeys };
+// { tables } as the database names them, or { error }: a name is taken as written first, then whatever its case when one
+// table alone has it, as EQUI2 and equi2 are two tables
+function readTableNames(tableNames, columnsByTable) {
+    const databaseTables = Object.keys(columnsByTable);
+    const tables = [];
+    for (const tableName of Array.isArray(tableNames) ? tableNames : []) {
+        const writtenTable = readText(tableName);
+        const lowerCaseTable = writtenTable.toLowerCase();
+        const sameCaseTables = databaseTables.filter((databaseTable) => databaseTable.toLowerCase() == lowerCaseTable);
+        const databaseTable = databaseTables.includes(writtenTable) ? writtenTable : sameCaseTables.length == 1 ? sameCaseTables[0] : null;
+        if (!databaseTable) {
+            return { error: "no table " + JSON.stringify(writtenTable) + " in the database" + (sameCaseTables.length > 1 ? ", write one of " + sameCaseTables.join(", ") : "") };
+        }
+        if (!tables.includes(databaseTable)) {
+            tables.push(databaseTable);
+        }
+    }
+    return { tables };
+}
+
+// { columns } of a table as the database names them, or { error }
+function readColumnNames(table, columnNames, columnsByTable) {
+    const tableColumns = (columnsByTable[table] || []).map((tableColumn) => tableColumn.column_name);
+    const columns = [];
+    for (const columnName of Array.isArray(columnNames) ? columnNames : []) {
+        const writtenColumn = readText(columnName);
+        const lowerCaseColumn = writtenColumn.toLowerCase();
+        const databaseColumn = tableColumns.includes(writtenColumn) ? writtenColumn : tableColumns.find((tableColumn) => tableColumn.toLowerCase() == lowerCaseColumn);
+        if (!databaseColumn) {
+            return { error: "no column " + JSON.stringify(writtenColumn) + " in " + table };
+        }
+        columns.push(databaseColumn);
+    }
+    if (columns.length == 0) {
+        return { error: "name the columns of " + table };
+    }
+    return { columns };
+}
+
+export {
+    aiForeignKeyPrefix,
+    addProposedKeysToSchema,
+    describeKeyedDatabase,
+    describeDatabaseForProposals,
+    getDeclaredKeyMultiplicities,
+    readDatabaseSamples,
+    suggestTableGroups,
+    detectDatabaseKeys,
+    readTableNames,
+    readColumnNames,
+};

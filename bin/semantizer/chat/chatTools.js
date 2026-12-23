@@ -1,7 +1,6 @@
-import { changeNamesByKind } from "../changes/commonChanges.js";
 import { getTermSource } from "../../AI/sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerState.js";
-import { readSemantizerState } from "../semantizer.js";
+import { readSemantizerState, changeNamesByKind } from "../semantizer.js";
 import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";

@@ -1,4 +1,4 @@
-import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, classSteps } from "../semantizer.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, classSteps, readPercentage } from "../semantizer.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList, getSemantizerState, getUserId, isUserMade } from "../semantizerState.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
@@ -154,7 +154,7 @@ function readMappingOption(answeredOption, classMapping, columnEvidences, proper
         range: null,
         dateFormat: null,
         detail: readText(answeredOption?.detail),
-        probability: Math.min(100, Math.max(0, Number(answeredOption?.probability) || 0)),
+        probability: readPercentage(answeredOption?.probability),
         problem: null,
     };
     const rowResourceLabels = classMapping.rowResources.map((rowResource) => rowResource.classLabel);

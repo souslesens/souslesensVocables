@@ -3,6 +3,7 @@ import {
     readSemantizerPrompt,
     semantizerModelId,
     semantizerReasoningEffort,
+    readPercentage,
     changeMappingSemantizer,
     readSemantizerState,
     findStoredItem,
@@ -42,6 +43,12 @@ const maxClassesToDecideShown = 5;
 
 const maxParallelPairReadings = 10;
 
+// a pair of classes read for its properties, one way: the key of fittingPropertiesByClassPair, stored with the relations
+function getClassPairKey(fromClass, toClass) {
+    const classPairKey = fromClass + " " + toClass;
+    return classPairKey;
+}
+
 // the properties whose domain or range fit both classes of each { fromClass, toClass }, by "fromClass toClass", read as
 // the plugin checks its restrictions: the source with every ontology it imports, directly or not
 async function readFittingPropertiesByClassPair(source, classPairs, preparedSource, userContext) {
@@ -50,7 +57,7 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
     }
     // two columns or two relations between the same classes read the same pair
     const classPairsByKey = {};
-    classPairs.forEach((classPair) => (classPairsByKey[classPair.fromClass + " " + classPair.toClass] = classPair));
+    classPairs.forEach((classPair) => (classPairsByKey[getClassPairKey(classPair.fromClass, classPair.toClass)] = classPair));
     const classPairKeys = Object.keys(classPairsByKey);
     // a name of its own: the runner keeps a model by source name, and two requests may run at once
     const checkSource = source + "#semantizerRelationProperties" + Date.now() + Math.random();
@@ -189,6 +196,13 @@ function getRelationAlternatives(relation, upperClassesByClass) {
     return relationAlternatives;
 }
 
+// ", if <class> is a <superClass> and ...", empty when the option holds whatever is decided
+function describeAssumptions(assumptions) {
+    const assumptionTexts = assumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
+    const assumptionsText = assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "";
+    return assumptionsText;
+}
+
 function getAssumptionKey(assumptions) {
     const assumptionTexts = assumptions.map((assumption) => assumption.class + "|" + assumption.superClass);
     const assumptionKey = assumptionTexts.join(" & ");
@@ -206,7 +220,7 @@ async function readAllowedRelationProperties(relations, upperClassesByClass, pre
             alternative.fromIris.forEach(function (fromIri) {
                 alternative.toIris.forEach(function (toIri) {
                     classPairs.push({ fromClass: fromIri, toClass: toIri }, { fromClass: toIri, toClass: fromIri });
-                    relationClassPairKeys.push(fromIri + " " + toIri, toIri + " " + fromIri);
+                    relationClassPairKeys.push(getClassPairKey(fromIri, toIri), getClassPairKey(toIri, fromIri));
                 });
             });
         });
@@ -249,8 +263,8 @@ function getAlternativeProperties(alternative, fittingPropertiesByClassPair) {
     const inverseProperties = new Set();
     alternative.fromIris.forEach(function (fromIri) {
         alternative.toIris.forEach(function (toIri) {
-            (fittingPropertiesByClassPair[fromIri + " " + toIri] || []).forEach((propertyIri) => forwardProperties.add(propertyIri));
-            (fittingPropertiesByClassPair[toIri + " " + fromIri] || []).forEach((propertyIri) => inverseProperties.add(propertyIri));
+            (fittingPropertiesByClassPair[getClassPairKey(fromIri, toIri)] || []).forEach((propertyIri) => forwardProperties.add(propertyIri));
+            (fittingPropertiesByClassPair[getClassPairKey(toIri, fromIri)] || []).forEach((propertyIri) => inverseProperties.add(propertyIri));
         });
     });
     return { forwardProperties, inverseProperties };
@@ -296,7 +310,7 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, relat
                 propertyLabel: property.label || propertyIri,
                 propertySource: propertySource,
                 reason: readText(option.reason),
-                probability: Math.min(100, Math.max(0, Number(option.probability) || 0)),
+                probability: readPercentage(option.probability),
                 inverse: Boolean(option.inverse),
             };
             if (alternative.assumptions.length > 0) {
@@ -383,8 +397,7 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
             const allowedProperties = allowedByRelation[relationIndex][getAssumptionKey(alternative.assumptions)];
             const forwardTexts = Array.from(allowedProperties.forwardProperties).map(getPropertyText);
             const inverseTexts = Array.from(allowedProperties.inverseProperties).map(getPropertyText);
-            const assumptionTexts = alternative.assumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
-            const combinationText = "combination " + (alternativeIndex + 1) + (assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "") + ", ";
+            const combinationText = "combination " + (alternativeIndex + 1) + describeAssumptions(alternative.assumptions) + ", ";
             anchorLines.push(combinationText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
         });
         const indentedAnchorLines = anchorLines.map((anchorLine) => "\n  " + anchorLine);
@@ -441,7 +454,7 @@ function isProposedUnder(relation, classLabel, classIri, upperClassesByClass) {
     const otherClass = relation.fromClass == classLabel ? relation.toClass : relation.fromClass;
     const otherUpperClasses = upperClassesByClass[otherClass] || [];
     const fittingPropertiesByClassPair = relation.fittingPropertiesByClassPair || {};
-    const isProposed = otherUpperClasses.every((otherUpperClass) => Boolean(fittingPropertiesByClassPair[classIri + " " + otherUpperClass.classIri]));
+    const isProposed = otherUpperClasses.every((otherUpperClass) => Boolean(fittingPropertiesByClassPair[getClassPairKey(classIri, otherUpperClass.classIri)]));
     return isProposed;
 }
 
@@ -640,7 +653,7 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
             propertyLabel: preparedSource.ontologyModels[propertySource].properties[propertyIri].label,
             propertySource: propertySource,
             definition: readText(changeInput.definition),
-            probability: Math.min(100, Math.max(0, Number(changeInput.probability) || 0)),
+            probability: readPercentage(changeInput.probability),
             inverse: Boolean(changeInput.inverse),
         };
         if (allowedAssumptions.length > 0) {
@@ -653,9 +666,7 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
             const decision = getItemDecision(storedRelation);
             decision.addedPropertyOptions = (decision.addedPropertyOptions || []).concat([storedOption]);
         }
-        const assumptionTexts = allowedAssumptions.map((assumption) => assumption.class + " is a " + assumption.superClass);
-        const assumptionText = assumptionTexts.length > 0 ? ", if " + assumptionTexts.join(" and ") : "";
-        summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + assumptionText;
+        summary = "property " + addedOption.propertyLabel + " added to the relation " + relation.id + describeAssumptions(allowedAssumptions);
     } else if (changeName == "remove_relation_property_option") {
         const removedOption = findRelationOption(relation, changeInput.property);
         if (!removedOption) {
@@ -681,6 +692,7 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
 }
 
 export {
+    getClassPairKey,
     describeClassAnchors,
     readAllowedRelationProperties,
     proposeRelationProperties,

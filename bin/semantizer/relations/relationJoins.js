@@ -1,5 +1,5 @@
-import { addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities, readTableNames, readColumnNames } from "../database/databaseStructure.js";
-import { getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, getIds } from "../semantizerState.js";
+import { addProposedKeysToSchema, aiForeignKeyPrefix, getForeignKeyId, getDeclaredKeyMultiplicities, readTableNames, readColumnNames } from "../database/databaseStructure.js";
+import { getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, getIds, getTableOfColumn } from "../semantizerState.js";
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
@@ -10,7 +10,7 @@ function getForeignKeyGroups(schema, proposedKeys) {
     const { schema: schemaWithProposedKeys } = addProposedKeysToSchema(schema, proposedKeys);
     const keyGroups = {};
     schemaWithProposedKeys.foreignKeys.forEach(function (keyColumn) {
-        const groupKey = keyColumn.table_name + "|" + keyColumn.constraint_name;
+        const groupKey = getForeignKeyId(keyColumn.table_name, keyColumn.constraint_name);
         if (!keyGroups[groupKey]) {
             keyGroups[groupKey] = {
                 table: keyColumn.table_name,
@@ -140,7 +140,7 @@ function computeRelations(schema, semantizerState, orchestrationsView) {
                     referencedTable: keyGroup.referencedTable,
                     referencedColumns: keyGroup.referencedColumns,
                     foundInData: keyGroup.foundInData,
-                    multiplicities: multiplicitiesByForeignKey[keyGroup.table + "|" + keyGroup.constraintName] || null,
+                    multiplicities: multiplicitiesByForeignKey[getForeignKeyId(keyGroup.table, keyGroup.constraintName)] || null,
                 };
                 relations.push(relation);
             });
@@ -149,7 +149,7 @@ function computeRelations(schema, semantizerState, orchestrationsView) {
     orchestrationsView.entries.forEach(function (orchestrationClass) {
         const columnsByOrchestrationTable = {};
         (orchestrationClass.columns || []).forEach(function (tableColumn) {
-            const tableName = tableColumn.split(".")[0];
+            const tableName = getTableOfColumn(tableColumn);
             columnsByOrchestrationTable[tableName] = (columnsByOrchestrationTable[tableName] || []).concat([tableColumn]);
         });
         // an association read in several tables of one class gives one relation per table
@@ -327,7 +327,7 @@ async function addRelation(semantizer, semantizerState, changeInput, databaseSch
             return { error: rowTable.error };
         }
         relation.sameRowTable = rowTable.tables[0];
-        evidenceText = "both in one row of " + relation.sameRowTable;
+        evidenceText = describeRelationEvidence(relation);
     } else {
         const keyTables = readTableNames([changeInput.table, changeInput.referencedTable], columnsByTable);
         if (keyTables.error) {

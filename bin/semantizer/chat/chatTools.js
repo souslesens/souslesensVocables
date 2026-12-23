@@ -1,7 +1,7 @@
 import { getTermSource } from "../../AI/sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerState.js";
 import { readSemantizerState, changeNamesByKind } from "../semantizer.js";
-import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";
+import { getClassPairKey, describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
 
@@ -165,10 +165,10 @@ async function readAllowedPropertiesBetween(source, databaseId, toolInput, prepa
     relationAlternatives[0].forEach(function (alternative, alternativeIndex) {
         const fromIri = alternative.fromIris[0];
         const toIri = alternative.toIris[0];
-        const ways = [{ classPairKey: fromIri + " " + toIri, inverse: false }];
+        const ways = [{ classPairKey: getClassPairKey(fromIri, toIri), inverse: false }];
         // a class related to itself: the other way lists the same properties
         if (relation.fromClass != relation.toClass) {
-            ways.push({ classPairKey: toIri + " " + fromIri, inverse: true });
+            ways.push({ classPairKey: getClassPairKey(toIri, fromIri), inverse: true });
         }
         ways.forEach(function (way) {
             fittingByRelation[0][way.classPairKey].forEach(function (propertyIri) {

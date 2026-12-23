@@ -45,6 +45,13 @@ function getEmptySemantizer() {
     return emptySemantizer;
 }
 
+// a probability the model or the user gives an option, from 0 to 100, anything else read as 0
+function readPercentage(givenValue) {
+    const givenPercentage = Number(givenValue) || 0;
+    const percentage = Math.min(100, Math.max(0, givenPercentage));
+    return percentage;
+}
+
 // the text of prompts/<promptName>.md, the shared blocks it names written in their place
 function readSemantizerPrompt(promptName) {
     const promptText = readFileSync(join(promptsDirectory, promptName + ".md"), "utf8");
@@ -216,8 +223,9 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
             }
         }
         const isTablesChange = changeName == "set_entry_tables" || changeName == "add_entry";
-        if (isTablesChange && semantizer.aiProposals.relations && semantizer.aiProposals.orchestrations) {
-            changed.summary += "; " + recomputeRelations(semantizer, databaseSchema.schema).relationsText;
+        const relationsText = isTablesChange ? recomputeRelations(semantizer, databaseSchema.schema) : null;
+        if (relationsText) {
+            changed.summary += "; " + relationsText;
         }
         semantizer.changeLog.push({
             step: step,
@@ -309,6 +317,7 @@ export {
     semantizerModelId,
     semantizerReasoningEffort,
     getEmptySemantizer,
+    readPercentage,
     readSemantizerPrompt,
     readSavedSemantizer,
     readSemantizerState,

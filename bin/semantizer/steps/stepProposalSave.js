@@ -40,8 +40,7 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
         semantizer.userAdditions.relations = userRelations.filter((relation) => !orphanRelations.includes(relation));
         droppedRelationsText = "relations added by hand dropped, one of their classes is gone: " + orphanRelationTexts.join(", ");
     }
-    const isClassStep = classSteps.includes(step);
-    if (isClassStep && semantizer.aiProposals.relations && semantizer.aiProposals.orchestrations) {
+    if (classSteps.includes(step)) {
         recomputeRelations(semantizer, schema);
     }
     return droppedRelationsText;
@@ -49,9 +48,12 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
 
 // the relations of step 4 follow a change of the tables or of the classes: a relation computed again keeps its id, its options
 // and its decision, a relation gone with its table or its class leaves, a relation the user added stays and the same relation of the
-// AI is left out; { relationsText } says what changed
+// AI is left out; the text says what changed, null before the relations and the orchestration classes are proposed
 function recomputeRelations(semantizer, schema) {
     const relationsProposal = semantizer.aiProposals.relations;
+    if (!relationsProposal || !semantizer.aiProposals.orchestrations) {
+        return null;
+    }
     const semantizerState = getSemantizerState(semantizer);
     const classIds = getClassIds(semantizerState);
     const computedRelations = computeRelations(schema, semantizerState, semantizerState.orchestrations);
@@ -78,7 +80,7 @@ function recomputeRelations(semantizer, schema) {
     assignIds(keptRelations, "l", getIds(relationsProposal.items));
     relationsProposal.items = keptRelations;
     const relationsText = "relations of step 4: " + addedRelations.length + " added, without property yet, " + removedRelations.length + " removed";
-    return { relationsText };
+    return relationsText;
 }
 
 export { saveStepProposedAgain, recomputeRelations };

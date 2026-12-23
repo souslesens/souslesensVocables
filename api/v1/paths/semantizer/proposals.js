@@ -71,9 +71,9 @@ export default function () {
                     "foreignKeyMultiplicities: { 'table|constraint_name': { table, referencedTable } } the UML multiplicities of each declared foreign key, each next to the table it counts, " +
                     "decidedSemantizer: the semantizer of the mapping as decided, the items the user deleted left out, his decisions and his additions applied: { primaryKeys: [{ table, columns, reason }], foreignKeys: [{ table, column, referencedTable, referencedColumn, reason }], " +
                     "tablesWithoutIdentifier, rejectedPairs, tableGroups: [{ table, group: definition | computed, reason }], " +
-                    "masterData: { domain, masterData: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
+                    "masterData: { domain, entries: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, parentOptions: [{ id, parentId, parentLabel, parentSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, proposedAt }, " +
-                    "coreReferenceData: step 2 of Semantizer, the same entries under coreReferenceData, orchestrations, relations, mapping: steps 3, 4 and 6 } " +
+                    "coreReferenceData: step 2 of Semantizer, its entries the same, orchestrations, relations, mapping: steps 3, 4 and 6 } " +
                     "or null, databaseAnalysisStatus, databaseAnalysisError }",
             },
             403: { description: "The user may not read this database." },

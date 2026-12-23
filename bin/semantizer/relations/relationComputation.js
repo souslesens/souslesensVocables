@@ -65,7 +65,7 @@ function computeRelations(schema, decidedSemantizer, orchestrationsView) {
     const associationMainTables = new Set();
     const associationTables = new Set();
     const classCountByTable = {};
-    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+    orchestrationsView.entries.forEach(function (orchestrationClass) {
         if (orchestrationClass.tables) {
             associationMainTables.add(orchestrationClass.tables[0]);
         }
@@ -103,7 +103,7 @@ function computeRelations(schema, decidedSemantizer, orchestrationsView) {
         }
     });
     const implicitOrchestrationByColumn = {};
-    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+    orchestrationsView.entries.forEach(function (orchestrationClass) {
         const orchestrationTableClass = { label: getDecidedClassLabel(orchestrationClass, orchestrationsView), orchestrationLabel: orchestrationClass.label };
         (orchestrationClass.tables || []).forEach((table, tableIndex) => addTableClass(table, orchestrationTableClass, tableIndex == 0));
         (orchestrationClass.columns || []).forEach((tableColumn) => (implicitOrchestrationByColumn[tableColumn] = orchestrationTableClass));
@@ -142,7 +142,7 @@ function computeRelations(schema, decidedSemantizer, orchestrationsView) {
             });
         });
     });
-    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+    orchestrationsView.entries.forEach(function (orchestrationClass) {
         const columnsByOrchestrationTable = {};
         (orchestrationClass.columns || []).forEach(function (tableColumn) {
             const tableName = tableColumn.split(".")[0];

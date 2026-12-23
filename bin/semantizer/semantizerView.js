@@ -5,7 +5,6 @@
 const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"];
 // the steps whose items are classes, in their order
 const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
-const entryListNameByStep = { masterData: "masterData", coreReferenceData: "coreReferenceData", orchestrations: "orchestrationClasses" };
 const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
 // what the user made, in a list of the AI or of his own
 const userIdPrefix = "u";
@@ -99,7 +98,7 @@ function withoutDecision(proposedItem) {
 
 // the entries of a step view: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
 function getStepItems(stepView) {
-    const stepItems = stepView.masterData || stepView.coreReferenceData || stepView.orchestrationClasses;
+    const stepItems = stepView.entries;
     return stepItems;
 }
 
@@ -238,7 +237,7 @@ function getDecidedClassStep(step, semantizer) {
     const localClasses = semantizer.userAdditions.localClasses || [];
     const stepView = {
         ...proposalFields,
-        [entryListNameByStep[step]]: entries,
+        entries: entries,
         classificationByClass: classificationByClass,
         localClasses: localClasses.filter((localClass) => localClass.step == step),
         changeLog: semantizer.changeLog.filter((logLine) => logLine.step == step),
@@ -386,7 +385,7 @@ function getMappedClasses(classStepViews, orchestrationsView) {
             addMappedClass(classLabel, tables, tables[0], false);
         });
     });
-    orchestrationsView.orchestrationClasses.forEach(function (orchestrationClass) {
+    orchestrationsView.entries.forEach(function (orchestrationClass) {
         const classLabel = getDecidedClassLabel(orchestrationClass, orchestrationsView);
         const tables = orchestrationClass.tables || [];
         const implicitRowTable = orchestrationClass.columns?.length > 0 ? getTableOfColumn(orchestrationClass.columns[0]) : null;

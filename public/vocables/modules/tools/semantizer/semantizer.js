@@ -151,7 +151,7 @@ var Semantizer = (function () {
 
     // the items of the proposals of a step: the master data of step 1, the core reference data of step 2, the orchestration classes of step 3
     self.getStepItems = function (stepProposals) {
-        var stepItems = stepProposals.masterData || stepProposals.coreReferenceData || stepProposals.orchestrationClasses;
+        var stepItems = stepProposals.entries;
         return stepItems;
     };
 
@@ -188,7 +188,7 @@ var Semantizer = (function () {
         return proposingStep.aiProposalsKey;
     };
 
-    // a class step: { masterData | coreReferenceData | orchestrationClasses: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
+    // a class step: { entries: [{ label, definition, reason, readings, decision, evidence }], classificationByClass }
     self.getCurrentStepProposals = function () {
         var currentStepProposals = self.decidedSemantizer[self.getStepAiProposalsKey(self.currentStepIndex)];
         return currentStepProposals;

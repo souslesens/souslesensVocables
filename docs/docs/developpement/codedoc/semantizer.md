@@ -230,7 +230,7 @@ flowchart TD
 
 | Structure | Fields |
 |---|---|
-| `masterData` | `domain`, `masterData` [entries], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
+| `masterData` | `domain`, `entries` [entries], `classificationByClass` {class key: classification}, `model`, `proposedAt`, `changeLog` |
 | entry | `id`, `label`, `definition`, `reason`, `tables` (main one first), `evidence` {purpose, sql, columns, rows}, `readings`, `decision`, `isUserAddition`, `isClassReplaced` |
 | reading | `id`, `label`, `rowIs` (what one row is), `inData` (what the queries found), `example` {purpose, columns, 3 rows}, `askBusiness` (the question to ask the business), `definition`, `classKey` |
 | classification | `existingClass`: `classId`, `classLabel`, `classSource`; or `newClass`: `classLabel`, `parentOptions` [`id`, `parentId`, `parentLabel`, `parentSource`, `definition`, `probability`, `impact`], `split`; or `unclassified`: `reason` |

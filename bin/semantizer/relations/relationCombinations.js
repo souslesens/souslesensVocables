@@ -62,7 +62,7 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
     // a name of its own: the runner keeps a model by source name, and two requests may run at once
     const checkSource = source + "#semantizerRelationProperties" + Date.now() + Math.random();
     globalThis.Config.sources[checkSource] = { ...globalThis.Config.sources[source], imports: preparedSource.checkedOntologies };
-    // a few readings at a time: a few hundred at once make the triple store drop its connections
+    // a few pair queries at a time: a few hundred at once make the triple store drop its connections
     const settledPairProperties = [];
     for (let batchStart = 0; batchStart < classPairKeys.length; batchStart += maxParallelPairQueries) {
         const batchKeys = classPairKeys.slice(batchStart, batchStart + maxParallelPairQueries);
@@ -70,10 +70,10 @@ async function readFittingPropertiesByClassPair(source, classPairs, preparedSour
             const classPair = classPairsByKey[classPairKey];
             return getPairProperties(checkSource, classPair.fromClass, classPair.toClass, userContext);
         });
-        // every reading ends before the check source goes, a failed one included
+        // every pair query ends before the check source goes, a failed one included
         const settledBatch = await Promise.allSettled(batchPairProperties);
         settledPairProperties.push(...settledBatch);
-        if (settledBatch.some((settledPair) => settledPair.status == "rejected")) {
+        if (settledBatch.some((settledPairQuery) => settledPairQuery.status == "rejected")) {
             break;
         }
     }
@@ -274,7 +274,7 @@ function isRelationOptionAllowed(allowedByAssumption, propertyIri, isInverse, as
     return isAllowed;
 }
 
-// the properties whose domain and range fit an combination of a relation, each way: forward from its FROM class to its TO
+// the properties whose domain and range fit a combination of a relation, each way: forward from its FROM class to its TO
 // class, inverse the other way
 function getCombinationProperties(combination, fittingPropertiesByClassPair) {
     const forwardProperties = new Set();
@@ -406,8 +406,10 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
         const anchorLines = [classAnchors.anchorTexts[relation.fromClass], classAnchors.anchorTexts[relation.toClass]].filter(Boolean);
         combinationsByRelation[relationIndex].forEach(function (combination, combinationIndex) {
             const allowedProperties = allowedByRelation[relationIndex][getAssumptionKey(combination.assumptions)];
-            const forwardTexts = Array.from(allowedProperties.forwardProperties).map((propertyIri) => getPropertyText(preparedSource, propertyIri));
-            const inverseTexts = Array.from(allowedProperties.inverseProperties).map((propertyIri) => getPropertyText(preparedSource, propertyIri));
+            const forwardPropertyIris = Array.from(allowedProperties.forwardProperties);
+            const inversePropertyIris = Array.from(allowedProperties.inverseProperties);
+            const forwardTexts = forwardPropertyIris.map((propertyIri) => getPropertyText(preparedSource, propertyIri));
+            const inverseTexts = inversePropertyIris.map((propertyIri) => getPropertyText(preparedSource, propertyIri));
             const combinationText = "combination " + (combinationIndex + 1) + describeAssumptions(combination.assumptions) + ", ";
             anchorLines.push(combinationText + "allowed: " + (forwardTexts.join(", ") || "none") + "; allowed with inverse true: " + (inverseTexts.join(", ") || "none"));
         });

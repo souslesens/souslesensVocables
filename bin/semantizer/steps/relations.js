@@ -6,8 +6,8 @@ import { classSteps, semantizerModelId } from "../semantizer.js";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
 // { semantizerState, droppedRelationsText } or { error }, step 4 of the workflow: the relations between the classes of steps 1
-// to 3 along the keys of the database, each with the properties of the upper ontologies, per alternative of a class
-// still undecided
+// to 3 along the keys of the database, each with the properties of the upper ontologies, per superclass combination of a
+// class still undecided
 async function generateRelationProposals(source, databaseId, userInfo, userSources, tellStep) {
     const stepInputs = await readStepInputs(source, databaseId, userInfo, classSteps);
     if (stepInputs.error) {

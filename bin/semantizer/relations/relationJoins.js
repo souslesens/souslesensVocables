@@ -3,6 +3,7 @@ import { getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, g
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
+import { getQualifiedColumnName } from "../../AI/databaseReading/databaseReading.js";
 import { userIdPrefix, getUserAdditionList } from "../semantizer.js";
 
 // the foreign keys of the schema and of the AI keys, one group per constraint so that a composite key stays one relation
@@ -53,10 +54,10 @@ function getNewRelation(relationId, fromClass, toClass, viaOrchestration) {
     return relation;
 }
 
-function addTableClass(tableClasses, table, tableClass, isMainTable) {
-    tableClasses.classesByTable[table] = (tableClasses.classesByTable[table] || []).concat([tableClass]);
+function addTableClass(tableClassIndex, table, tableClass, isMainTable) {
+    tableClassIndex.classesByTable[table] = (tableClassIndex.classesByTable[table] || []).concat([tableClass]);
     if (isMainTable) {
-        tableClasses.mainClassesByTable[table] = (tableClasses.mainClassesByTable[table] || []).concat([tableClass]);
+        tableClassIndex.mainClassesByTable[table] = (tableClassIndex.mainClassesByTable[table] || []).concat([tableClass]);
     }
 }
 
@@ -64,7 +65,7 @@ function addTableClass(tableClasses, table, tableClass, isMainTable) {
 // mainClassesByTable those whose objects are its rows; implicitOrchestrationByColumn the implicit orchestration class
 // read in each table.column
 function getTableClasses(orchestrationsView) {
-    const tableClasses = { classesByTable: {}, mainClassesByTable: {}, implicitOrchestrationByColumn: {} };
+    const tableClassIndex = { classesByTable: {}, mainClassesByTable: {}, implicitOrchestrationByColumn: {} };
     // the rows of the main table of an orchestration class are its objects: a class of steps 1 and 2 listing it first is
     // only named in them, and has no main table
     const orchestrationMainTables = new Set();
@@ -93,43 +94,43 @@ function getTableClasses(orchestrationsView) {
     Object.entries(orchestrationsView.classTables).forEach(function ([classLabel, tables]) {
         tables.forEach(function (table, tableIndex) {
             const isMainTable = tableIndex == 0 && classesWithOwnTable.has(classLabel) && !orchestrationMainTables.has(table);
-            addTableClass(tableClasses, table, { label: classLabel, orchestrationLabel: null }, isMainTable);
+            addTableClass(tableClassIndex, table, { label: classLabel, orchestrationLabel: null }, isMainTable);
         });
     });
     // a table no such class lists first, as a navigator export listed last by the functional location, goes to the
     // classes with a table of their own listing it; one listed by none of them stays to all its classes
-    Object.entries(tableClasses.classesByTable).forEach(function ([table, classesOfTable]) {
-        if (tableClasses.mainClassesByTable[table] || orchestrationTables.has(table)) {
+    Object.entries(tableClassIndex.classesByTable).forEach(function ([table, classesOfTable]) {
+        if (tableClassIndex.mainClassesByTable[table] || orchestrationTables.has(table)) {
             return;
         }
         const ownerClasses = classesOfTable.filter((tableClass) => classesWithOwnTable.has(tableClass.label));
         if (ownerClasses.length > 0) {
-            tableClasses.mainClassesByTable[table] = ownerClasses;
+            tableClassIndex.mainClassesByTable[table] = ownerClasses;
         }
     });
     orchestrationsView.entries.forEach(function (orchestrationClass) {
         const orchestrationTableClass = { label: getDecidedClassLabel(orchestrationClass, orchestrationsView), orchestrationLabel: orchestrationClass.label };
-        (orchestrationClass.tables || []).forEach((table, tableIndex) => addTableClass(tableClasses, table, orchestrationTableClass, tableIndex == 0));
-        (orchestrationClass.columns || []).forEach((tableColumn) => (tableClasses.implicitOrchestrationByColumn[tableColumn] = orchestrationTableClass));
+        (orchestrationClass.tables || []).forEach((table, tableIndex) => addTableClass(tableClassIndex, table, orchestrationTableClass, tableIndex == 0));
+        (orchestrationClass.columns || []).forEach((tableColumn) => (tableClassIndex.implicitOrchestrationByColumn[tableColumn] = orchestrationTableClass));
     });
-    return tableClasses;
+    return tableClassIndex;
 }
 
 // a key names a row, so the class whose main table it is; each class of a table main for none
-function getRowClasses(tableClasses, table) {
-    const rowClasses = tableClasses.mainClassesByTable[table] || tableClasses.classesByTable[table] || [];
+function getRowClasses(tableClassIndex, table) {
+    const rowClasses = tableClassIndex.mainClassesByTable[table] || tableClassIndex.classesByTable[table] || [];
     return rowClasses;
 }
 
 // one relation per foreign key between the classes of its two tables; an implicit orchestration class takes the foreign
 // keys among its columns
-function getForeignKeyRelations(schema, semantizerState, tableClasses) {
+function getForeignKeyRelations(schema, semantizerState, tableClassIndex) {
     const multiplicitiesByForeignKey = getDeclaredKeyMultiplicities(schema);
     const keyRelations = [];
     getForeignKeyGroups(schema, semantizerState).forEach(function (keyGroup) {
-        const implicitOrchestration = tableClasses.implicitOrchestrationByColumn[keyGroup.table + "." + keyGroup.columns[0]];
-        const fromClasses = implicitOrchestration ? [implicitOrchestration] : getRowClasses(tableClasses, keyGroup.table);
-        const toClasses = getRowClasses(tableClasses, keyGroup.referencedTable);
+        const implicitOrchestration = tableClassIndex.implicitOrchestrationByColumn[getQualifiedColumnName(keyGroup.table, keyGroup.columns[0])];
+        const fromClasses = implicitOrchestration ? [implicitOrchestration] : getRowClasses(tableClassIndex, keyGroup.table);
+        const toClasses = getRowClasses(tableClassIndex, keyGroup.referencedTable);
         const isSharedKey = fromClasses.length > 1 || toClasses.length > 1;
         const foreignKeyId = keyGroup.table + ".(" + keyGroup.columns.join(", ") + ")->" + keyGroup.referencedTable + ".(" + keyGroup.referencedColumns.join(", ") + ")";
         fromClasses.forEach(function (fromClass) {
@@ -157,7 +158,7 @@ function getForeignKeyRelations(schema, semantizerState, tableClasses) {
 }
 
 // one relation from an implicit orchestration class to each class of the row holding its columns
-function getImplicitOrchestrationRelations(orchestrationsView, tableClasses) {
+function getImplicitOrchestrationRelations(orchestrationsView, tableClassIndex) {
     const implicitOrchestrationRelations = [];
     orchestrationsView.entries.forEach(function (orchestrationClass) {
         const columnsByOrchestrationTable = {};
@@ -168,7 +169,7 @@ function getImplicitOrchestrationRelations(orchestrationsView, tableClasses) {
         // an orchestration class read in several tables of one class gives one relation per table
         const isOrchestrationInSeveralTables = Object.keys(columnsByOrchestrationTable).length > 1;
         Object.entries(columnsByOrchestrationTable).forEach(function ([tableName, rowColumns]) {
-            getRowClasses(tableClasses, tableName).forEach(function (rowClass) {
+            getRowClasses(tableClassIndex, tableName).forEach(function (rowClass) {
                 const orchestrationRelationId = orchestrationClass.label + "->" + rowClass.label + (isOrchestrationInSeveralTables ? " (" + tableName + ")" : "");
                 const relation = getNewRelation(orchestrationRelationId, getDecidedClassLabel(orchestrationClass, orchestrationsView), rowClass.label, orchestrationClass.label);
                 relation.rowColumns = rowColumns;
@@ -180,12 +181,12 @@ function getImplicitOrchestrationRelations(orchestrationsView, tableClasses) {
 }
 
 // the other classes of a table hang on its main class through the row, unless a key of the table joins them already
-function getSameRowRelations(tableClasses, keyRelations) {
+function getSameRowRelations(tableClassIndex, keyRelations) {
     const keyJoinedPairs = new Set();
     keyRelations.forEach((keyRelation) => keyJoinedPairs.add(keyRelation.foreignKey.table + "|" + keyRelation.fromClass + "|" + keyRelation.toClass));
     const sameRowRelations = [];
-    Object.entries(tableClasses.mainClassesByTable).forEach(function ([table, mainClasses]) {
-        const otherClasses = tableClasses.classesByTable[table].filter((tableClass) => !mainClasses.some((mainClass) => mainClass.label == tableClass.label));
+    Object.entries(tableClassIndex.mainClassesByTable).forEach(function ([table, mainClasses]) {
+        const otherClasses = tableClassIndex.classesByTable[table].filter((tableClass) => !mainClasses.some((mainClass) => mainClass.label == tableClass.label));
         mainClasses.forEach(function (mainClass) {
             otherClasses.forEach(function (otherClass) {
                 if (keyJoinedPairs.has(table + "|" + mainClass.label + "|" + otherClass.label)) {
@@ -209,10 +210,10 @@ function getSameRowRelations(tableClasses, keyRelations) {
 // names the orchestration class entry, removed with it
 function computeRelations(schema, semantizerState) {
     const orchestrationsView = semantizerState.orchestrations;
-    const tableClasses = getTableClasses(orchestrationsView);
-    const keyRelations = getForeignKeyRelations(schema, semantizerState, tableClasses);
-    const implicitOrchestrationRelations = getImplicitOrchestrationRelations(orchestrationsView, tableClasses);
-    const sameRowRelations = getSameRowRelations(tableClasses, keyRelations);
+    const tableClassIndex = getTableClasses(orchestrationsView);
+    const keyRelations = getForeignKeyRelations(schema, semantizerState, tableClassIndex);
+    const implicitOrchestrationRelations = getImplicitOrchestrationRelations(orchestrationsView, tableClassIndex);
+    const sameRowRelations = getSameRowRelations(tableClassIndex, keyRelations);
     const relations = keyRelations.concat(implicitOrchestrationRelations, sameRowRelations);
     return relations;
 }

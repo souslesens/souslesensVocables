@@ -5,7 +5,14 @@ import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/datab
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
-import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
+import {
+    getQualifiedColumnName,
+    readTableSamples,
+    measureRelationCandidates,
+    getRelationCandidatesPrompt,
+    saveTableInspections,
+    getColumnMeasuresPromptText,
+} from "../../AI/databaseReading/databaseReading.js";
 import { getSemantizerState } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
@@ -37,7 +44,7 @@ function readKeyAnswers(answers) {
 // a decision on a table still to decide, that no decision before took, naming known columns only
 function isValidIdentifierDecision(answeredTable, tablesToDecide, decidedTables, columnsByQualifiedName) {
     const columns = Array.isArray(answeredTable.columns) ? answeredTable.columns : [];
-    const areKnownColumns = columns.every((column) => columnsByQualifiedName.has(answeredTable.table + "." + column));
+    const areKnownColumns = columns.every((column) => columnsByQualifiedName.has(getQualifiedColumnName(answeredTable.table, column)));
     const isValid = tablesToDecide.includes(answeredTable.table) && !decidedTables.includes(answeredTable.table) && areKnownColumns;
     return isValid;
 }
@@ -78,9 +85,9 @@ function getUndecidedPairs(keyDecisions, pairsToDecide) {
 // foreign key can be explained; { foreignKeys, rejectedPairs, checkRejectedPairs }, all as { table, column, referencedTable,
 // referencedColumn, reason }: rejectedPairs the model refused, checkRejectedPairs a check refused or the model left out
 function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, columnsByQualifiedName, missingDecisionsError) {
-    const declaredKeyColumns = schema.primaryKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
-    const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
-    const aiKeyColumns = aiPrimaryKeys.map((primaryKey) => primaryKey.table + "." + primaryKey.columns[0]);
+    const declaredKeyColumns = schema.primaryKeys.map((keyColumn) => getQualifiedColumnName(keyColumn.table_name, keyColumn.column_name));
+    const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => getQualifiedColumnName(keyColumn.table_name, keyColumn.column_name));
+    const aiKeyColumns = aiPrimaryKeys.map((primaryKey) => getQualifiedColumnName(primaryKey.table, primaryKey.columns[0]));
     const foreignKeys = [];
     const rejectedPairs = [];
     const checkRejectedPairs = [];
@@ -110,7 +117,7 @@ function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, col
             rejectionReason = "the referring column given, " + pairDecision.referringColumn + ", is none of the pair. " + modelReason;
         } else if (!declaredKeyColumns.includes(referencedName) && !aiKeyColumns.includes(referencedName)) {
             rejectionReason = referencedName + " is not the identifier of its table. " + modelReason;
-        } else if (declaredForeignKeyColumns.includes(columnName) || foreignKeys.some((foreignKey) => foreignKey.table + "." + foreignKey.column == columnName)) {
+        } else if (declaredForeignKeyColumns.includes(columnName) || foreignKeys.some((foreignKey) => getQualifiedColumnName(foreignKey.table, foreignKey.column) == columnName)) {
             rejectionReason = columnName + " already has a foreign key. " + modelReason;
         }
         if (rejectionReason !== null) {
@@ -181,7 +188,7 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
             return;
         }
         const differentObjectsText = "Its column " + primaryKey.columns[0] + " names different objects: " + judgementReason;
-        if (judgement.identifierColumn && judgement.identifierColumn != primaryKey.columns[0] && columnsByQualifiedName.has(primaryKey.table + "." + judgement.identifierColumn)) {
+        if (judgement.identifierColumn && judgement.identifierColumn != primaryKey.columns[0] && columnsByQualifiedName.has(getQualifiedColumnName(primaryKey.table, judgement.identifierColumn))) {
             primaryKey.columns = [judgement.identifierColumn];
             primaryKey.reason = differentObjectsText + " " + judgement.identifierColumn + " names them, its repeated values were not read.";
             return;
@@ -197,9 +204,9 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
 // as the decided semantizer gives them
 function addProposedKeysToSchema(schema, proposedKeys) {
     const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
-    const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
+    const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => getQualifiedColumnName(keyColumn.table_name, keyColumn.column_name));
     const undeclaredPrimaryKeys = proposedKeys.primaryKeys.filter((primaryKey) => !declaredKeyTables.includes(primaryKey.table));
-    const undeclaredForeignKeys = proposedKeys.foreignKeys.filter((foreignKey) => !declaredForeignKeyColumns.includes(foreignKey.table + "." + foreignKey.column));
+    const undeclaredForeignKeys = proposedKeys.foreignKeys.filter((foreignKey) => !declaredForeignKeyColumns.includes(getQualifiedColumnName(foreignKey.table, foreignKey.column)));
     const aiPrimaryKeys = [];
     undeclaredPrimaryKeys.forEach(function (primaryKey) {
         primaryKey.columns.forEach((columnName) => aiPrimaryKeys.push({ table_name: primaryKey.table, column_name: columnName }));

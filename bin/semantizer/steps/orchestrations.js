@@ -1,4 +1,5 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
+import { getQualifiedColumnName } from "../../AI/databaseReading/databaseReading.js";
 import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerState.js";
 import { readAnsweredTables } from "../database/databaseStructure.js";
 
@@ -44,7 +45,7 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
             const [tableName, columnName] = trimmedTableColumn.split(".");
             const isClassColumn = tablesHeldByClasses.has(tableName) && (columnsByTable[tableName] || []).some((column) => column.column_name == columnName);
             if (isClassColumn) {
-                columns.push(tableName + "." + columnName);
+                columns.push(getQualifiedColumnName(tableName, columnName));
             }
         });
         orchestrationClass.columns = columns;

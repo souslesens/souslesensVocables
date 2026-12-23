@@ -1,5 +1,5 @@
 import { addProposedKeysToSchema, aiForeignKeyPrefix, getForeignKeyId, getDeclaredKeyMultiplicities, readTableNames, readColumnNames } from "../database/databaseStructure.js";
-import { getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, getIds, getTableOfColumn } from "../semantizerState.js";
+import { getSemantizerState, getDecidedClassLabel, getClassLabels, getClassIds, isKept, getNextId, getIds, assignIds, getTableOfColumn } from "../semantizerState.js";
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
@@ -393,4 +393,41 @@ async function addRelation(semantizer, semantizerState, changeInput, databaseSch
     return { summary, entryLabel: storedRelation.id };
 }
 
-export { computeRelations, toStoredRelation, toStoredRelationOption, getRelationIdentityKey, describeRelationEvidence, getOptionAssumptions, getRelationClassLabels, addRelation };
+// the relations of step 4 follow a change of the tables or of the classes: a relation computed again keeps its id, its options
+// and its decision, a relation gone with its table or its class leaves, a relation the user added stays and the same relation of the
+// AI is left out; the text says what changed, null before the relations and the orchestration classes are proposed
+function recomputeRelations(semantizer, schema) {
+    const relationsProposal = semantizer.aiProposals.relations;
+    if (!relationsProposal || !semantizer.aiProposals.orchestrations) {
+        return null;
+    }
+    const semantizerState = getSemantizerState(semantizer);
+    const classIds = getClassIds(semantizerState);
+    const computedRelations = computeRelations(schema, semantizerState);
+    const storedComputedRelations = computedRelations.map((computedRelation) => toStoredRelation(computedRelation, classIds));
+    const relationByIdentity = {};
+    relationsProposal.items.forEach((relation) => (relationByIdentity[getRelationIdentityKey(relation)] = relation));
+    const userIdentities = (semantizer.userAdditions.relations || []).map(getRelationIdentityKey);
+    const proposedComputedRelations = storedComputedRelations.filter((computedRelation) => !userIdentities.includes(getRelationIdentityKey(computedRelation)));
+    const keptRelations = proposedComputedRelations.map(function (computedRelation) {
+        const keptRelation = relationByIdentity[getRelationIdentityKey(computedRelation)];
+        if (!keptRelation) {
+            assignIds(computedRelation.propertyOptions, "o");
+            return computedRelation;
+        }
+        // the schema may have changed since the proposal
+        if (keptRelation.foreignKey && computedRelation.foreignKey) {
+            keptRelation.foreignKey.multiplicities = computedRelation.foreignKey.multiplicities;
+        }
+        return keptRelation;
+    });
+    const keptIds = getIds(keptRelations);
+    const addedRelations = keptRelations.filter((relation) => !relation.id);
+    const removedRelations = relationsProposal.items.filter((relation) => isKept(relation) && !keptIds.includes(relation.id));
+    assignIds(keptRelations, "l", getIds(relationsProposal.items));
+    relationsProposal.items = keptRelations;
+    const relationsText = "relations of step 4: " + addedRelations.length + " added, without property yet, " + removedRelations.length + " removed";
+    return relationsText;
+}
+
+export { computeRelations, recomputeRelations, toStoredRelation, toStoredRelationOption, getRelationIdentityKey, describeRelationEvidence, getOptionAssumptions, getRelationClassLabels, addRelation };

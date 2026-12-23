@@ -9,11 +9,10 @@ import { getPreparedSource } from "../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../AI/databaseReading/databaseSchema.js";
 import { getTermIri } from "../AI/ontologyText/ontologyModelReading.js";
 import { changeProposalMapping } from "./steps/mapping.js";
-import { getRelationClassLabels, addRelation } from "./relations/relationJoins.js";
+import { getRelationClassLabels, addRelation, recomputeRelations } from "./relations/relationJoins.js";
 import { findProposedRelation, readAllowedAssumption, changeProposalRelation, getRelationsToProposeAgain, proposeRelationsAgain } from "./relations/relationCombinations.js";
 import { addLocalClass, changeProposalEntry } from "./classes/classClassification.js";
 import { addEntry, changeEntryTables } from "./classes/classStepProposal.js";
-import { recomputeRelations } from "./steps/stepProposalSave.js";
 
 // the semantizer of a database and its steps: their lists, the model and the prompts they ask, the semantizer stored in
 // the mapping and every change of it (see docs/docs/developpement/codedoc/semantizer.md)

@@ -5,7 +5,7 @@ import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
 import { classifyClasses, readParentOptions } from "./classClassification.js";
 import { semantizerModelId, semantizerReasoningEffort, userIdPrefix, classIdPrefixByStep, getUserAdditionList, findStoredItem, getItemDecision } from "../semantizer.js";
-import { saveStepProposedAgain } from "../steps/stepProposalSave.js";
+import { saveStepProposedAgain } from "../steps/stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readTableNames, readAnsweredTables } from "../database/databaseStructure.js";
 

@@ -4,12 +4,11 @@ import { getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassSte
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
-import { readStepInputs } from "./stepProposals.js";
+import { readStepInputs, saveStepProposedAgain } from "./stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
 import { describeClassAnchors } from "../relations/relationCombinations.js";
 import async from "async";
-import { saveStepProposedAgain } from "./stepProposalSave.js";
 
 // a column holding at most this many distinct values shows its most frequent ones: a code list is read on them
 const codeListValueLimit = 50;

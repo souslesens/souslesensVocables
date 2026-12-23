@@ -419,6 +419,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | ------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Browser | `semantizer/semantizer.js`     | The workflow: step tabs, run buttons, cards of each proposal, graph of each step, decisions sent to the server                                           |
 | Browser | `semantizer/semantizer_OntologyBuild.js`, `semantizer_MappingBuild.js` | Step Ontology (writes the new classes in the source) and step Build (writes the MappingModeler mapping)                                               |
+| Browser | `semantizer/semantizer_SuperClasses.js` | `climbSuperClasses`: a class climbs its decided superclasses to the nearest class of an ontology; the server imports it too, for the combinations of step 4 |
 | Browser | `semantizer/semantizerChat.js` | Chat dock, streamed answers, conversation history                                                                                                     |
 | Server  | `bin/semantizer/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database |
 | Server  | `bin/semantizer/semantizerStore.js` | Read and write of the `semantizer` of a database in the mapping file, one change at a time; `readDecidedSemantizer` reads it with its decisions applied |

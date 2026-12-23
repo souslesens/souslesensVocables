@@ -3,6 +3,8 @@ import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js"
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerView.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
+// imported after RemoteCodeRunner, which defines the window global this client module assigns itself to
+import Semantizer_SuperClasses from "../../../public/vocables/modules/tools/semantizer/semantizer_SuperClasses.js";
 import { getPairProperties, getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { describeRelationEvidence, toStoredRelationOption, getOptionAssumptions } from "./relationJoins.js";
 import { describeExecutionError } from "../../errorText.js";
@@ -119,29 +121,22 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
             }
         });
     });
+    const decidedSuperClassByClass = {};
+    Object.entries(superClassesByClass).forEach(function ([classLabel, superClasses]) {
+        if (superClasses.length == 1 && !superClasses[0].superClass) {
+            decidedSuperClassByClass[classLabel] = superClasses[0].classIri;
+        }
+    });
+    // a superclass named by its label, a class of the plan or a local class, climbs to the nearest class of the upper ontologies
     const upperClassesByClass = {};
     Object.entries(superClassesByClass).forEach(function ([classLabel, superClasses]) {
-        const upperClasses = superClasses.map((superClass) => ({ classIri: getUpperClassIri(superClass.classIri, superClassesByClass), superClass: superClass.superClass }));
+        const upperClasses = superClasses.map((superClass) => ({
+            classIri: Semantizer_SuperClasses.climbSuperClasses(decidedSuperClassByClass, superClass.classIri),
+            superClass: superClass.superClass,
+        }));
         upperClassesByClass[classLabel] = upperClasses;
     });
     return { anchorTexts, upperClassesByClass };
-}
-
-// a superclass named by its label, a class of the plan or a local class, climbs to the nearest class of the upper
-// ontologies, as the client getClassOrSuperClassIriInSource does; a cycle stops on the label it comes back to
-function getUpperClassIri(superClassIri, superClassesByClass) {
-    const walkedClasses = [];
-    let currentClass = superClassIri;
-    while (!walkedClasses.includes(currentClass)) {
-        const superClasses = superClassesByClass[currentClass] || [];
-        const isDecided = superClasses.length == 1 && !superClasses[0].superClass;
-        if (!isDecided) {
-            break;
-        }
-        walkedClasses.push(currentClass);
-        currentClass = superClasses[0].classIri;
-    }
-    return currentClass;
 }
 
 // the combinations a relation is proposed under, as relation_properties.md asks: one per pair of superclasses its two ends may

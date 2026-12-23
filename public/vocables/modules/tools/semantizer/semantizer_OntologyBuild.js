@@ -10,6 +10,7 @@ import Lineage_sources from "../lineage/lineage_sources.js";
 import Lineage_whiteboard from "../lineage/lineage_whiteboard.js";
 import Semantizer from "./semantizer.js";
 import Semantizer_Relations from "./semantizer_Relations.js";
+import Semantizer_SuperClasses from "./semantizer_SuperClasses.js";
 import Semantizer_GraphPopupMenu from "./semantizer_GraphPopupMenu.js";
 import Semantizer_Classes from "./semantizer_Classes.js";
 
@@ -134,17 +135,12 @@ var Semantizer_OntologyBuild = (function () {
     // the IRI of the class, else of its nearest superclass already in the source: a class not written yet has no ancestor
     // in the model of the source, the Lineage legend colors it as that superclass; null on a superclass cycle
     self.getClassOrSuperClassIriInSource = function (classPlan, classLabel) {
-        var walkedClassLabels = [];
-        var currentClass = classLabel;
-        while (classPlan[currentClass] && walkedClassLabels.indexOf(currentClass) < 0) {
-            if (classPlan[currentClass].classIri) {
-                return classPlan[currentClass].classIri;
-            }
-            walkedClassLabels.push(currentClass);
-            currentClass = classPlan[currentClass].superClassIriOrLabel;
-        }
-        var isSuperClassCycle = walkedClassLabels.indexOf(currentClass) > -1;
-        var classOrSuperClassIri = isSuperClassCycle ? null : currentClass;
+        var superClassByClass = {};
+        Object.entries(classPlan).forEach(([plannedClassLabel, plannedClass]) => (superClassByClass[plannedClassLabel] = plannedClass.classIri || plannedClass.superClassIriOrLabel));
+        var reachedClass = Semantizer_SuperClasses.climbSuperClasses(superClassByClass, classLabel);
+        // each class of the plan names the next one: the climb stops on one only by coming back to it
+        var isSuperClassCycle = reachedClass in superClassByClass;
+        var classOrSuperClassIri = isSuperClassCycle ? null : reachedClass;
         return classOrSuperClassIri;
     };
 

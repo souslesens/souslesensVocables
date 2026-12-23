@@ -1,25 +1,22 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
-import { findByLabel, getStepItems, getDecidedReading, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
+import { findByLabel, getStepItems, getDecidedReading, getEntryClassification, findParentOption, getNextId, getIds, getDecidedClassLabel, assignIds } from "../semantizerState.js";
 import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
 import { classifyClasses, readParentOptions } from "./classClassification.js";
 import { semantizerModelId, semantizerReasoningEffort, userIdPrefix, classIdPrefixByStep, getUserAdditionList, findStoredItem, getItemDecision } from "../semantizer.js";
 import { saveStepProposedAgain } from "../steps/stepProposalSave.js";
 import { databaseModel } from "../../../model/databases.js";
-import { readTableNames } from "../database/databaseStructure.js";
+import { readTableNames, readAnsweredTables } from "../database/databaseStructure.js";
 
 // the entries the model answered, one per label, with the data of their evidence query read
-// the tables of an entry are those the model named that exist, exactly as the description names them
 async function readProposedItems(answeredEntries, connection, clientDriver, columnsByTable, tellStep) {
     const stepItems = [];
     for (const answeredEntry of answeredEntries) {
         if (!answeredEntry || !readText(answeredEntry.label) || findByLabel(stepItems, answeredEntry.label)) {
             continue;
         }
-        const answeredTables = Array.isArray(answeredEntry.tables) ? answeredEntry.tables : [];
-        const trimmedTables = answeredTables.map(readText);
-        const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
+        const tables = readAnsweredTables(answeredEntry.tables, columnsByTable);
         const proposalItem = { label: readText(answeredEntry.label), definition: readText(answeredEntry.definition), reason: readText(answeredEntry.reason), tables: tables };
         // a core reference data names the master data it is about
         if (answeredEntry.aboutMasterData) {
@@ -43,7 +40,7 @@ function describeUndecidedEntry(stepView, classStepEntry) {
     const readingClassKeys = readings.map((reading) => reading.classKey);
     const classKeys = [...new Set(readingClassKeys)];
     const classTexts = classKeys.map(function (classKey) {
-        const classification = stepView.classificationByClass?.[classKey] || classStepEntry.classification || { classKind: "unclassified" };
+        const classification = getEntryClassification(classStepEntry, classKey, stepView) || { classKind: "unclassified" };
         let classText = "not classified";
         if (classification.classKind == "existingClass") {
             classText = "the upper class " + classification.classLabel;
@@ -74,7 +71,7 @@ function describeDecidedClassStep(stepView) {
         }
         const readings = classStepEntry.readings || [getDefaultReading(classStepEntry)];
         const reading = getDecidedReading(classStepEntry) || readings[0];
-        const classification = stepView.classificationByClass?.[reading.classKey] || classStepEntry.classification || { classKind: "unclassified" };
+        const classification = getEntryClassification(classStepEntry, reading.classKey, stepView) || { classKind: "unclassified" };
         // the meaning of the class: the reading picked on an older proposal, else the definition under the superclass chosen
         const isClassPerReading = hasClassPerReading(readings);
         let definition = isClassPerReading ? reading.definition : classStepEntry.definition || reading.definition;

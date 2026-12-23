@@ -80,6 +80,13 @@ function getDecidedChoice(proposedItem) {
     return decidedChoice;
 }
 
+// a list of the AI with the edits of the user: the items he removed left out, those he added after
+function getEditedList(proposedItems, removedIds, addedItems) {
+    const keptItems = proposedItems.filter((proposedItem) => !removedIds.includes(proposedItem.id));
+    const editedList = keptItems.concat(addedItems);
+    return editedList;
+}
+
 function withoutDecision(proposedItem) {
     const { decision: _decision, ...itemWithoutDecision } = proposedItem;
     return itemWithoutDecision;
@@ -99,13 +106,19 @@ function getDecidedReading(proposalItem) {
     return decidedReading;
 }
 
+// a proposal saved before the classes were keyed by classKey holds its class on the entry
+function getEntryClassification(proposalItem, classKey, stepView) {
+    const classification = stepView.classificationByClass?.[classKey] || proposalItem.classification || null;
+    return classification;
+}
+
 // the label of the class of one entry, as the graphs draw it: the class of its decided reading
 function getDecidedClassLabel(proposalItem, stepView) {
     const reading = getDecidedReading(proposalItem);
     if (!reading) {
         return proposalItem.label;
     }
-    const classification = stepView.classificationByClass?.[reading.classKey] || proposalItem.classification;
+    const classification = getEntryClassification(proposalItem, reading.classKey, stepView);
     if (!classification) {
         return proposalItem.label;
     }
@@ -124,9 +137,8 @@ function getDecidedClassification(proposedClassification, classEdit) {
     if (!proposedClassification || proposedClassification.classKind != "newClass") {
         return proposedClassification;
     }
-    const removedOptionIds = classEdit.removedSuperClassOptionIds || [];
-    const keptOptions = proposedClassification.parentOptions.filter((parentOption) => !removedOptionIds.includes(parentOption.id));
-    const decidedClassification = { ...proposedClassification, parentOptions: keptOptions.concat(classEdit.addedSuperClassOptions || []) };
+    const parentOptions = getEditedList(proposedClassification.parentOptions, classEdit.removedSuperClassOptionIds || [], classEdit.addedSuperClassOptions || []);
+    const decidedClassification = { ...proposedClassification, parentOptions: parentOptions };
     if (classEdit.label) {
         decidedClassification.classLabel = classEdit.label;
     }
@@ -154,11 +166,9 @@ function getDecidedProposalEntry(item, proposal, splitOriginIds, classificationB
         return null;
     }
     const decision = item.decision || {};
-    const removedReadingIds = decision.removedReadingIds || [];
     const definitionByReadingId = decision.definitionByReadingId || {};
     const addedReadings = decision.addedReadings || [];
-    const proposedReadings = item.readings.filter((reading) => !removedReadingIds.includes(reading.id));
-    const allReadings = proposedReadings.concat(addedReadings);
+    const allReadings = getEditedList(item.readings, decision.removedReadingIds || [], addedReadings);
     const readings = allReadings.map(function (reading) {
         const { classification: _classification, ...decidedReading } = reading;
         if (definitionByReadingId[reading.id]) {
@@ -321,9 +331,7 @@ function getDecidedRelation(relation, classLabelById, orchestrationLabelById, is
         return null;
     }
     const decision = relation.decision || {};
-    const removedOptionIds = decision.removedPropertyOptionIds || [];
-    const proposedOptions = relation.propertyOptions.filter((option) => !removedOptionIds.includes(option.id));
-    const options = proposedOptions.concat(decision.addedPropertyOptions || []);
+    const options = getEditedList(relation.propertyOptions, decision.removedPropertyOptionIds || [], decision.addedPropertyOptions || []);
     const { fromClassId: _fromClassId, toClassId: _toClassId, viaOrchestrationId: _viaOrchestrationId, ...relationFields } = withoutDecision(relation);
     const decidedRelation = {
         ...relationFields,
@@ -535,6 +543,7 @@ export {
     isKept,
     getStepItems,
     getDecidedReading,
+    getEntryClassification,
     getDecidedClassLabel,
     getClassLabels,
     getClassIds,

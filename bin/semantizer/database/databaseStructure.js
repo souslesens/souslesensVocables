@@ -29,6 +29,8 @@ function readKeyAnswers(answers) {
             keyDecisions[answerListName] = keyDecisions[answerListName].concat(decisionObjects);
         });
     });
+    // a pair is decided once the model says whether it is a foreign key
+    keyDecisions.pairDecisions = keyDecisions.pairDecisions.filter((pairDecision) => typeof pairDecision.isForeignKey == "boolean");
     return keyDecisions;
 }
 
@@ -64,8 +66,7 @@ function readIdentifiers(keyDecisions, tablesToDecide, columnsByQualifiedName) {
 }
 
 function getUndecidedPairs(keyDecisions, pairsToDecide) {
-    const validPairDecisions = keyDecisions.pairDecisions.filter((pairDecision) => typeof pairDecision.isForeignKey == "boolean");
-    const decidedPairIds = validPairDecisions.map((pairDecision) => pairDecision.pair);
+    const decidedPairIds = keyDecisions.pairDecisions.map((pairDecision) => pairDecision.pair);
     const undecidedPairs = pairsToDecide.filter((pair) => !decidedPairIds.includes(pair.id));
     return undecidedPairs;
 }
@@ -82,7 +83,7 @@ function readForeignKeys(keyDecisions, pairsToDecide, aiPrimaryKeys, schema, col
     const rejectedPairs = [];
     const checkRejectedPairs = [];
     pairsToDecide.forEach(function (pair) {
-        const pairDecision = keyDecisions.pairDecisions.find((answeredPair) => answeredPair.pair == pair.id && typeof answeredPair.isForeignKey == "boolean");
+        const pairDecision = keyDecisions.pairDecisions.find((answeredPair) => answeredPair.pair == pair.id);
         const modelReason = pairDecision ? String(pairDecision.reason || "") : "";
         // the left column of a measured pair is the one proposed as referring
         const isReferringColumnInPair = pairDecision && [pair.left, pair.right].includes(pairDecision.referringColumn);
@@ -440,6 +441,12 @@ function describeDatabaseForProposals(database, schema, columnsByTable, semantiz
     return databaseText;
 }
 
+// a foreign key of several columns is one constraint of its table; the page reads multiplicities by this id too
+function getForeignKeyId(tableName, constraintName) {
+    const foreignKeyId = tableName + "|" + constraintName;
+    return foreignKeyId;
+}
+
 // the UML multiplicities of each declared foreign key, by "table|constraint", each written next to the table it counts.
 // A row holds one value of the key, so one referenced row at most, none when a key column may be null. A referenced
 // row may be named by any number of rows, by one at most when the key is the whole primary key of its table. The keys
@@ -447,7 +454,7 @@ function describeDatabaseForProposals(database, schema, columnsByTable, semantiz
 function getDeclaredKeyMultiplicities(schema) {
     const keyColumnsByForeignKey = {};
     schema.foreignKeys.forEach(function (keyColumn) {
-        const foreignKeyId = keyColumn.table_name + "|" + keyColumn.constraint_name;
+        const foreignKeyId = getForeignKeyId(keyColumn.table_name, keyColumn.constraint_name);
         keyColumnsByForeignKey[foreignKeyId] = (keyColumnsByForeignKey[foreignKeyId] || []).concat([keyColumn]);
     });
     const multiplicitiesByForeignKey = {};
@@ -483,6 +490,14 @@ function readTableNames(tableNames, columnsByTable) {
     return { tables };
 }
 
+// the tables a model answer names that the database holds, written exactly as it names them; the others left out
+function readAnsweredTables(answeredTables, columnsByTable) {
+    const answeredTableList = Array.isArray(answeredTables) ? answeredTables : [];
+    const trimmedTables = answeredTableList.map(readText);
+    const existingTables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
+    return existingTables;
+}
+
 // { columns } of a table as the database names them, or { error }
 function readColumnNames(table, columnNames, columnsByTable) {
     const tableColumns = (columnsByTable[table] || []).map((tableColumn) => tableColumn.column_name);
@@ -507,10 +522,12 @@ export {
     addProposedKeysToSchema,
     describeKeyedDatabase,
     describeDatabaseForProposals,
+    getForeignKeyId,
     getDeclaredKeyMultiplicities,
     readDatabaseSamples,
     suggestTableGroups,
     detectDatabaseKeys,
     readTableNames,
+    readAnsweredTables,
     readColumnNames,
 };

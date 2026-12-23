@@ -1,5 +1,6 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerState.js";
+import { readAnsweredTables } from "../database/databaseStructure.js";
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were proposed with, then those the model names for the entries of a proposal saved without them
@@ -16,10 +17,7 @@ function readClassTables(answeredClassTables, columnsByTable, previousStepViews)
             return;
         }
         const classLabel = getDecidedClassLabel(found.entry, found.stepView);
-        const answeredTables = Array.isArray(answeredClassTable.tables) ? answeredClassTable.tables : [];
-        const trimmedTables = answeredTables.map((tableName) => String(tableName).trim());
-        const tables = trimmedTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
-        addClassTables(classTables, classLabel, tables);
+        addClassTables(classTables, classLabel, readAnsweredTables(answeredClassTable.tables, columnsByTable));
     });
     return classTables;
 }
@@ -36,8 +34,7 @@ function attachOrchestrationSupports(orchestrationClasses, answeredOrchestration
     const claimCountByTable = {};
     orchestrationClasses.forEach(function (orchestrationClass) {
         const answeredOrchestration = answeredOrchestrations.find((candidateOrchestration) => readText(candidateOrchestration?.label).toLowerCase() == orchestrationClass.label.toLowerCase());
-        const writtenTables = (Array.isArray(answeredOrchestration?.tables) ? answeredOrchestration.tables : []).map((tableName) => String(tableName || "").trim());
-        const existingTables = writtenTables.filter((tableName) => Object.hasOwn(columnsByTable, tableName));
+        const existingTables = readAnsweredTables(answeredOrchestration?.tables, columnsByTable);
         writtenTablesByOrchestration[orchestrationClass.label] = existingTables;
         existingTables.forEach((tableName) => (claimCountByTable[tableName] = (claimCountByTable[tableName] || 0) + 1));
         const writtenColumns = Array.isArray(answeredOrchestration?.columns) ? answeredOrchestration.columns : [];

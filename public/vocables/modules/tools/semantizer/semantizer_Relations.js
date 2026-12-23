@@ -148,7 +148,7 @@ var Semantizer_Relations = (function () {
             }
             edgesOfRelation.forEach(function ({ propertyOption, superClassAssumption }) {
                 // an edge points the way its property reads, against the foreign key for an inverse option
-                var isInverse = Boolean(propertyOption) && propertyOption.inverse;
+                var isInverse = Boolean(propertyOption) && propertyOption.isInverse;
                 var fromNodeId = self.getClassNodeId(isInverse ? relation.toClass : relation.fromClass);
                 var toNodeId = self.getClassNodeId(isInverse ? relation.fromClass : relation.toClass);
                 var edgeId =
@@ -156,7 +156,7 @@ var Semantizer_Relations = (function () {
                     ">" +
                     toNodeId +
                     (superClassAssumption ? "|" + self.getSuperClassAssumptionId(superClassAssumption) : "") +
-                    (propertyOption ? "|" + propertyOption.propertyIri + "|" + propertyOption.inverse : "") +
+                    (propertyOption ? "|" + propertyOption.propertyIri + "|" + propertyOption.isInverse : "") +
                     (isVague ? "|vague" : "");
                 if (!relationEdgeById[edgeId]) {
                     var classPairId = self.getClassPairId(fromNodeId, toNodeId);
@@ -215,7 +215,7 @@ var Semantizer_Relations = (function () {
             relationEdge.label = propertyText + superClassText + relationCountText + reviewText + tablesText;
             // the join a relation rests on: a foreign key declared in the database, one the AI found in the data, or the row
             // holding both classes, an implicit orchestration class in its columns included
-            var edgeJoinKinds = edgeRelations.map((relation) => (relation.foreignKey ? (relation.foreignKey.foundInData ? "ai" : "declared") : "row"));
+            var edgeJoinKinds = edgeRelations.map((relation) => (relation.foreignKey ? (relation.foreignKey.isFoundInData ? "ai" : "declared") : "row"));
             relationEdge.joinKind = joinKindOrder.find((orderedJoinKind) => edgeJoinKinds.indexOf(orderedJoinKind) > -1);
             var classPairEdgeIds = relationEdgeIdsByClassPair[self.getClassPairId(relationEdge.from, relationEdge.to)];
             var relationVisEdge = {
@@ -642,7 +642,7 @@ var Semantizer_Relations = (function () {
             var edgePropertyOptions = self.getPropertyOptionsOfEdge(relation, assumption);
             edgePropertyOptions.forEach(function (propertyOption) {
                 var isDecided = Boolean(relation.decision) && relation.decision.propertyIri == propertyOption.propertyIri;
-                var inverseReadingText = propertyOption.inverse ? ", read from " + relation.toClass : "";
+                var inverseReadingText = propertyOption.isInverse ? ", read from " + relation.toClass : "";
                 var optionText = (isDecided ? "✓ " : "") + propertyOption.propertyLabel + " " + propertyOption.probability + "%" + inverseReadingText;
                 var optionButton = $("<button type='button' class='semantizer-relationEdgePopupOption'>").text(optionText);
                 optionButton.on("click", function () {
@@ -765,7 +765,7 @@ var Semantizer_Relations = (function () {
             return true;
         }
         // an inverse option holds from the TO class to the FROM class
-        var domainAndRangeClasses = propertyOption.inverse ? [relation.toClass, relation.fromClass] : [relation.fromClass, relation.toClass];
+        var domainAndRangeClasses = propertyOption.isInverse ? [relation.toClass, relation.fromClass] : [relation.fromClass, relation.toClass];
         // the superclasses each end may take, null for an end without superclass options
         var [domainSuperClassIris, rangeSuperClassIris] = domainAndRangeClasses.map(function (classLabel) {
             var classSuperClasses = self.getClassSuperClasses(classLabel, stepClasses);
@@ -805,7 +805,7 @@ var Semantizer_Relations = (function () {
         var bestOptionByDrawnOptionId = {};
         candidateOptions.forEach(function (propertyOption) {
             var openAssumption = self.getOpenSuperClassAssumption(propertyOption, stepClasses);
-            var drawnOptionId = propertyOption.propertyIri + "|" + propertyOption.inverse + "|" + (openAssumption ? self.getSuperClassAssumptionId(openAssumption) : "");
+            var drawnOptionId = propertyOption.propertyIri + "|" + propertyOption.isInverse + "|" + (openAssumption ? self.getSuperClassAssumptionId(openAssumption) : "");
             var bestOption = bestOptionByDrawnOptionId[drawnOptionId];
             var isBetter = !bestOption || propertyOption.probability > bestOption.probability;
             if (bestOption && propertyOption.probability == bestOption.probability) {
@@ -823,15 +823,15 @@ var Semantizer_Relations = (function () {
         });
         var drawnOptions = Object.values(bestOptionByDrawnOptionId);
         drawnOptions.sort(
-            (optionA, optionB) => optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.inverse) - Number(optionB.inverse),
+            (optionA, optionB) => optionB.probability - optionA.probability || optionA.propertyLabel.localeCompare(optionB.propertyLabel) || Number(optionA.isInverse) - Number(optionB.isInverse),
         );
         return drawnOptions;
     };
 
     // the relation as its property reads: from the TO class for an inverse option
     self.getRelationTripleText = function (relation, propertyOption) {
-        var subjectClass = propertyOption.inverse ? relation.toClass : relation.fromClass;
-        var objectClass = propertyOption.inverse ? relation.fromClass : relation.toClass;
+        var subjectClass = propertyOption.isInverse ? relation.toClass : relation.fromClass;
+        var objectClass = propertyOption.isInverse ? relation.fromClass : relation.toClass;
         var relationTripleText = subjectClass + " " + propertyOption.propertyLabel + " " + objectClass;
         return relationTripleText;
     };
@@ -890,7 +890,7 @@ var Semantizer_Relations = (function () {
         var columnMatches = foreignKey.columns.map((column, columnIndex) => foreignKey.table + "." + column + " = " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[columnIndex]);
         var aiPrimaryKeys = (Semantizer.semantizerState && Semantizer.semantizerState.primaryKeys) || [];
         var isAiPrimaryKey = aiPrimaryKeys.some((primaryKey) => primaryKey.table == foreignKey.referencedTable && primaryKey.columns.join(",") == foreignKey.referencedColumns.join(","));
-        var keyOrigin = (isAiPrimaryKey ? "AI PK" : "PK") + " / " + (foreignKey.foundInData ? "AI FK" : "FK");
+        var keyOrigin = (isAiPrimaryKey ? "AI PK" : "PK") + " / " + (foreignKey.isFoundInData ? "AI FK" : "FK");
         var joinText = columnMatches.join(", ") + " (" + keyOrigin + ")";
         return joinText;
     };

@@ -548,7 +548,7 @@ var Semantizer_GraphPopupMenu = (function () {
             var optionText =
                 Semantizer_Relations.getSuperClassAssumptionText(propertyOption) +
                 Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) +
-                (propertyOption.inverse ? " (inverse)" : "") +
+                (propertyOption.isInverse ? " (inverse)" : "") +
                 common.getProbabilityText(propertyOption);
             var aiProposalTreeNode = {
                 id: "aiProposal|" + propertyOptionIndex,
@@ -616,7 +616,7 @@ var Semantizer_GraphPopupMenu = (function () {
 
     self.chooseRelationProperty = function (relation, propertyIri, isInverse) {
         var existingPropertyOption = relation.propertyOptions.find((propertyOption) => propertyOption.propertyIri == propertyIri);
-        if (existingPropertyOption && existingPropertyOption.inverse == isInverse) {
+        if (existingPropertyOption && existingPropertyOption.isInverse == isInverse) {
             return Semantizer_Relations.applyRelationDecision(relation, propertyIri, self.closeSmallDialog);
         }
         var propertyOptionInput = { relation: relation.id, propertyIri: propertyIri, probability: 0, inverse: isInverse };

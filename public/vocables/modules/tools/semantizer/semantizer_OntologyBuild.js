@@ -203,8 +203,8 @@ var Semantizer_OntologyBuild = (function () {
             if (!propertyChoice.isDecided) {
                 ontologyPlanReport.mostProbableOptionLines.push(relationText + ": " + propertyOption.propertyLabel + " (" + propertyOption.probability + " %)");
             }
-            var fromNodeId = propertyOption.inverse ? relation.toClass : relation.fromClass;
-            var toNodeId = propertyOption.inverse ? relation.fromClass : relation.toClass;
+            var fromNodeId = propertyOption.isInverse ? relation.toClass : relation.fromClass;
+            var toNodeId = propertyOption.isInverse ? relation.fromClass : relation.toClass;
             // drawn as a Lineage restriction
             ontologyGraph.edges.push({
                 id: relation.id,

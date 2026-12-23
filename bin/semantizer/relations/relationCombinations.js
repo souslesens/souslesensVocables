@@ -328,7 +328,7 @@ function readPropertyOptions(relations, answeredRelations, preparedSource, combi
                 propertySource: upperOntologyProperty.propertySource,
                 reason: readText(option.reason),
                 probability: readPercentage(option.probability),
-                inverse: Boolean(option.inverse),
+                isInverse: Boolean(option.inverse),
             };
             if (combination.assumptions.length > 0) {
                 propertyOption.assumes = combination.assumptions;
@@ -589,7 +589,7 @@ function readKeptChosenOption(chosenOption, relation, upperClassesByClass, class
         }
     });
     const allowedByAssumption = getAllowedByAssumption(getSuperClassCombinations(relation, upperClassesByClass), relation.fittingPropertiesByClassPair);
-    const isFitting = isRelationOptionAllowed(allowedByAssumption, chosenOption.propertyIri, Boolean(chosenOption.inverse), keptAssumptions);
+    const isFitting = isRelationOptionAllowed(allowedByAssumption, chosenOption.propertyIri, Boolean(chosenOption.isInverse), keptAssumptions);
     const { assumes: _chosenAssumptions, ...keptOption } = chosenOption;
     if (keptAssumptions.length > 0) {
         keptOption.assumes = keptAssumptions;
@@ -669,7 +669,7 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
             propertySource: upperOntologyProperty.propertySource,
             definition: readText(changeInput.definition),
             probability: readPercentage(changeInput.probability),
-            inverse: Boolean(changeInput.inverse),
+            isInverse: Boolean(changeInput.inverse),
         };
         if (allowedAssumptions.length > 0) {
             addedOption.assumes = allowedAssumptions;

@@ -15,6 +15,9 @@ import { hideBin } from "yargs/helpers";
  * and its superclass options, which it also called parent options:
  *   parentOptions, parentOption (of a split), parentId, parentLabel, parentSource
  *                                                               -> superClassOptions, superClassOption, superClassId, ...
+ * and two booleans of its relations, of the AI and of the user:
+ *   foreignKey.foundInData                                      -> isFoundInData
+ *   inverse of a property option, proposed or added by the user -> isInverse
  */
 const entityChangeNameByLegacy = {
     add_entry: "add_entity",
@@ -68,6 +71,12 @@ const renameSuperClassKeys = (value, counts) => {
     Object.values(value).forEach((child) => renameSuperClassKeys(child, counts));
 };
 
+const renameRelationBooleans = (relation, counts) => {
+    renameKey(relation.foreignKey, "foundInData", "isFoundInData", counts);
+    const propertyOptions = (relation.propertyOptions || []).concat(relation.decision?.addedPropertyOptions || []);
+    propertyOptions.forEach((propertyOption) => renameKey(propertyOption, "inverse", "isInverse", counts));
+};
+
 // the stored semantizer of one database, changed in place
 const migrateSemantizer = (semantizer, counts) => {
     (semantizer.changeLog || []).forEach((logLine) => {
@@ -75,6 +84,8 @@ const migrateSemantizer = (semantizer, counts) => {
         renameKey(logLine, "entry", "entity", counts);
     });
     renameSuperClassKeys(semantizer, counts);
+    const relations = (semantizer.aiProposals?.relations?.items || []).concat(semantizer.userAdditions?.relations || []);
+    relations.forEach((relation) => renameRelationBooleans(relation, counts));
 };
 
 // the input of one change_proposal call, its change name included, changed in place

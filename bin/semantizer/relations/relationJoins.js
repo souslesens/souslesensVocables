@@ -16,7 +16,7 @@ function getForeignKeyGroups(schema, proposedKeys) {
             keyGroups[groupKey] = {
                 table: keyColumn.table_name,
                 constraintName: keyColumn.constraint_name,
-                foundInData: String(keyColumn.constraint_name || "").startsWith(aiForeignKeyPrefix),
+                isFoundInData: String(keyColumn.constraint_name || "").startsWith(aiForeignKeyPrefix),
                 columns: [],
                 referencedTable: keyColumn.referenced_table,
                 referencedColumns: [],
@@ -147,7 +147,7 @@ function getForeignKeyRelations(schema, semantizerState, tableClassIndex) {
                     columns: keyGroup.columns,
                     referencedTable: keyGroup.referencedTable,
                     referencedColumns: keyGroup.referencedColumns,
-                    foundInData: keyGroup.foundInData,
+                    isFoundInData: keyGroup.isFoundInData,
                     multiplicities: multiplicitiesByForeignKey[getForeignKeyId(keyGroup.table, keyGroup.constraintName)] || null,
                 };
                 keyRelations.push(relation);
@@ -260,7 +260,7 @@ function describeRelationEvidence(relation) {
     }
     const foreignKey = relation.foreignKey;
     const columnMatches = foreignKey.columns.map((column, columnIndex) => foreignKey.table + "." + column + " matches " + foreignKey.referencedTable + "." + foreignKey.referencedColumns[columnIndex]);
-    const evidenceText = columnMatches.join(", ") + (foreignKey.foundInData ? " (found in the data)" : " (declared foreign key)");
+    const evidenceText = columnMatches.join(", ") + (foreignKey.isFoundInData ? " (found in the data)" : " (declared foreign key)");
     return evidenceText;
 }
 
@@ -370,7 +370,7 @@ async function addRelation(semantizer, semantizerState, changeInput, databaseSch
         if (keyColumns.columns.length != referencedColumns.columns.length) {
             return { error: "the key names as many columns as the referenced columns" };
         }
-        relation.foreignKey = { table: table, columns: keyColumns.columns, referencedTable: referencedTable, referencedColumns: referencedColumns.columns, foundInData: true };
+        relation.foreignKey = { table: table, columns: keyColumns.columns, referencedTable: referencedTable, referencedColumns: referencedColumns.columns, isFoundInData: true };
         const checked = await checkForeignKeyInData(databaseSchema, relation.foreignKey);
         if (checked.error) {
             return { error: checked.error };

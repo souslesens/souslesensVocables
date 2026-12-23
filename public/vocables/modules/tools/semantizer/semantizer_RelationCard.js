@@ -86,7 +86,7 @@ var Semantizer_RelationCard = (function () {
         var foreignKey = relation.foreignKey;
         var joinPanel = $("<div style='margin:8px 0;padding:8px 10px;border:1px solid #dde1e6;border-radius:8px;background:#fff'>");
         if (foreignKey) {
-            var foreignKeyOriginText = foreignKey.foundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
+            var foreignKeyOriginText = foreignKey.isFoundInData ? "Foreign key found by the AI in the data" : "Foreign key declared in the database";
             var tableChipStyle = "flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:3px 8px;border-radius:4px;background:#eef1f4;color:#333;font-size:0.85em;font-weight:600";
             var tableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.table : multiplicityByCardinality[relation.inverseCardinality] || "";
             var referencedTableMultiplicity = foreignKey.multiplicities ? foreignKey.multiplicities.referencedTable : multiplicityByCardinality[relation.cardinality] || "";
@@ -152,7 +152,7 @@ var Semantizer_RelationCard = (function () {
                 $("<div class='semantizer-probabilityBar'>").append(probabilityFill),
                 $("<span>").text(propertyOption.probability + "%"),
             );
-            var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.inverse ? " (inverse)" : "");
+            var propertyOptionTitle = Semantizer_Classes.getSourcePrefixedLabel(propertyOption.propertySource, propertyOption.propertyLabel) + (propertyOption.isInverse ? " (inverse)" : "");
             var propertyOptionButton = $("<button type='button' class='semantizer-option'>").toggleClass("semantizer-selected", isDecidedOption);
             propertyOptionButton.toggleClass("semantizer-pointedOption", propertyOption.propertyIri == pointedPropertyIri);
             propertyOptionButton.append($("<div class='semantizer-optionTitle'>").append($("<span>").text(propertyOptionTitle), probabilityGauge));

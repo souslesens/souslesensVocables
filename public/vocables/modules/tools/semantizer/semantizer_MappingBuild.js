@@ -343,8 +343,8 @@ var Semantizer_MappingBuild = (function () {
             }
             var fromNode = self.getOrAddClassColumnNode(mappingGraphBuild, relation.fromClass, table, fromColumn);
             var toNode = self.getOrAddClassColumnNode(mappingGraphBuild, relation.toClass, table, toColumn);
-            var subjectNode = propertyOption.inverse ? toNode : fromNode;
-            var objectNode = propertyOption.inverse ? fromNode : toNode;
+            var subjectNode = propertyOption.isInverse ? toNode : fromNode;
+            var objectNode = propertyOption.isInverse ? fromNode : toNode;
             // the same relation proposed twice, from two keys of one table, is drawn once
             var isPropertyEdgeDrawn = mappingGraph.edges.some((edge) => edge.from == subjectNode.id && edge.to == objectNode.id && edge.data && edge.data.id == propertyOption.propertyIri);
             if (isPropertyEdgeDrawn) {

@@ -292,8 +292,8 @@ flowchart TD
 |---|---|
 | `relations` | `relations`, `model`, `proposedAt`, `changeLog` |
 | relation | `id` (kept when the relations are computed again), `fromClass`, `toClass`, `viaOrchestration` (the orchestration class it goes through), one of `foreignKey`, `rowColumns`, `sameRowTable` (what carries it), `propertyOptions`, `hasNoAllowedProperty`, `cardinality`, `inverseCardinality`, `fittingPropertiesByClassPair`, `decision` |
-| `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `foundInData` (AI key), `multiplicities` (declared key only) |
-| property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `inverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
+| `foreignKey` | `table`, `columns`, `referencedTable`, `referencedColumns`, `isFoundInData` (AI key), `multiplicities` (declared key only) |
+| property option | `id`, `propertyIri`, `propertyLabel`, `propertySource`, `reason`, `probability`, `isInverse` (the property goes from `toClass` to `fromClass`), `assumes` [{`class`, `superClass`}] (the superclasses the option is valid under) |
 | decision | `status`, `propertyIri` |
 
 - **Which classes are related is never an AI choice.** A relation needs a key or a shared row in the database.

@@ -1,6 +1,6 @@
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
-import { readText } from "../../AI/llm/modelAnswer.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { findByLabel } from "../semantizerState.js";
 
@@ -260,7 +260,7 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
         "\n\n" +
         classificationPromptText.slice(answerSectionStart);
     tellStep("the model classifies " + classesToClassify.length + " classes under the upper ontologies, about a minute");
-    const classificationAnswer = await askSemantizerModel(classificationPrompt);
+    const classificationAnswer = await askJsonAnswer(classificationPrompt, semantizerModelId, semantizerReasoningEffort);
     if (classificationAnswer.error) {
         return { error: classificationAnswer.error };
     }
@@ -280,7 +280,7 @@ async function classifyClasses(source, domain, stepItems, decidedClasses, prepar
             refusalTexts.join("; ") +
             ". Answer the same JSON for these classes only, each class written exactly as the upper ontologies write it.\n";
         tellStep("asking the model again for " + refusedLabels.length + " classes not classified");
-        const correctionAnswer = await askSemantizerModel(correctionPrompt);
+        const correctionAnswer = await askJsonAnswer(correctionPrompt, semantizerModelId, semantizerReasoningEffort);
         if (!correctionAnswer.error) {
             const correctionDeclaredClasses = declaredClasses.concat(getDeclaredClasses(correctionAnswer.answer));
             correctedReading = readClassClassifications(refusedLabels, correctionAnswer.answer, preparedSource, source, correctionDeclaredClasses);

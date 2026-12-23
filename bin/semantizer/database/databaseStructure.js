@@ -1,12 +1,12 @@
-import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, getEmptySemantizer } from "../semantizer.js";
+import { askJsonAnswer } from "../../AI/llm/modelAnswer.js";
 import { getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts, describeDatabase } from "../../AI/databaseReading/databaseDescription.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { describeKeyedDatabase } from "./keyedDatabase.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
-import { getEmptySemantizer, getSemantizerState } from "../semantizerState.js";
+import { getSemantizerState } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
 // the groups the tree shows apart from the main list of tables, named as in definition_and_computed_tables.md
@@ -16,6 +16,8 @@ const neverStopped = new AbortController().signal;
 // per identifier whose values repeat, the values held by the most rows and the rows read for each
 const repeatedValueLimit = 3;
 const repeatedRowLimit = 5;
+
+const aiForeignKeyPrefix = "found_in_the_data_";
 
 // the decisions of the answers, the first answer before the one completing it, entries that are not objects left out
 function readKeyAnswers(answers) {
@@ -187,12 +189,76 @@ function applyRepeatJudgements(identifiers, answer, judgedTables, columnsByQuali
     identifiers.primaryKeys = identifiers.primaryKeys.filter((primaryKey) => !tableNamesWithoutIdentifier.includes(primaryKey.table));
 }
 
+// the schema with the keys the AI found beside the declared ones, and the keys of the AI kept: { schema, proposedKeys };
+// keys found before the schema declared them are left out. proposedKeys: { primaryKeys, foreignKeys, tablesWithoutIdentifier }
+// as the decided semantizer gives them
+function addProposedKeysToSchema(schema, proposedKeys) {
+    const declaredKeyTables = schema.primaryKeys.map((keyColumn) => keyColumn.table_name);
+    const declaredForeignKeyColumns = schema.foreignKeys.map((keyColumn) => keyColumn.table_name + "." + keyColumn.column_name);
+    const undeclaredPrimaryKeys = proposedKeys.primaryKeys.filter((primaryKey) => !declaredKeyTables.includes(primaryKey.table));
+    const undeclaredForeignKeys = proposedKeys.foreignKeys.filter((foreignKey) => !declaredForeignKeyColumns.includes(foreignKey.table + "." + foreignKey.column));
+    const aiPrimaryKeys = [];
+    undeclaredPrimaryKeys.forEach(function (primaryKey) {
+        primaryKey.columns.forEach((columnName) => aiPrimaryKeys.push({ table_name: primaryKey.table, column_name: columnName }));
+    });
+    // describeDatabase groups the columns of a foreign key by its constraint name
+    const aiForeignKeys = undeclaredForeignKeys.map((foreignKey) => ({
+        constraint_name: aiForeignKeyPrefix + foreignKey.column,
+        table_name: foreignKey.table,
+        column_name: foreignKey.column,
+        referenced_table: foreignKey.referencedTable,
+        referenced_column: foreignKey.referencedColumn,
+    }));
+    const schemaWithProposedKeys = {
+        ...schema,
+        primaryKeys: schema.primaryKeys.concat(aiPrimaryKeys),
+        foreignKeys: schema.foreignKeys.concat(aiForeignKeys),
+    };
+    // keys detected before the tables without identifier were told apart hold none
+    const aiTablesWithoutIdentifier = proposedKeys.tablesWithoutIdentifier || [];
+    const undeclaredTablesWithoutIdentifier = aiTablesWithoutIdentifier.filter((tableWithoutIdentifier) => !declaredKeyTables.includes(tableWithoutIdentifier.table));
+    const keptProposedKeys = { primaryKeys: undeclaredPrimaryKeys, tablesWithoutIdentifier: undeclaredTablesWithoutIdentifier, foreignKeys: undeclaredForeignKeys };
+    const schemaAndProposedKeys = { schema: schemaWithProposedKeys, proposedKeys: keptProposedKeys };
+    return schemaAndProposedKeys;
+}
+
+// the database with the AI keys beside the declared ones, the tables pointing at each table and the tables without identifier;
+// the schema alone when tableInspections is null
+function describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys) {
+    // describeDatabase reads an inspection per table, an empty one gives neither profile nor sample rows
+    const describedInspections = tableInspections || {};
+    if (!tableInspections) {
+        Object.keys(columnsByTable).forEach((tableName) => (describedInspections[tableName] = {}));
+    }
+    const { schema: schemaWithProposedKeys, proposedKeys: keptProposedKeys } = addProposedKeysToSchema(schema, proposedKeys);
+    const referencingTablesByTable = {};
+    schemaWithProposedKeys.foreignKeys.forEach(function (keyColumn) {
+        if (keyColumn.table_name == keyColumn.referenced_table) {
+            return;
+        }
+        if (!referencingTablesByTable[keyColumn.referenced_table]) {
+            referencingTablesByTable[keyColumn.referenced_table] = new Set();
+        }
+        referencingTablesByTable[keyColumn.referenced_table].add(keyColumn.table_name);
+    });
+    const referencingLines = Object.entries(referencingTablesByTable).map(([table, referencingTables]) => table + ": " + [...referencingTables].join(", "));
+    const withoutIdentifierLines = keptProposedKeys.tablesWithoutIdentifier.map((tableWithoutIdentifier) => tableWithoutIdentifier.table + ": " + tableWithoutIdentifier.reason);
+    const keyedDatabaseText =
+        describeDatabase(database, schemaWithProposedKeys, columnsByTable, describedInspections) +
+        "\n## Tables pointing at each table\n\n" +
+        (referencingLines.length > 0 ? referencingLines.join("\n") : "none") +
+        "\n\n## Tables where no column identifies the object\n\n" +
+        (withoutIdentifierLines.length > 0 ? withoutIdentifierLines.join("\n") : "none") +
+        "\n";
+    return keyedDatabaseText;
+}
+
 // the definition and computed tables the model names, [{ table, group, reason }], one per known table; null when the model
 // failed: the keys are kept without groups, asked again at the next server start
 async function suggestTableGroups(database, schema, columnsByTable, tableInspections, proposedKeys, tellStep) {
     const tableGroupsPrompt = readSemantizerPrompt("definition_and_computed_tables") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
     tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
-    const groupsAnswer = await askSemantizerModel(tableGroupsPrompt);
+    const groupsAnswer = await askJsonAnswer(tableGroupsPrompt, semantizerModelId, semantizerReasoningEffort);
     if (groupsAnswer.error) {
         console.warn("[semantizer/databaseStructure] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
         return null;
@@ -295,7 +361,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     const allTables = Object.keys(columnsByTable);
     const tablesToDecide = allTables.filter((table) => !declaredKeyTables.includes(table));
     tellStep("Database analysis 2/6: the model decides the identifiers of " + tablesToDecide.length + " tables and " + pairsToDecide.length + " pairs, about a minute");
-    const keyAnswer = await askSemantizerModel(keyPrompt);
+    const keyAnswer = await askJsonAnswer(keyPrompt, semantizerModelId, semantizerReasoningEffort);
     if (keyAnswer.error) {
         return { error: keyAnswer.error };
     }
@@ -316,7 +382,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
             (undecidedPairLines.length > 0 ? undecidedPairLines.join("\n") : "none") +
             "\n";
         tellStep("Database analysis 2/6: asking the model again for " + firstUndecidedTables.length + " tables and " + firstUndecidedPairs.length + " pairs left out");
-        const missingAnswer = await askSemantizerModel(missingDecisionsPrompt);
+        const missingAnswer = await askJsonAnswer(missingDecisionsPrompt, semantizerModelId, semantizerReasoningEffort);
         missingDecisionsError = missingAnswer.error || null;
         keyDecisions = readKeyAnswers([keyAnswer.answer, missingAnswer.answer]);
     }
@@ -327,7 +393,7 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         const repeatTableTexts = repeatTexts.map((repeatText) => repeatText.text);
         const judgementPrompt = readSemantizerPrompt("identifier_repeated_values") + "\n\n# Tables\n\n" + repeatTableTexts.join("\n");
         tellStep("Database analysis 3/6: the model judges the repeated values of " + repeatTexts.length + " identifiers");
-        const judgementAnswer = await askSemantizerModel(judgementPrompt);
+        const judgementAnswer = await askJsonAnswer(judgementPrompt, semantizerModelId, semantizerReasoningEffort);
         if (judgementAnswer.error) {
             const judgementError = "repeated identifiers not judged: " + judgementAnswer.error;
             return { error: judgementError };
@@ -363,4 +429,38 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
     return { semantizer: semantizer };
 }
 
-export { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys };
+// the schema with its AI keys, then the tables a first reading set apart, as the proposal prompts read them
+function describeDatabaseForProposals(database, schema, columnsByTable, semantizerState) {
+    const tableGroupLines = semantizerState.tableGroups.map((tableGroup) => tableGroup.table + ": " + tableGroup.group + ", " + tableGroup.reason);
+    const databaseText =
+        describeKeyedDatabase(database, schema, columnsByTable, null, semantizerState) +
+        "\n## Definition and computed tables\n\n" +
+        (tableGroupLines.length > 0 ? tableGroupLines.join("\n") : "none") +
+        "\n";
+    return databaseText;
+}
+
+// the UML multiplicities of each declared foreign key, by "table|constraint", each written next to the table it counts.
+// A row holds one value of the key, so one referenced row at most, none when a key column may be null. A referenced
+// row may be named by any number of rows, by one at most when the key is the whole primary key of its table. The keys
+// the AI found in the data hold none of these guarantees and get none
+function getDeclaredKeyMultiplicities(schema) {
+    const keyColumnsByForeignKey = {};
+    schema.foreignKeys.forEach(function (keyColumn) {
+        const foreignKeyId = keyColumn.table_name + "|" + keyColumn.constraint_name;
+        keyColumnsByForeignKey[foreignKeyId] = (keyColumnsByForeignKey[foreignKeyId] || []).concat([keyColumn]);
+    });
+    const multiplicitiesByForeignKey = {};
+    Object.entries(keyColumnsByForeignKey).forEach(function ([foreignKeyId, keyColumns]) {
+        const table = keyColumns[0].table_name;
+        const columnNames = keyColumns.map((keyColumn) => keyColumn.column_name);
+        const tableColumns = schema.columns.filter((column) => column.table_name == table && columnNames.includes(column.column_name));
+        const isKeyNullable = tableColumns.some((column) => column.is_nullable != "NO");
+        const tablePrimaryKeyColumns = schema.primaryKeys.filter((primaryKey) => primaryKey.table_name == table);
+        const isWholePrimaryKey = tablePrimaryKeyColumns.length == columnNames.length && tablePrimaryKeyColumns.every((primaryKey) => columnNames.includes(primaryKey.column_name));
+        multiplicitiesByForeignKey[foreignKeyId] = { table: isWholePrimaryKey ? "0..1" : "0..*", referencedTable: isKeyNullable ? "0..1" : "1" };
+    });
+    return multiplicitiesByForeignKey;
+}
+
+export { aiForeignKeyPrefix, addProposedKeysToSchema, describeKeyedDatabase, describeDatabaseForProposals, getDeclaredKeyMultiplicities, readDatabaseSamples, suggestTableGroups, detectDatabaseKeys };

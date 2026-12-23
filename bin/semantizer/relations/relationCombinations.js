@@ -1,6 +1,6 @@
 import { getTermSource, getPreparedSource } from "../../AI/sourcePreparation.js";
-import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
-import { readText } from "../../AI/llm/modelAnswer.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, changeMappingSemantizer, readSemantizerState } from "../semantizer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getSemantizerState, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerState.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
 // imported after RemoteCodeRunner, which defines the window global this client module assigns itself to
@@ -10,7 +10,6 @@ import { describeRelationEvidence, toStoredRelationOption, getOptionAssumptions 
 import { describeExecutionError } from "../../errorText.js";
 import SocketManager from "../../socketManager.js";
 import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
-import { changeMappingSemantizer, readSemantizerState } from "../semantizerStore.js";
 
 // per combination of superclasses the ends of a relation may take
 const maxPropertyOptions = 3;
@@ -386,7 +385,7 @@ async function proposeRelationProperties(relations, classAnchors, domain, prepar
         relationLines.join("\n\n") +
         "\n";
     tellStep("the model proposes the properties of the upper ontologies for the relations, about a minute");
-    const answer = await askSemantizerModel(relationPropertiesPrompt);
+    const answer = await askJsonAnswer(relationPropertiesPrompt, semantizerModelId, semantizerReasoningEffort);
     if (answer.error) {
         return { error: answer.error };
     }

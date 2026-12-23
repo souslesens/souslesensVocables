@@ -1,8 +1,8 @@
-import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
-import { readText } from "../../AI/llm/modelAnswer.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { insertSkillRules } from "../../AI/skills/skills.js";
-import { describeDatabaseForProposals } from "../database/keyedDatabase.js";
+import { describeDatabaseForProposals } from "../database/databaseStructure.js";
 import { readProposedItems } from "../classes/classStepProposal.js";
 import { databaseModel } from "../../../model/databases.js";
 import { layOutReadings } from "../classes/classReadings.js";
@@ -30,7 +30,7 @@ async function generateMasterDataProposals(source, database, connection, schema,
     const tellProposalStep = (stepText) => tellStep("Database analysis 5/6: " + stepText);
     const masterDataPrompt = proposalPrompt.prompt + "\n\n# Database\n\n" + describeDatabaseForProposals(database, schema, columnsByTable, semantizerState);
     tellProposalStep("the model proposes the master data of the domain, about a minute");
-    const masterDataAnswer = await askSemantizerModel(masterDataPrompt);
+    const masterDataAnswer = await askJsonAnswer(masterDataPrompt, semantizerModelId, semantizerReasoningEffort);
     if (masterDataAnswer.error) {
         console.warn("[semantizer/masterData] " + database.database + ": master data not proposed by the AI: " + masterDataAnswer.error);
         return null;

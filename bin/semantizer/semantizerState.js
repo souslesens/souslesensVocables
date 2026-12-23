@@ -1,18 +1,7 @@
-// the semantizer of a database, as the mapping stores it (see docs/docs/developpement/codedoc/semantizer.md), and its
-// decided view: the shape the pages, the prompts and the chat read, each step with the user's decisions applied
+import { classSteps, classIdPrefixByStep, userIdPrefix, getEmptySemantizer } from "./semantizer.js";
 
-// the steps by their key in aiProposals, userAdditions and the decided view, in their order
-const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"];
-// the steps whose items are classes, in their order
-const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
-const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
-// what the user made, in a list of the AI or of his own
-const userIdPrefix = "u";
-
-function getEmptySemantizer() {
-    const emptySemantizer = { computed: {}, aiProposals: {}, userAdditions: {}, changeLog: [] };
-    return emptySemantizer;
-}
+// the decided view of the semantizer of a database: the shape the pages, the prompts and the chat read, each step with
+// the user's decisions applied
 
 // the keys are the first thing a semantizer holds, the readings of the tables may come before them
 function hasProposedKeys(semantizer) {
@@ -536,11 +525,6 @@ function findParentOption(parentOptions, superClass) {
 }
 
 export {
-    proposalSteps,
-    classSteps,
-    classIdPrefixByStep,
-    userIdPrefix,
-    getEmptySemantizer,
     hasProposedKeys,
     getNextId,
     getIds,

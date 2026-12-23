@@ -1,7 +1,7 @@
 import userManager, { findUserSource } from "../../../../bin/user.js";
 import { startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
 import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
-import { getDeclaredKeyMultiplicities } from "../../../../bin/semantizer/database/keyedDatabase.js";
+import { getDeclaredKeyMultiplicities } from "../../../../bin/semantizer/database/databaseStructure.js";
 import { getSemantizerState } from "../../../../bin/semantizer/semantizerState.js";
 import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 import { semantizerConversationKind } from "../../../../bin/semantizer/chat/semantizerChat.js";

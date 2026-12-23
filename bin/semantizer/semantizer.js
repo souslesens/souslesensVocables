@@ -1,6 +1,49 @@
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
 import { hasProposedKeys, getSemantizerState } from "./semantizerState.js";
 import { getDatabaseAnalysis, analysesByDatabaseId } from "./database/databaseAnalysis.js";
+
+// the semantizer of a database and its steps: their lists, the model and the prompts they ask, and the semantizer stored
+// in the mapping (see docs/docs/developpement/codedoc/semantizer.md)
+
+// the steps by their key in aiProposals, userAdditions and the decided view, in their order
+const proposalSteps = ["masterData", "coreReferenceData", "orchestrations", "relations", "mapping"];
+// the steps whose items are classes, in their order
+const classSteps = ["masterData", "coreReferenceData", "orchestrations"];
+const classIdPrefixByStep = { masterData: "m", coreReferenceData: "i", orchestrations: "e" };
+// what the user made, in a list of the AI or of his own
+const userIdPrefix = "u";
+
+// OpenRouter id, fixed here: the page does not choose the model; as good as Claude Opus 5.5 on the pazflor keys, for a
+// third of its price
+const semantizerModelId = "openai/gpt-6.1-sol";
+const semantizerReasoningEffort = "medium";
+
+// the prompts of the steps, read by their file name; a block several prompts share is a file of shared/, written in them as
+// {prompt:database_description}
+const promptsDirectory = join(dirname(fileURLToPath(import.meta.url)), "prompts");
+const sharedPromptsDirectory = join(promptsDirectory, "shared");
+const sharedPromptPlaceholderRegex = /\{prompt:([a-z_]+)\}/g;
+
+// per database, the last change of its semantizer: the next one reads the semantizer once this one is written
+const semantizerChangesByDatabaseId = {};
+
+function getEmptySemantizer() {
+    const emptySemantizer = { computed: {}, aiProposals: {}, userAdditions: {}, changeLog: [] };
+    return emptySemantizer;
+}
+
+// the text of prompts/<promptName>.md, the shared blocks it names written in their place
+function readSemantizerPrompt(promptName) {
+    const promptText = readFileSync(join(promptsDirectory, promptName + ".md"), "utf8");
+    const resolvedPrompt = promptText.replace(sharedPromptPlaceholderRegex, function (placeholder, sharedPromptName) {
+        const sharedPromptText = readFileSync(join(sharedPromptsDirectory, sharedPromptName + ".md"), "utf8");
+        return sharedPromptText.trimEnd();
+    });
+    return resolvedPrompt;
+}
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
 // null when the mapping was never saved or holds none
@@ -24,9 +67,6 @@ function writeMappingSemantizer(source, databaseId, semantizer) {
     });
     return mappingUpdate;
 }
-
-// per database, the last change of its semantizer: the next one reads the semantizer once this one is written
-const semantizerChangesByDatabaseId = {};
 
 // every change of the semantizer of a database goes through here, one at a time, so that a change never saves over one
 // written after its reading. changeSemantizer(semantizer) changes the semantizer in place and returns its result; null or
@@ -57,4 +97,17 @@ async function readSemantizerState(source, databaseId) {
     return semantizerState;
 }
 
-export { readSavedSemantizer, readSemantizerState, writeMappingSemantizer, changeMappingSemantizer };
+export {
+    proposalSteps,
+    classSteps,
+    classIdPrefixByStep,
+    userIdPrefix,
+    semantizerModelId,
+    semantizerReasoningEffort,
+    getEmptySemantizer,
+    readSemantizerPrompt,
+    readSavedSemantizer,
+    readSemantizerState,
+    writeMappingSemantizer,
+    changeMappingSemantizer,
+};

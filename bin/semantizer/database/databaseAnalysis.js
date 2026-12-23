@@ -2,7 +2,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./databaseStructure.js";
 import { getSemantizerState, hasProposedKeys } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
-import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizerStore.js";
+import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizer.js";
 import SocketManager from "../../socketManager.js";
 
 // per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }

@@ -1,10 +1,10 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
-import { readText } from "../../AI/llm/modelAnswer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
 import { findByLabel, getStepItems, getDecidedReading, findParentOption } from "../semantizerState.js";
 import { getEvidenceText } from "../../AI/databaseReading/sqlEvidence.js";
 import { getDefaultReading, hasClassPerReading, layOutReadings } from "./classReadings.js";
 import { classifyClasses } from "./classClassification.js";
-import { askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
+import { semantizerModelId, semantizerReasoningEffort } from "../semantizer.js";
 import { saveStepProposedAgain } from "../steps/stepProposalSave.js";
 import { databaseModel } from "../../../model/databases.js";
 
@@ -122,7 +122,7 @@ function getProposalPhaseStep(tellStep, phaseNumber, phaseCount = proposalPhaseC
 async function readClassStepProposal(prompt, modelPhaseText, answeredListName, databaseSchema, tellStep) {
     const clientDriver = databaseModel.getClientDriver(databaseSchema.database.driver);
     getProposalPhaseStep(tellStep, 1)(modelPhaseText);
-    const stepAnswer = await askSemantizerModel(prompt);
+    const stepAnswer = await askJsonAnswer(prompt, semantizerModelId, semantizerReasoningEffort);
     if (stepAnswer.error) {
         return { error: stepAnswer.error };
     }

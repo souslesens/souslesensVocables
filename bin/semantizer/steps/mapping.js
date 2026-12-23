@@ -1,6 +1,6 @@
-import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
-import { readText } from "../../AI/llm/modelAnswer.js";
-import { classSteps, getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerState.js";
+import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort, classSteps } from "../semantizer.js";
+import { askJsonAnswer, readText } from "../../AI/llm/modelAnswer.js";
+import { getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerState.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";
@@ -251,7 +251,7 @@ async function proposeClassMapping(classMapping, classAnchorText, domain, column
         "\n\n# Properties available\n\n" +
         propertiesText +
         "\n";
-    const answer = await askSemantizerModel(mappingPrompt);
+    const answer = await askJsonAnswer(mappingPrompt, semantizerModelId, semantizerReasoningEffort);
     if (answer.error) {
         classMapping.error = answer.error;
         return;

@@ -1,10 +1,9 @@
 import SocketManager from "../../socketManager.js";
 import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
-import { readSemantizerState } from "../semantizerStore.js";
+import { readSemantizerState, readSemantizerPrompt } from "../semantizer.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
-import { readSemantizerPrompt } from "../semantizerModel.js";
-import { describeDatabaseForProposals } from "../database/keyedDatabase.js";
+import { describeDatabaseForProposals } from "../database/databaseStructure.js";
 import { describeDecidedClassStep, readClassStepProposal, classifyClassStepProposal } from "../classes/classStepProposal.js";
 import { coreReferenceDataStep } from "./coreReferenceData.js";
 import { orchestrationsStep } from "./orchestrations.js";

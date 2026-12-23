@@ -1,8 +1,8 @@
-import { classSteps, getClassIds, assignIds, getClassStepViewList } from "../semantizerState.js";
+import { getClassIds, assignIds, getClassStepViewList } from "../semantizerState.js";
 import { readStepInputs } from "./stepProposals.js";
 import { computeRelations, toStoredRelation } from "../relations/relationJoins.js";
 import { proposeRelationProperties, describeClassAnchors } from "../relations/relationCombinations.js";
-import { semantizerModelId } from "../semantizerModel.js";
+import { classSteps, semantizerModelId } from "../semantizer.js";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 
 // { semantizerState, droppedRelationsText } or { error }, step 4 of the workflow: the relations between the classes of steps 1

@@ -1,12 +1,13 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerState.js";
+import { getClassLabels, getClassIds, isKept, getNextId, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerState.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./classChanges.js";
 import { toStoredRelation, getRelationIdentityKey, toStoredRelationOption } from "../relations/relationJoins.js";
 import { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed } from "../relations/relationCombinations.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
+import { userIdPrefix } from "../semantizer.js";
 
 // the distinct key values a relation added by the user is checked on, enough to tell a key from a coincidence within the
 // timeout of an evidence query

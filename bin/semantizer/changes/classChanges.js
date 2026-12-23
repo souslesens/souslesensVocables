@@ -1,7 +1,8 @@
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerState.js";
+import { getStepItems, findByLabel, getNextId, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerState.js";
 import { hasClassPerReading, getDefaultReading } from "../classes/classReadings.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
+import { userIdPrefix, classIdPrefixByStep } from "../semantizer.js";
 
 // the changes acting on the whole entry, naming none of its readings
 const wholeEntryChangeNames = ["add_reading", "undo_decision", "remove_entry", "split_entry"];

@@ -13,7 +13,7 @@ import { generateRelationProposals } from "./relations.js";
 import { generateMappingProposals } from "./mapping.js";
 
 // what a step proposed on demand says of a step it builds on that is not proposed yet
-const stepEntitiesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the associations" };
+const stepEntitiesTextByStep = { masterData: "the master data", coreReferenceData: "the core reference data", orchestrations: "the orchestration classes" };
 // how the prompts of the next steps head the classes of a step
 const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Core reference data" };
 

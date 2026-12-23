@@ -39,7 +39,7 @@ function getRowResources(mappedClass, mappedClasses, relations) {
             addRowResource(rowResources, mappedClass, relation.toClass, "foreign key " + relation.foreignKey.columns.join(", "));
         }
         if (relation.rowColumns && getTableOfColumn(relation.rowColumns[0]) == mappedClass.table) {
-            addRowResource(rowResources, mappedClass, relation.fromClass, "association read in " + relation.rowColumns.join(", "));
+            addRowResource(rowResources, mappedClass, relation.fromClass, "orchestration class read in " + relation.rowColumns.join(", "));
         }
     });
     return rowResources;
@@ -318,7 +318,7 @@ async function generateMappingProposals(source, databaseId, userInfo, userSource
             unmappedColumns: [],
         };
         if (mappedClass.isImplicit) {
-            classMapping.instance = { identifierColumns: [], uriType: "blankNode", prefixURI: "", labelColumn: null, reason: "an implicit association: one per row of " + mappedClass.table };
+            classMapping.instance = { identifierColumns: [], uriType: "blankNode", prefixURI: "", labelColumn: null, reason: "an implicit orchestration class: one per row of " + mappedClass.table };
         }
         return classMapping;
     });

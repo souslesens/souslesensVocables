@@ -271,7 +271,7 @@ only names their property.
 ```mermaid
 flowchart TD
     in[Classes of steps 1 to 3 with their tables,<br/>every key declared or AI, the domain]:::program
-    in --> l[1. computeRelations, no AI<br/>one relation per foreign key between the classes of its two tables,<br/>one per association column of step 3,<br/>one per other class sharing the row of a main class]:::program
+    in --> l[1. computeRelations, no AI<br/>one relation per foreign key between the classes of its two tables,<br/>one per column of an implicit orchestration class of step 3,<br/>one per other class sharing the row of a main class]:::program
     l --> a[2. Superclasses of each end<br/>decided: one; undecided: each superclass option<br/>a superclass picked in the step 4 graph counts as undecided]:::program
     a --> k[3. Combinations: one per pair of superclasses<br/>the two ends may take]:::program
     k -->|more than 180| e[Refused: decide first the superclass<br/>of the classes making the most combinations,<br/>the 5 first are named]:::user
@@ -304,7 +304,7 @@ flowchart TD
   180 in total (about 4 minutes of AI), the generation is refused until some superclasses are decided.
 - **Deciding a superclass later** does not propose every relation again: only the relations of that class left with no option
   fitting the two decided superclasses (`proposeRelationsAgain`).
-- **Multiplicities:** read from the schema for a declared key, asked to the AI for an AI key, an association or a
+- **Multiplicities:** read from the schema for a declared key, asked to the AI for an AI key, an implicit orchestration class or a
   shared row.
 
 ### Step 5: ontology
@@ -322,8 +322,8 @@ Runs when you click, from `generateMappingProposals` in `bin/semantizer/steps/ma
 flowchart TD
     in[Decided classes of steps 1 to 3 with their tables,<br/>the primary keys, the relations of step 4, the domain]:::program
     in --> c[1. getMappedClasses, no AI<br/>one class mapping per class, its main table first,<br/>a class taken by several entities mapped once,<br/>a class with no table listed in classesWithoutTables]:::program
-    c --> rr[2. getRowResources<br/>the other classes one row gives:<br/>a class sharing the table, the target of a foreign key,<br/>an association read in its columns]:::program
-    rr --> imp{implicit association?}
+    c --> rr[2. getRowResources<br/>the other classes one row gives:<br/>a class sharing the table, the target of a foreign key,<br/>an orchestration class read in its columns]:::program
+    rr --> imp{implicit orchestration class?}
     imp -->|yes| bn[No AI call:<br/>one blank node per row of its table]:::program
     imp -->|no| pr[3. readAvailableProperties<br/>datatype and annotation properties<br/>of the upper ontologies and of the vocabularies of base,<br/>read by OntologyModels]:::program
     pr --> ev[4. readColumnEvidence, per table<br/>row count, filled and distinct count per column,<br/>5 sample rows, the 6 most frequent values<br/>when a column has 50 distinct values or less]:::program

@@ -97,7 +97,7 @@ const orchestrationsStep = {
     promptName: "orchestrations_identification",
     previousSteps: ["masterData", "coreReferenceData"],
     answeredListName: "orchestrationClasses",
-    modelPhaseText: "the model names the tables of the classes and the associations, about a minute",
+    modelPhaseText: "the model names the tables of the classes and the orchestration classes, about a minute",
     completeProposal: completeOrchestrationProposal,
 };
 

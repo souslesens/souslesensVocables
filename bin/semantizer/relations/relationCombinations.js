@@ -637,9 +637,6 @@ function changeProposalRelation(preparedSource, semantizer, semantizerState, cha
         return { error: "no relation " + JSON.stringify(relationId) + " in the relations proposals, name its id" };
     }
     const changeRelation = relationChangeByName[changeName];
-    if (!changeRelation) {
-        return { error: "unknown change " + changeName };
-    }
     const relationChange = {
         preparedSource: preparedSource,
         semantizer: semantizer,

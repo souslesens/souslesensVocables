@@ -63,24 +63,10 @@ function keepMostProbable(weighedItems) {
     return keptItems;
 }
 
-// the class the same answer declares, a new local class of the source, matched by its label whatever case is written
-function findDeclaredClass(writtenClass, declaredClasses) {
-    const writtenLabel = String(writtenClass || "")
-        .trim()
-        .toLowerCase();
-    if (!writtenLabel) {
-        return null;
-    }
-    const declaredClass = declaredClasses.find((candidateClass) => candidateClass.label.toLowerCase() == writtenLabel);
-    return declaredClass || null;
-}
-
 // the imported class written by its label alone, whatever case, when no prefix or IRI was written; null for a label
 // none of the upper ontologies holds
 function findImportedClassByLabel(writtenClass, preparedSource) {
-    const writtenLabel = String(writtenClass || "")
-        .trim()
-        .toLowerCase();
+    const writtenLabel = readText(writtenClass).toLowerCase();
     if (!writtenLabel) {
         return null;
     }
@@ -93,7 +79,7 @@ function findImportedClassByLabel(writtenClass, preparedSource) {
 }
 
 // { id, label } of the class an answer names: an imported class by its IRI or prefixed name, else a class the answer
-// declares, else an imported class by its label alone; null for a class that does not exist
+// declares, a new local class of the source, else an imported class by its label alone; null for a class that does not exist
 function findNamedClass(writtenClass, preparedSource, declaredClasses) {
     const classReference = String(writtenClass || "").replace(iriBracketsRegex, "");
     const classIri = getTermIri(classReference, preparedSource.classPrefixes);
@@ -102,7 +88,9 @@ function findNamedClass(writtenClass, preparedSource, declaredClasses) {
         const importedClass = { id: classIri, label: classLabel };
         return importedClass;
     }
-    const namedClass = findDeclaredClass(writtenClass, declaredClasses) ?? findImportedClassByLabel(writtenClass, preparedSource);
+    const writtenLabel = readText(writtenClass);
+    const declaredClass = writtenLabel ? findByLabel(declaredClasses, writtenLabel) : null;
+    const namedClass = declaredClass ?? findImportedClassByLabel(writtenClass, preparedSource);
     return namedClass;
 }
 

@@ -1,6 +1,6 @@
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getDecidedSemantizer, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../semantizerView.js";
-import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationComputation.js";
+import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationJoins.js";
 
 // { decidedSemantizer, droppedRelationsText }: the proposal of a step written in place of the one before, read again right
 // before so that the decisions taken while the model worked are kept; the decisions of the proposal replaced go with it,

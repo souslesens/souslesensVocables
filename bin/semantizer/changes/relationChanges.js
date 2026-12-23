@@ -4,8 +4,8 @@ import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, i
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./entryChanges.js";
-import { toStoredRelation, getRelationIdentityKey, toStoredRelationOption } from "../relations/relationComputation.js";
-import { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed } from "../relations/relationProperties.js";
+import { toStoredRelation, getRelationIdentityKey, toStoredRelationOption } from "../relations/relationJoins.js";
+import { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed } from "../relations/relationCombinations.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 
 // the distinct key values a relation added by the user is checked on, enough to tell a key from a coincidence within the

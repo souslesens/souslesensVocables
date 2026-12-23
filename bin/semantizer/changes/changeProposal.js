@@ -7,7 +7,7 @@ import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getRelationClassLabels, addRelation, findProposedRelation, readAllowedAssumption, changeProposalRelation } from "./relationChanges.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
 import { addLocalClass, addEntry, changeEntryTables, changeProposalEntry } from "./entryChanges.js";
-import { getRelationsToProposeAgain, proposeRelationsAgain } from "../relations/relationsProposedAgain.js";
+import { getRelationsToProposeAgain, proposeRelationsAgain } from "../relations/relationCombinations.js";
 import { recomputeRelations } from "../steps/stepProposalSave.js";
 
 // the changes of each kind of proposal: the entries of steps 1 to 3, the relations of step 4, the class mappings of step 6

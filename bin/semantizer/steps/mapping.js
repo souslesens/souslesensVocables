@@ -7,7 +7,7 @@ import { callVocablesFunction } from "../../remoteCodeRunner.js";
 import { readStepInputs } from "../stepProposals.js";
 import { databaseModel } from "../../../model/databases.js";
 import { getProposalPhaseStep } from "../classes/classStepProposal.js";
-import { describeClassAnchors } from "../relations/relationProperties.js";
+import { describeClassAnchors } from "../relations/relationCombinations.js";
 import async from "async";
 import { saveStepProposedAgain } from "./stepProposalSave.js";
 

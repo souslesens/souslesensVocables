@@ -2,7 +2,7 @@ import { changeNamesByKind } from "../changes/changeProposal.js";
 import { getTermSource } from "../sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../semantizerStore.js";
-import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationProperties.js";
+import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
 

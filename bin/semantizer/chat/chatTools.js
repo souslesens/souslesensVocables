@@ -1,4 +1,4 @@
-import { changeNamesByKind } from "../changes/changeProposal.js";
+import { changeNamesByKind } from "../changes/commonChanges.js";
 import { getTermSource } from "../sourcePreparation.js";
 import { getClassStepViewList } from "../semantizerView.js";
 import { readDecidedSemantizer } from "../semantizerStore.js";

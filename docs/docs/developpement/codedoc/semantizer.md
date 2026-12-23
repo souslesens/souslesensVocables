@@ -429,7 +429,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping; steps 2 and 3 are a description run by `generateClassStepProposals` |
 | Server  | `bin/semantizer/classes/*` | What steps 1 to 3 share: readings of a row, classification under the upper ontologies, `readClassStepProposal` and `classifyClassStepProposal` |
 | Server  | `bin/semantizer/relations/*` | `relationJoins.js`: the relations the keys allow, their stored form and evidence; `relationCombinations.js`: the combinations of superclasses of each relation, the properties fitting each, proposed by the model, and proposed again after a decision |
-| Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` and one file per kind of proposal |
+| Server  | `bin/semantizer/changes/*` | Every change of a proposal, from a card or from the chat: `changeProposal` in `commonChanges.js`, then one file per kind of proposal, `classChanges.js` for the classes of steps 1 to 3, `relationChanges.js`, `mappingChanges.js` |
 | Server  | `bin/semantizer/chat/*` | The chat: system prompt, tools, agent loop call |
 | Server  | `bin/semantizer/stepProposals.js` | Steps 2 to 6 run by `POST /semantizer/steps/{step}`, their progress told on the socket; `readStepInputs` reads what each step builds on, `generateClassStepProposals` runs steps 2 and 3 |
 | Server  | `bin/semantizer/prompts/*.md` | One prompt per question asked to the AI; `shared/` holds the blocks several prompts include as `{prompt:name}`, read by `readSemantizerPrompt` |
@@ -571,7 +571,7 @@ sequenceDiagram
 - **Context.** The model reads every proposal of steps 1 to 6 and what the user has open (`screen`: step, card, choices).
   It never reads the database rows unless it queries them with `run_sql`, read-only.
 - **One tool for every change.** `change_proposal` carries all changes of all steps (19 kinds), so the agent does not hold
-  a tool per change. It calls `changeProposal` of `bin/semantizer/changes/changeProposal.js`, the same function the cards call through `PATCH /semantizer/proposals`.
+  a tool per change. It calls `changeProposal` of `bin/semantizer/changes/commonChanges.js`, the same function the cards call through `PATCH /semantizer/proposals`.
 - **Why a change was made is kept.** Each change is logged in the `changeLog` of its proposal with the user request, the
   rationale of the model and the first rows of the queries it read. The next steps read that log in their prompt.
 - **Stream.** The route answers one JSON event per line (`textDelta`, `toolCall`, `toolResult`, `table`,

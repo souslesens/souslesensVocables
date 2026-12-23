@@ -6,7 +6,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { changeMappingSemantizer } from "../semantizerStore.js";
 import { getRelationClassLabels, addRelation, findProposedRelation, readAllowedAssumption, changeProposalRelation } from "./relationChanges.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
-import { addLocalClass, addEntry, changeEntryTables, changeProposalEntry } from "./entryChanges.js";
+import { addLocalClass, addEntry, changeEntryTables, changeProposalEntry } from "./classChanges.js";
 import { getRelationsToProposeAgain, proposeRelationsAgain } from "../relations/relationCombinations.js";
 import { recomputeRelations } from "../steps/stepProposalSave.js";
 

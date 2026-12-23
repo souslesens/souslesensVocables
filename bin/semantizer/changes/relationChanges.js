@@ -3,7 +3,7 @@ import { getTermSource } from "../sourcePreparation.js";
 import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerView.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./entryChanges.js";
+import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./classChanges.js";
 import { toStoredRelation, getRelationIdentityKey, toStoredRelationOption } from "../relations/relationJoins.js";
 import { describeClassAnchors, readAllowedRelationProperties, isRelationOptionAllowed } from "../relations/relationCombinations.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";

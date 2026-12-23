@@ -5,7 +5,7 @@ import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "../database/keyedDatabase.js";
 import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
 import { runSqlTool } from "../evidence.js";
-import { changeProposal } from "../changes/changeProposal.js";
+import { changeProposal } from "../changes/commonChanges.js";
 import { getPreparedSource } from "../sourcePreparation.js";
 import { runAgentLoop, getConversationWithRecentToolResults } from "../../AI/agent/agentLoop.js";
 import { searchUpperOntologiesTool, getUpperOntologyTermsTool, getUpperOntologyReaders } from "../../AI/agent/readingTools.js";

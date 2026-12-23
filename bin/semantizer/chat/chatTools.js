@@ -1,7 +1,7 @@
 import { changeNamesByKind } from "../changes/commonChanges.js";
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { getClassStepViewList } from "../decidedSemantizer.js";
-import { readDecidedSemantizer } from "../semantizerStore.js";
+import { getClassStepViewList } from "../semantizerState.js";
+import { readSemantizerState } from "../semantizerStore.js";
 import { describeClassAnchors, readAllowedRelationProperties } from "../relations/relationCombinations.js";
 import { getModelLabel } from "../../AI/ontologyText/ontologyModelReading.js";
 import { getReadingToolOutcome } from "../../AI/agent/readingTools.js";
@@ -132,7 +132,7 @@ const allowedPropertiesBetweenTool = {
 // combination of superclass options their undecided classes may take, or { error }
 async function readAllowedPropertiesBetween(source, databaseId, toolInput, preparedSource, userContext) {
     // read again: a change made earlier in the answer may have decided a superclass
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const decidedSemantizer = await readSemantizerState(source, databaseId);
     const classStepViews = getClassStepViewList(decidedSemantizer);
     const upperClassesByClass = describeClassAnchors(classStepViews).upperClassesByClass;
     const classLabels = Object.keys(upperClassesByClass);

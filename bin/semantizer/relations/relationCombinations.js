@@ -1,7 +1,7 @@
 import { getTermSource, getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../decidedSemantizer.js";
+import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getSemantizerState, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerState.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
 // imported after RemoteCodeRunner, which defines the window global this client module assigns itself to
 import Semantizer_SuperClasses from "../../../public/vocables/modules/tools/semantizer/semantizer_SuperClasses.js";
@@ -10,7 +10,7 @@ import { describeRelationEvidence, toStoredRelationOption, getOptionAssumptions 
 import { describeExecutionError } from "../../errorText.js";
 import SocketManager from "../../socketManager.js";
 import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
-import { changeMappingSemantizer, readDecidedSemantizer } from "../semantizerStore.js";
+import { changeMappingSemantizer, readSemantizerState } from "../semantizerStore.js";
 
 // per combination of superclasses the ends of a relation may take
 const maxPropertyOptions = 3;
@@ -443,7 +443,7 @@ async function proposeRelationsAgain(source, databaseId, classLabel, relationIds
 // { summary } once written and logged in the changeLog, { error }, or null when every relation changed during the call to
 // the model: the change made then proposes them again if needed
 async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, relationIds, userContext) {
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const decidedSemantizer = await readSemantizerState(source, databaseId);
     const relations = decidedSemantizer.relations.relations.filter((relation) => relationIds.includes(relation.id));
     const prepared = await getPreparedSource(source);
     if (prepared.error) {
@@ -459,7 +459,7 @@ async function proposeAndWriteRelationsAgain(source, databaseId, classLabel, rel
     }
     // read again: the user went on deciding during the call to the model
     const proposedAgain = await changeMappingSemantizer(source, databaseId, function (semantizer) {
-        const currentDecidedSemantizer = getDecidedSemantizer(semantizer);
+        const currentDecidedSemantizer = getSemantizerState(semantizer);
         if (currentDecidedSemantizer.relations?.proposedAt != decidedSemantizer.relations.proposedAt) {
             return null;
         }

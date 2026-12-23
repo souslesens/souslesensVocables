@@ -1,5 +1,5 @@
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
-import { hasProposedKeys, getDecidedSemantizer } from "./decidedSemantizer.js";
+import { hasProposedKeys, getSemantizerState } from "./semantizerState.js";
 import { getDatabaseAnalysis, analysesByDatabaseId } from "./database/databaseAnalysis.js";
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;
@@ -51,10 +51,10 @@ function changeMappingSemantizer(source, databaseId, changeSemantizer) {
 
 // the semantizer of the database with its decisions applied, null before its keys; read through the analysis, which
 // holds the keys found before the mapping listed the database
-async function readDecidedSemantizer(source, databaseId) {
+async function readSemantizerState(source, databaseId) {
     const databaseAnalysis = await getDatabaseAnalysis(source, databaseId);
-    const decidedSemantizer = getDecidedSemantizer(databaseAnalysis.semantizer);
+    const decidedSemantizer = getSemantizerState(databaseAnalysis.semantizer);
     return decidedSemantizer;
 }
 
-export { readSavedSemantizer, readDecidedSemantizer, writeMappingSemantizer, changeMappingSemantizer };
+export { readSavedSemantizer, readSemantizerState, writeMappingSemantizer, changeMappingSemantizer };

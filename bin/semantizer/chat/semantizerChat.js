@@ -1,6 +1,6 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { databaseModel } from "../../../model/databases.js";
-import { readDecidedSemantizer } from "../semantizerStore.js";
+import { readSemantizerState } from "../semantizerStore.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { describeKeyedDatabase } from "../database/keyedDatabase.js";
 import { readSemantizerPrompt, semantizerModelId, semantizerReasoningEffort } from "../semantizerModel.js";
@@ -21,7 +21,7 @@ const loggedRowCount = 5;
 // chatRequest { source, databaseId, screen, messages, clientSocketId }, userContext { user, userSources }
 async function answerChat(chatRequest, userContext, sendProgress, isRequestClosed, abortSignal) {
     const { source, databaseId, screen, messages, clientSocketId } = chatRequest;
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const decidedSemantizer = await readSemantizerState(source, databaseId);
     if (!decidedSemantizer?.masterData) {
         return { status: 409, error: "the master data of this database are not proposed yet" };
     }

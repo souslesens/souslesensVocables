@@ -1,6 +1,6 @@
 import { readMappingOption, uriTypes, readAvailableProperties, toStoredMappingOption } from "../steps/mapping.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getClassIds, getDecidedSemantizer, getUserId, isUserMade } from "../decidedSemantizer.js";
+import { getClassIds, getSemantizerState, getUserId, isUserMade } from "../semantizerState.js";
 
 const mappingChangeNames = ["apply_class_mapping", "undo_class_mapping"];
 
@@ -90,7 +90,7 @@ async function changeProposalMapping(semantizer, mappingView, changeName, change
     if (wrongChoice) {
         return { error: wrongChoice.error };
     }
-    const classIdByLabel = getClassIds(getDecidedSemantizer(semantizer)).classIdByLabel;
+    const classIdByLabel = getClassIds(getSemantizerState(semantizer)).classIdByLabel;
     const decision = storedMapping.decision || {};
     const addedColumnOptions = decision.addedColumnOptions || {};
     const addedColumnMappings = decision.addedColumnMappings || [];

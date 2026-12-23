@@ -1,6 +1,6 @@
 import SocketManager from "../../socketManager.js";
 import { databaseAnalysisChannel } from "../database/databaseAnalysis.js";
-import { readDecidedSemantizer } from "../semantizerStore.js";
+import { readSemantizerState } from "../semantizerStore.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readSemantizerPrompt } from "../semantizerModel.js";
@@ -19,7 +19,7 @@ const classesHeadingByStep = { masterData: "Master data", coreReferenceData: "Co
 // { decidedSemantizer, preparedSource, databaseSchema } or { error }: what a step proposed on demand reads first, once the
 // steps it builds on, previousSteps, are proposed
 async function readStepInputs(source, databaseId, userInfo, previousSteps) {
-    const decidedSemantizer = await readDecidedSemantizer(source, databaseId);
+    const decidedSemantizer = await readSemantizerState(source, databaseId);
     const missingStep = previousSteps.find((previousStep) => !decidedSemantizer?.[previousStep]);
     if (missingStep) {
         return { error: stepEntriesTextByStep[missingStep] + " of this database are not proposed" };

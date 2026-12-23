@@ -1,6 +1,6 @@
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./databaseStructure.js";
-import { getDecidedSemantizer, hasProposedKeys } from "../decidedSemantizer.js";
+import { getSemantizerState, hasProposedKeys } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizerStore.js";
 import SocketManager from "../../socketManager.js";
@@ -24,14 +24,14 @@ async function completeSavedSemantizer(source, databaseId, userInfo, savedSemant
     const databaseReading = aiProposals.tableGroups ? await readDatabaseSchema(source, databaseId, userInfo) : await readDatabaseSamples(source, databaseId, userInfo, tellStep);
     const { database, connection, schema, columnsByTable, tableInspections } = databaseReading;
     if (!aiProposals.tableGroups) {
-        const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getDecidedSemantizer(completedSemantizer), tellStep);
+        const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(completedSemantizer), tellStep);
         if (!tableGroups) {
             return null;
         }
         aiProposals.tableGroups = tableGroups;
         isCompleted = true;
     }
-    const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getDecidedSemantizer(completedSemantizer), tellStep);
+    const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getSemantizerState(completedSemantizer), tellStep);
     if (masterDataProposal) {
         aiProposals.masterData = masterDataProposal;
         isCompleted = true;

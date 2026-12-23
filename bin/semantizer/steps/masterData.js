@@ -7,7 +7,7 @@ import { readProposedItems } from "../classes/classStepProposal.js";
 import { databaseModel } from "../../../model/databases.js";
 import { layOutReadings } from "../classes/classReadings.js";
 import { classifyClasses } from "../classes/classClassification.js";
-import { assignClassProposalIds } from "../decidedSemantizer.js";
+import { assignClassProposalIds } from "../semantizerState.js";
 
 // { domain, items: [{ id, label, definition, reason, evidence, readings }], classificationByClass, model, proposedAt }, as
 // aiProposals.masterData stores it: the master data proposed from the schema and the AI keys of decidedSemantizer, the data

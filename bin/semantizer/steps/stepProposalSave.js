@@ -1,5 +1,5 @@
 import { changeMappingSemantizer } from "../semantizerStore.js";
-import { getDecidedSemantizer, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../decidedSemantizer.js";
+import { getSemantizerState, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../semantizerState.js";
 import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationJoins.js";
 
 // { decidedSemantizer, droppedRelationsText }: the proposal of a step written in place of the one before, read again right
@@ -11,7 +11,7 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
             return { error: "the keys of this database were deleted while the model worked" };
         }
         Object.entries(computedFacts || {}).forEach(([factKey, fact]) => (savedSemantizer.computed[factKey] = fact));
-        const decidedBefore = getDecidedSemantizer(savedSemantizer);
+        const decidedBefore = getSemantizerState(savedSemantizer);
         if (step in classIdPrefixByStep) {
             assignClassProposalIds(step, stepProposal, savedSemantizer.aiProposals[step]);
         }
@@ -20,7 +20,7 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
         }
         savedSemantizer.aiProposals[step] = stepProposal;
         const droppedRelationsText = carryStepProposedAgain(savedSemantizer, step, schema, decidedBefore);
-        return { decidedSemantizer: getDecidedSemantizer(savedSemantizer), droppedRelationsText };
+        return { decidedSemantizer: getSemantizerState(savedSemantizer), droppedRelationsText };
     });
     return savedStep;
 }
@@ -28,7 +28,7 @@ async function saveStepProposedAgain(source, databaseId, step, stepProposal, sch
 // the next steps keep up with a step proposed again: the relations the user added on a class gone leave, said in
 // droppedRelationsText, the relations of the AI are computed again. decidedBefore is the view before the new proposal
 function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
-    const classLabelById = getClassLabels(getDecidedSemantizer(semantizer)).classLabelById;
+    const classLabelById = getClassLabels(getSemantizerState(semantizer)).classLabelById;
     const userRelations = semantizer.userAdditions.relations || [];
     const orphanRelations = userRelations.filter((relation) => !classLabelById[relation.fromClassId] || !classLabelById[relation.toClassId]);
     let droppedRelationsText = "";
@@ -52,7 +52,7 @@ function carryStepProposedAgain(semantizer, step, schema, decidedBefore) {
 // AI is left out; { relationsText } says what changed
 function recomputeRelations(semantizer, schema) {
     const relationsProposal = semantizer.aiProposals.relations;
-    const decidedSemantizer = getDecidedSemantizer(semantizer);
+    const decidedSemantizer = getSemantizerState(semantizer);
     const classIds = getClassIds(decidedSemantizer);
     const computedRelations = computeRelations(schema, decidedSemantizer, decidedSemantizer.orchestrations);
     const storedComputedRelations = computedRelations.map((computedRelation) => toStoredRelation(computedRelation, classIds));

@@ -1,5 +1,5 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../decidedSemantizer.js";
+import { getStepItems, getDecidedClassLabel, findByLabel, addClassTables } from "../semantizerState.js";
 
 // the tables holding each class of steps 1 and 2, one object per class label, { label: [tables] }: those the entries
 // were proposed with, then those the model names for the entries of a proposal saved without them

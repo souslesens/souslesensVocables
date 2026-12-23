@@ -1,5 +1,5 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../decidedSemantizer.js";
+import { proposalSteps, getSemantizerState, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerState.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
@@ -63,7 +63,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
     const preparedSource = prepared.preparedSource;
     const databaseSchema = databaseChangeNames.includes(changeName) ? await readDatabaseSchema(source, databaseId, userContext.user) : null;
     const appliedChange = await changeMappingSemantizer(source, databaseId, async function (semantizer) {
-        const decidedSemantizer = getDecidedSemantizer(semantizer);
+        const decidedSemantizer = getSemantizerState(semantizer);
         const stepView = decidedSemantizer?.[step];
         if (!stepView) {
             return { error: "no " + step + " proposal for this database yet" };
@@ -108,7 +108,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
         let decidedClassLabel = null;
         let relationIdsToProposeAgain = [];
         if (changeName == "apply_decision" && !changeInput.isLeftToRelations) {
-            const changedDecidedSemantizer = getDecidedSemantizer(semantizer);
+            const changedDecidedSemantizer = getSemantizerState(semantizer);
             const changedStepView = changedDecidedSemantizer[step];
             const decidedEntry = findByLabel(getStepItems(changedStepView), changed.entryLabel);
             decidedClassLabel = decidedEntry ? getDecidedClassLabel(decidedEntry, changedStepView) : null;
@@ -131,7 +131,7 @@ async function changeProposal(source, databaseId, changeName, changeInput, chatE
             queries: chatEvidence.queries,
             at: new Date().toISOString(),
         });
-        return { summary: changed.summary, decidedSemantizer: getDecidedSemantizer(semantizer), decidedClassLabel, relationIdsToProposeAgain };
+        return { summary: changed.summary, decidedSemantizer: getSemantizerState(semantizer), decidedClassLabel, relationIdsToProposeAgain };
     });
     if (appliedChange.error) {
         return { error: appliedChange.error };

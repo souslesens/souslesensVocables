@@ -1,4 +1,4 @@
-import { classSteps, getClassIds, assignIds, getClassStepViewList } from "../decidedSemantizer.js";
+import { classSteps, getClassIds, assignIds, getClassStepViewList } from "../semantizerState.js";
 import { readStepInputs } from "./stepProposals.js";
 import { computeRelations, toStoredRelation } from "../relations/relationJoins.js";
 import { proposeRelationProperties, describeClassAnchors } from "../relations/relationCombinations.js";

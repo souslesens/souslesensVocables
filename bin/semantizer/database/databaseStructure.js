@@ -6,7 +6,7 @@ import { describeKeyedDatabase } from "./keyedDatabase.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
-import { getEmptySemantizer, getDecidedSemantizer } from "../decidedSemantizer.js";
+import { getEmptySemantizer, getSemantizerState } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
 // the groups the tree shows apart from the main list of tables, named as in definition_and_computed_tables.md
@@ -346,14 +346,14 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         foreignKeys: foreignKeys,
         rejectedPairs: rejectedPairs,
     };
-    const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getDecidedSemantizer(semantizer), tellStep);
+    const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(semantizer), tellStep);
     if (!tableGroups) {
         return { semantizer: semantizer };
     }
     semantizer.aiProposals.tableGroups = tableGroups;
     // the keys found so far are saved whatever happens to the master data
     try {
-        const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getDecidedSemantizer(semantizer), tellStep);
+        const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getSemantizerState(semantizer), tellStep);
         if (masterDataProposal) {
             semantizer.aiProposals.masterData = masterDataProposal;
         }

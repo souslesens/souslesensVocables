@@ -1,6 +1,6 @@
 import { runReadOnlyQuery } from "../../databases/dbConnector.js";
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../decidedSemantizer.js";
+import { getClassLabels, getClassIds, isKept, getNextId, userIdPrefix, getIds, isUserMade, getUserId, getClassStepViewList } from "../semantizerState.js";
 import { databaseModel } from "../../../model/databases.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { readTableNames, readColumnNames, getUserAdditionList, findStoredItem, setChoice, clearChoice, getItemDecision, removeItem } from "./classChanges.js";

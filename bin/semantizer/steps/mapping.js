@@ -1,6 +1,6 @@
 import { readSemantizerPrompt, askSemantizerModel, semantizerModelId } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { classSteps, getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList } from "../decidedSemantizer.js";
+import { classSteps, getTableOfColumn, assignIds, getMappedClasses, getClassIds, getClassStepViewList } from "../semantizerState.js";
 import { getColumnProfile, getSampleData, getRepeatedValueRows } from "../../databases/dbConnector.js";
 import { getSampleTexts } from "../../AI/databaseReading/databaseDescription.js";
 import { callVocablesFunction } from "../../remoteCodeRunner.js";

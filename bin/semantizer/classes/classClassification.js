@@ -2,7 +2,7 @@ import { getTermSource } from "../../AI/sourcePreparation.js";
 import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 import { getTermIri } from "../../AI/ontologyText/ontologyModelReading.js";
-import { findByLabel } from "../decidedSemantizer.js";
+import { findByLabel } from "../semantizerState.js";
 
 const answerHeadingRegex = /^Answer\r?$/m;
 const iriBracketsRegex = /^\s*<|>\s*$/g;

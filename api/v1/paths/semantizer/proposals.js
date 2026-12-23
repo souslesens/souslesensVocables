@@ -2,7 +2,7 @@ import userManager, { findUserSource } from "../../../../bin/user.js";
 import { startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
 import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
 import { getDeclaredKeyMultiplicities } from "../../../../bin/semantizer/database/keyedDatabase.js";
-import { getDecidedSemantizer } from "../../../../bin/semantizer/decidedSemantizer.js";
+import { getSemantizerState } from "../../../../bin/semantizer/semantizerState.js";
 import { deleteVersionConversations } from "../../../../bin/AI/conversations.js";
 import { semantizerConversationKind } from "../../../../bin/semantizer/chat/semantizerChat.js";
 import { prepareSource } from "../../../../bin/AI/sourcePreparation.js";
@@ -36,7 +36,7 @@ export default function () {
                 primaryKeys: schema.primaryKeys,
                 foreignKeys: schema.foreignKeys,
                 foreignKeyMultiplicities: foreignKeyMultiplicities,
-                decidedSemantizer: getDecidedSemantizer(databaseAnalysis.semantizer),
+                decidedSemantizer: getSemantizerState(databaseAnalysis.semantizer),
                 databaseAnalysisStatus: databaseAnalysis.status,
                 databaseAnalysisError: databaseAnalysis.error,
             });

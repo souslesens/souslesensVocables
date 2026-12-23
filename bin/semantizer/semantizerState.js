@@ -488,7 +488,7 @@ function getDecidedKeys(semantizer) {
 // the semantizer as the pages, the prompts and the chat read it, null before the keys: each step with the items of the
 // AI not deleted then those of the user, the decisions applied, classes named by their current label. The one place
 // where the stored semantizer is read as decided
-function getDecidedSemantizer(storedSemantizer) {
+function getSemantizerState(storedSemantizer) {
     if (!hasProposedKeys(storedSemantizer)) {
         return null;
     }
@@ -557,7 +557,7 @@ export {
     addClassTables,
     getTableOfColumn,
     getMappedClasses,
-    getDecidedSemantizer,
+    getSemantizerState,
     getClassStepViewList,
     findByLabel,
     findParentOption,

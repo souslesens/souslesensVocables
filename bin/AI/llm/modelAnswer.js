@@ -50,10 +50,28 @@ function readJsonAnswer(answerText) {
     }
 }
 
+// { answer } or { error }: the JSON answer of the model to a single prompt
+async function askJsonAnswer(prompt, modelId, reasoningEffort) {
+    const messageParams = { messages: [{ role: "user", content: prompt }], model: modelId, maxTokens: modelMaxOutputTokens, reasoningEffort: reasoningEffort };
+    let completion;
+    try {
+        completion = await createMessage(messageParams);
+    } catch (callError) {
+        return { error: "the model could not be called: " + callError.message };
+    }
+    const answerText = getAnswerText(completion);
+    const cutAnswerError = getCutAnswerError(completion, answerText);
+    if (cutAnswerError) {
+        return { error: cutAnswerError };
+    }
+    const readAnswer = readJsonAnswer(answerText);
+    return readAnswer;
+}
+
 // a text field of an answer, trimmed, empty when the model wrote no text there
 function readText(value) {
     const text = typeof value == "string" ? value.trim() : "";
     return text;
 }
 
-export { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText, readJsonAnswer, readText };
+export { modelMaxOutputTokens, jsonBlockRegex, createMessage, getCutAnswerError, getAnswerText, readJsonAnswer, askJsonAnswer, readText };

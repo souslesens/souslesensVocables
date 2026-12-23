@@ -1,5 +1,5 @@
 import { readMappingModelerFile, updateMappingModelerFile } from "../mappingModelerFile.js";
-import { hasProposedKeys, getDecidedSemantizer } from "./semantizerView.js";
+import { hasProposedKeys, getDecidedSemantizer } from "./decidedSemantizer.js";
 import { getDatabaseAnalysis, analysesByDatabaseId } from "./database/databaseAnalysis.js";
 
 // what the AI proposed and the user decided on the database, written in options.config.databaseSources[databaseId].semantizer;

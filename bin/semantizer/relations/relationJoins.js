@@ -1,5 +1,5 @@
 import { addProposedKeysToSchema, aiForeignKeyPrefix, getDeclaredKeyMultiplicities } from "../database/keyedDatabase.js";
-import { getDecidedClassLabel } from "../semantizerView.js";
+import { getDecidedClassLabel } from "../decidedSemantizer.js";
 
 // the foreign keys of the schema and of the AI keys, one group per constraint so that a composite key stays one relation
 function getForeignKeyGroups(schema, proposedKeys) {

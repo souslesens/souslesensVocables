@@ -1,5 +1,5 @@
 import { getTermSource } from "../../AI/sourcePreparation.js";
-import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../semantizerView.js";
+import { getStepItems, findByLabel, getNextId, userIdPrefix, classIdPrefixByStep, getIds, isUserMade, findParentOption, getUserId, assignIds, getDecidedClassLabel } from "../decidedSemantizer.js";
 import { hasClassPerReading, getDefaultReading } from "../classes/classReadings.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
 

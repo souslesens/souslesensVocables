@@ -1,6 +1,6 @@
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";
 import { readDatabaseSamples, suggestTableGroups, detectDatabaseKeys } from "./databaseStructure.js";
-import { getDecidedSemantizer, hasProposedKeys } from "../semantizerView.js";
+import { getDecidedSemantizer, hasProposedKeys } from "../decidedSemantizer.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizerStore.js";
 import SocketManager from "../../socketManager.js";

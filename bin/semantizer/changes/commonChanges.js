@@ -1,5 +1,5 @@
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../semantizerView.js";
+import { proposalSteps, getDecidedSemantizer, findByLabel, getStepItems, getDecidedClassLabel, getIds } from "../decidedSemantizer.js";
 import { mappingChangeNames, changeProposalMapping } from "./mappingChanges.js";
 import { getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readDatabaseSchema } from "../../AI/databaseReading/databaseSchema.js";

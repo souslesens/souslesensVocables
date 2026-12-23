@@ -6,7 +6,7 @@ import { describeKeyedDatabase } from "./keyedDatabase.js";
 import { databaseModel } from "../../../model/databases.js";
 import { nonNameCharacterRegex, readDatabaseMeasures } from "../../AI/databaseReading/databaseMeasures.js";
 import { readTableSamples, measureRelationCandidates, getRelationCandidatesPrompt, saveTableInspections, getColumnMeasuresPromptText } from "../../AI/databaseReading/databaseReading.js";
-import { getEmptySemantizer, getDecidedSemantizer } from "../semantizerView.js";
+import { getEmptySemantizer, getDecidedSemantizer } from "../decidedSemantizer.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 
 // the groups the tree shows apart from the main list of tables, named as in definition_and_computed_tables.md

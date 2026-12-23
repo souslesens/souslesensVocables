@@ -1,7 +1,7 @@
 import { getTermSource, getPreparedSource } from "../../AI/sourcePreparation.js";
 import { readSemantizerPrompt, askSemantizerModel } from "../semantizerModel.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../semantizerView.js";
+import { getStepItems, getDecidedClassLabel, getDecidedReading, findParentOption, getDecidedSemantizer, getClassIds, getIds, assignIds, getClassStepViewList } from "../decidedSemantizer.js";
 import { setRunnerSource } from "../../remoteCodeRunner.js";
 // imported after RemoteCodeRunner, which defines the window global this client module assigns itself to
 import Semantizer_SuperClasses from "../../../public/vocables/modules/tools/semantizer/semantizer_SuperClasses.js";

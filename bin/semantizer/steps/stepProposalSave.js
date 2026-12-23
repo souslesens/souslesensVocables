@@ -1,5 +1,5 @@
 import { changeMappingSemantizer } from "../semantizerStore.js";
-import { getDecidedSemantizer, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../semantizerView.js";
+import { getDecidedSemantizer, classIdPrefixByStep, assignClassProposalIds, assignIds, getIds, getClassLabels, classSteps, getClassIds, isKept } from "../decidedSemantizer.js";
 import { computeRelations, toStoredRelation, getRelationIdentityKey } from "../relations/relationJoins.js";
 
 // { decidedSemantizer, droppedRelationsText }: the proposal of a step written in place of the one before, read again right

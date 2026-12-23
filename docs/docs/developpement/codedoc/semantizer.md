@@ -424,7 +424,7 @@ steps that write the result (Ontology and Build) run in the browser, with the sa
 | Server  | `bin/AI/sourcePreparation.js` | Reads once the upper ontologies the source imports and the samples of the database; `getPreparedSource` and `getTermSource` read it |
 | Server  | `bin/AI/databaseReading/sqlEvidence.js` | `runSqlTool`, the read-only SELECT an agent runs on the database, and `getEvidenceText`, its rows as the prompts quote them |
 | Server  | `bin/semantizer/semantizerStore.js` | Read and write of the `semantizer` of a database in the mapping file, one change at a time; `readDecidedSemantizer` reads it with its decisions applied |
-| Server  | `bin/semantizer/semantizerView.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
+| Server  | `bin/semantizer/decidedSemantizer.js` | `getDecidedSemantizer`: the stored semantizer as the pages, the prompts and the chat read it, the decisions applied |
 | Server  | `bin/semantizer/semantizerModel.js` | The model of every step and `askSemantizerModel`, its JSON answer read |
 | Server  | `bin/semantizer/database/*` | `databaseAnalysis.js`: the analysis run when a database is opened (keys, then step 1), its progress and status; `databaseStructure.js`: what the declared schema lacks, identifiers, foreign keys, repeated identifiers, definition and computed tables; `keyedDatabase.js`: the schema with the AI keys and its description for the prompts |
 | Server  | `bin/semantizer/steps/*` | One file per step: master data, core reference data, orchestration classes, relations, mapping; steps 2 and 3 are a description run by `generateClassStepProposals` |
@@ -535,7 +535,7 @@ flowchart LR
   renamed class keeps its relations and its mapping.
 - **A step proposed again** replaces its proposal and the decisions on it; the additions of the user stay, but for a relation
   whose class is gone, which is dropped and said.
-- **One function reads it as decided**: `getDecidedSemantizer` in `semantizerView.js`. The pages, the prompts and the
+- **One function reads it as decided**: `getDecidedSemantizer` in `decidedSemantizer.js`. The pages, the prompts and the
   chat read its result, the former shape: `primaryKeys`, `foreignKeys`, `masterData`, `coreReferenceData`,
   `orchestrations`, `relations`, `mapping`, with the items deleted left out and the additions of the user after
   those of the AI.

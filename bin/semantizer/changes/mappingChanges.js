@@ -1,6 +1,6 @@
 import { readMappingOption, uriTypes, readAvailableProperties, toStoredMappingOption } from "../steps/mapping.js";
 import { readText } from "../../AI/llm/modelAnswer.js";
-import { getClassIds, getDecidedSemantizer, getUserId, isUserMade } from "../semantizerView.js";
+import { getClassIds, getDecidedSemantizer, getUserId, isUserMade } from "../decidedSemantizer.js";
 
 const mappingChangeNames = ["apply_class_mapping", "undo_class_mapping"];
 

@@ -80,6 +80,12 @@ export const SourcesDialog = ({ edit, me, onClose, onSubmit, open, selectedSourc
         } else if (key.startsWith("sparql_server")) {
             const [_section, option] = key.split(".");
             setSource({ ...source, sparql_server: { ...source.sparql_server, [option]: value } });
+        } else if (key === "controller" && !edit) {
+            // the default filter is for OWL only, Sparql_SKOS has its own
+            const { defaultTopClassFilter } = window.Sparql_OWL;
+            const isTopClassFilterCustom = !["", defaultTopClassFilter].includes(source.topClassFilter);
+            const controllerTopClassFilter = value === "Sparql_OWL" ? defaultTopClassFilter : "";
+            setSource({ ...source, controller: value as string, topClassFilter: isTopClassFilterCustom ? source.topClassFilter : controllerTopClassFilter });
         } else {
             setSource({ ...source, [key]: value });
         }
@@ -211,6 +217,7 @@ export const SourcesDialog = ({ edit, me, onClose, onSubmit, open, selectedSourc
             // Reset the source when the dialog close
             const newSource = defaultSource(ulid());
             newSource.owner = me;
+            newSource.topClassFilter = window.Sparql_OWL.defaultTopClassFilter;
             setSource(newSource);
         } else {
             // Load the selectors when the dialog open

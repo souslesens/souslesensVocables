@@ -76,6 +76,8 @@ var MappingModeler = (function () {
     // 10 minutes without modifying the graph
     self.accessDelayTimeout = 10 * 60;
 
+    self.openingNumber = 0;
+
     /**
      * Initializes the MappingModeler module.
      *
@@ -98,8 +100,14 @@ var MappingModeler = (function () {
             return SourceSelectorWidget.showSourceDialog(true);
         }
 
+        // an opening still running stops when a newer one starts
+        self.openingNumber += 1;
+        var openingNumber = self.openingNumber;
+        MappingColumnsGraph.isMappingsLoaded = false;
+
         var tableStatsMap = {};
-        async.series(
+        var mappingsLoadError = null;
+        async.eachSeries(
             [
                 function (callbackSeries) {
                     //reinitialize config (Change Source and reload after modification)
@@ -136,9 +144,8 @@ var MappingModeler = (function () {
 
                 function (callbackSeries) {
                     MappingColumnsGraph.loadVisjsGraph(function (err) {
-                        if (err) {
-                            return callbackSeries();
-                        }
+                        // the right panel still loads, it holds the Import button
+                        mappingsLoadError = err;
                         return callbackSeries();
                     });
                 },
@@ -169,6 +176,10 @@ var MappingModeler = (function () {
                     });
                 },
                 function (callbackSeries) {
+                    if (mappingsLoadError) {
+                        $("#lateralPanelDiv").empty();
+                        return callbackSeries(mappingsLoadError);
+                    }
                     DataSourceManager.currentSlsvSource = MappingModeler.currentSLSsource;
                     DataSourceManager.getSlsvSourceConfig(MappingModeler.currentSLSsource, function (err, result) {
                         if (err) {
@@ -242,6 +253,12 @@ var MappingModeler = (function () {
                     return callbackSeries();
                 },
             ],
+            function (openingStep, callbackEach) {
+                if (openingNumber != self.openingNumber) {
+                    return;
+                }
+                openingStep(callbackEach);
+            },
             function (err) {
                 if (err) {
                     return err;

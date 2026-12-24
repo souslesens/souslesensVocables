@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import async from "async";
 import csvCrawler from "../bin/_csvCrawler.js";
 
 import { fileURLToPath } from "url";
@@ -9,6 +10,26 @@ const __dirname = path.dirname(__filename);
 var DataController = {
     dataDirPath: path.resolve(__dirname, "../data"),
     pathOutsideDataError: "path outside the data folder",
+    fileQueues: {},
+
+    /**
+     * Runs the reads and writes of a file one after the other, in their order of arrival
+     * @param {string} filePath - absolute path of the file
+     * @param {(callback: Function) => void} fileOperation - read or write to run
+     * @param {Function} callback - called with the result of the operation
+     */
+    runInFileQueue: function (filePath, fileOperation, callback) {
+        if (!DataController.fileQueues[filePath]) {
+            var fileQueue = async.queue(function (queuedOperation, callbackQueue) {
+                queuedOperation(callbackQueue);
+            }, 1);
+            fileQueue.drain(function () {
+                delete DataController.fileQueues[filePath];
+            });
+            DataController.fileQueues[filePath] = fileQueue;
+        }
+        DataController.fileQueues[filePath].push(fileOperation, callback);
+    },
 
     /**
      * Resolves a path given relative to `data`, refusing any path that leaves it
@@ -69,7 +90,10 @@ var DataController = {
             const bufferData = Buffer.from(base64Data, "base64");
             data = bufferData;
         }
-        fs.writeFile(filePath, data, {}, function (err) {
+        var writeOperation = function (callbackOperation) {
+            fs.writeFile(filePath, data, {}, callbackOperation);
+        };
+        DataController.runInFileQueue(filePath, writeOperation, function (err) {
             return callback(err, "file saved");
         });
     },
@@ -86,11 +110,16 @@ var DataController = {
         if (!filePath) {
             return callback(DataController.pathOutsideDataError);
         }
-        if (!fs.existsSync(filePath)) return callback("file does not exist", null);
-        fs.readFile(filePath, function (err, result) {
-            var data = "" + result;
-            return callback(err, data);
-        });
+        var readOperation = function (callbackOperation) {
+            if (!fs.existsSync(filePath)) {
+                return callbackOperation("file does not exist", null);
+            }
+            fs.readFile(filePath, function (err, result) {
+                var data = "" + result;
+                return callbackOperation(err, data);
+            });
+        };
+        DataController.runInFileQueue(filePath, readOperation, callback);
     },
 
     /**

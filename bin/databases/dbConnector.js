@@ -117,18 +117,21 @@ function withDataCheckTimeout(query, clientDriver) {
     return query.timeout(dataCheckTimeoutMs, { cancel: clientDriver !== "mssql" });
 }
 
-function getTextCastType(clientDriver) {
+// a column read as text, its name given as the binding of ??
+function getTextCastSql(clientDriver) {
     // VARCHAR would turn the unicode characters of an nvarchar column into "?" on sqlserver
-    return clientDriver === "mssql" ? "NVARCHAR(4000)" : "VARCHAR(4000)";
+    const textType = clientDriver === "mssql" ? "NVARCHAR(4000)" : "VARCHAR(4000)";
+    const textCastSql = "CAST(?? AS " + textType + ")";
+    return textCastSql;
 }
 
 // rows of a table, and for each column its non null and distinct values, in one scan
 async function getColumnProfile(connection, clientDriver, tableName, columnNames) {
-    const textType = getTextCastType(clientDriver);
+    const textCastSql = getTextCastSql(clientDriver);
     const selections = [connection.raw("COUNT(*) AS ??", ["rowCount"])];
     columnNames.forEach(function (columnName, columnIndex) {
         selections.push(connection.raw("COUNT(??) AS ??", [columnName, "filled" + columnIndex]));
-        selections.push(connection.raw("COUNT(DISTINCT CAST(?? AS " + textType + ")) AS ??", [columnName, "distinct" + columnIndex]));
+        selections.push(connection.raw("COUNT(DISTINCT " + textCastSql + ") AS ??", [columnName, "distinct" + columnIndex]));
     });
     const [counts] = await withDataCheckTimeout(connection(getTableReference(tableName, clientDriver)).select(selections), clientDriver);
     const columnsByName = {};
@@ -143,7 +146,7 @@ async function getColumnProfile(connection, clientDriver, tableName, columnNames
 async function getFilledSampleData(connection, clientDriver, tableName, columnName, limit) {
     const filledRowsQuery = connection(getTableReference(tableName, clientDriver))
         .select("*")
-        .whereRaw("LTRIM(RTRIM(CAST(?? AS " + getTextCastType(clientDriver) + "))) <> ''", [columnName])
+        .whereRaw("LTRIM(RTRIM(" + getTextCastSql(clientDriver) + ")) <> ''", [columnName])
         .limit(limit);
     const filledRows = await withDataCheckTimeout(filledRowsQuery, clientDriver);
     return filledRows;
@@ -152,7 +155,7 @@ async function getFilledSampleData(connection, clientDriver, tableName, columnNa
 // compared as text, since a link without a declared key may join columns of different types
 function getColumnTextValues(connection, clientDriver, tableName, columnName) {
     return connection(getTableReference(tableName, clientDriver))
-        .select({ value: connection.raw("CAST(?? AS " + getTextCastType(clientDriver) + ")", [columnName]) })
+        .select({ value: connection.raw(getTextCastSql(clientDriver), [columnName]) })
         .whereNotNull(columnName);
 }
 
@@ -163,4 +166,134 @@ async function getSharedDistinctValueCount(connection, clientDriver, leftTable, 
     return Number(sharedCount.count);
 }
 
-export { getConnection, getData, getKGModel, getKGModelAsync, getSchemaDescription, getSampleData, getColumnProfile, getSharedDistinctValueCount, getTableSchema, getFilledSampleData };
+// the values of the column held by the most rows, with some of those rows: [{ value, rowCount, rows }]
+async function getRepeatedValueRows(connection, clientDriver, tableName, columnName, valueLimit, rowLimit) {
+    const castColumnSql = getTextCastSql(clientDriver);
+    const repeatedValuesQuery = connection(getTableReference(tableName, clientDriver))
+        .select({ value: connection.raw(castColumnSql, [columnName]) })
+        .count({ rowCount: "*" })
+        .whereNotNull(columnName)
+        .groupByRaw(castColumnSql, [columnName])
+        .havingRaw("COUNT(*) > 1")
+        .orderBy("rowCount", "desc")
+        .limit(valueLimit);
+    const repeatedValues = await withDataCheckTimeout(repeatedValuesQuery, clientDriver);
+    const repeatedValueRows = [];
+    for (const repeatedValue of repeatedValues) {
+        const rowsQuery = connection(getTableReference(tableName, clientDriver))
+            .select("*")
+            .whereRaw(castColumnSql + " = ?", [columnName, repeatedValue.value])
+            .limit(rowLimit);
+        const rows = await withDataCheckTimeout(rowsQuery, clientDriver);
+        repeatedValueRows.push({ value: repeatedValue.value, rowCount: Number(repeatedValue.rowCount), rows: rows });
+    }
+    return repeatedValueRows;
+}
+
+// the distinct values of the left column absent from the right one, compared as text; EXCEPT reads each table once where
+// NOT IN timed out on a big key table
+async function getMissingTextValues(connection, clientDriver, leftTable, leftColumn, rightTable, rightColumn, valueLimit) {
+    const missingValues = getColumnTextValues(connection, clientDriver, leftTable, leftColumn).except(getColumnTextValues(connection, clientDriver, rightTable, rightColumn));
+    const missingValuesQuery = connection.from(missingValues.as("missingValues")).select("value").limit(valueLimit);
+    const missingRows = await withDataCheckTimeout(missingValuesQuery, clientDriver);
+    const missingTextValues = missingRows.map((missingRow) => missingRow.value);
+    return missingTextValues;
+}
+
+// keeps the rows whose column, read as text, holds one of the values
+function whereTextValueIn(query, clientDriver, columnName, values) {
+    const valuePlaceholders = values.map(() => "?");
+    query.whereRaw(getTextCastSql(clientDriver) + " IN (" + valuePlaceholders.join(", ") + ")", [columnName, ...values]);
+}
+
+// the distinct values of the column read as text, only those among amongValues when given
+async function getDistinctTextValues(connection, clientDriver, tableName, columnName, valueLimit, amongValues) {
+    const textCastSql = getTextCastSql(clientDriver);
+    const distinctValuesQuery = connection(getTableReference(tableName, clientDriver))
+        .distinct({ value: connection.raw(textCastSql, [columnName]) })
+        .whereNotNull(columnName)
+        .orderBy("value")
+        .limit(valueLimit);
+    if (amongValues) {
+        if (amongValues.length == 0) {
+            return [];
+        }
+        whereTextValueIn(distinctValuesQuery, clientDriver, columnName, amongValues);
+    }
+    const distinctRows = await withDataCheckTimeout(distinctValuesQuery, clientDriver);
+    const distinctValues = distinctRows.map((distinctRow) => distinctRow.value);
+    return distinctValues;
+}
+
+// the rows whose column, read as text, holds one of the values
+async function getRowsHoldingTextValues(connection, clientDriver, tableName, columnName, values, rowLimit) {
+    if (values.length == 0) {
+        return [];
+    }
+    const rowsQuery = connection(getTableReference(tableName, clientDriver)).select("*").limit(rowLimit);
+    whereTextValueIn(rowsQuery, clientDriver, columnName, values);
+    const rows = await withDataCheckTimeout(rowsQuery, clientDriver);
+    return rows;
+}
+
+// a read-only query is one statement reading the data, whatever its writer, often a model, wrote
+const readingStatementStartRegex = /^\s*(select|with)\b/i;
+const statementSeparatorRegex = /;/;
+// models often end a statement with one
+const trailingSemicolonRegex = /;\s*$/;
+const readOnlyQueryRowLimit = 20;
+const readOnlyQueryTimeoutMs = 10000;
+const readOnlyQueryValueMaxLength = 60;
+// the knex client of the databases these queries run on, as databaseModel.getClientDriver names it
+const readOnlyQueryClientDriver = "pg";
+
+// { columns, rows } of at most readOnlyQueryRowLimit rows, values as text, or { error }: Postgres only, the query runs in a read-only
+// transaction, on the public schema the tables are read in, and is stopped after readOnlyQueryTimeoutMs
+async function runReadOnlyQuery(connection, clientDriver, writtenSql) {
+    if (!connection) {
+        return { error: "the source is a SQL schema file, it holds no rows to query" };
+    }
+    if (clientDriver != readOnlyQueryClientDriver) {
+        return { error: "evidence queries run on Postgres databases only" };
+    }
+    const sql = writtenSql.replace(trailingSemicolonRegex, "");
+    if (!readingStatementStartRegex.test(sql) || statementSeparatorRegex.test(sql)) {
+        return { error: "the query is not one SELECT" };
+    }
+    let queryResult;
+    try {
+        queryResult = await connection.transaction(async function (transaction) {
+            await transaction.raw("set transaction read only");
+            await transaction.raw("set local statement_timeout = " + readOnlyQueryTimeoutMs);
+            await transaction.raw("set local search_path to public");
+            // on lines of their own: a comment ending the query cannot swallow the limit
+            // rows as arrays: two columns of the same name, as a.name and b.name, keep both values
+            const limitedResult = await transaction.raw("select * from (\n" + sql + "\n) as evidence limit " + readOnlyQueryRowLimit).options({ rowMode: "array" });
+            return limitedResult;
+        });
+    } catch (queryError) {
+        return { error: queryError.message };
+    }
+    const columns = queryResult.fields.map((field) => field.name);
+    const rows = queryResult.rows.map((resultRow) => resultRow.map((value) => String(value ?? "").slice(0, readOnlyQueryValueMaxLength)));
+    return { columns, rows };
+}
+
+export {
+    readOnlyQueryRowLimit,
+    runReadOnlyQuery,
+    getMissingTextValues,
+    getDistinctTextValues,
+    getRowsHoldingTextValues,
+    getConnection,
+    getData,
+    getKGModel,
+    getKGModelAsync,
+    getSchemaDescription,
+    getSampleData,
+    getColumnProfile,
+    getSharedDistinctValueCount,
+    getTableSchema,
+    getFilledSampleData,
+    getRepeatedValueRows,
+};

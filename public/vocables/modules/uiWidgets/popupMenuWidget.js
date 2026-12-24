@@ -77,6 +77,44 @@ var PopupMenuWidget = (function () {
         } else {
             $("#" + popupDiv).css("left", point.x - popupW);
         }
+        // options.delayPopupOnMouseLeave, in ms: the mouse leaving the popup, or the element that opened it as its caller
+        // tells with closePopupOnMouseLeave, closes the popup only that long after, time to travel between them
+        var popupElement = $("#" + popupDiv);
+        popupElement.off(".popupMenuDelayedClose");
+        if (!options.delayPopupOnMouseLeave) {
+            popupElement.removeData("delayPopupOnMouseLeave");
+            return;
+        }
+        popupElement.data("delayPopupOnMouseLeave", options.delayPopupOnMouseLeave);
+        popupElement.on("mouseenter.popupMenuDelayedClose", function () {
+            self.cancelPopupCloseOnMouseLeave(popupDiv);
+        });
+        popupElement.on("mouseleave.popupMenuDelayedClose", function () {
+            self.closePopupOnMouseLeave(popupDiv);
+        });
+    };
+
+    // at once without delayPopupOnMouseLeave; a close already pending is not pushed back, so that the mouse moving on still
+    // closes the popup
+    self.closePopupOnMouseLeave = function (popupDiv) {
+        var popupElement = $("#" + popupDiv);
+        var delayPopupOnMouseLeave = popupElement.data("delayPopupOnMouseLeave");
+        if (!delayPopupOnMouseLeave) {
+            return self.hidePopup(popupDiv);
+        }
+        if (popupElement.data("pendingCloseOnMouseLeave")) {
+            return;
+        }
+        var pendingClose = setTimeout(function () {
+            self.hidePopup(popupDiv);
+        }, delayPopupOnMouseLeave);
+        popupElement.data("pendingCloseOnMouseLeave", pendingClose);
+    };
+
+    self.cancelPopupCloseOnMouseLeave = function (popupDiv) {
+        var popupElement = $("#" + popupDiv);
+        clearTimeout(popupElement.data("pendingCloseOnMouseLeave"));
+        popupElement.removeData("pendingCloseOnMouseLeave");
     };
     self.hidePopup = function (popupDiv) {
         if (self.blockHidePopup) {
@@ -85,6 +123,7 @@ var PopupMenuWidget = (function () {
         if (!popupDiv) {
             popupDiv = "popupMenuWidgetDiv";
         }
+        self.cancelPopupCloseOnMouseLeave(popupDiv);
         $(document).off("mousedown.popupMenuDismiss");
         $("#" + popupDiv).off("mouseleave.popupMenu");
         $("#" + popupDiv).css("display", "none");

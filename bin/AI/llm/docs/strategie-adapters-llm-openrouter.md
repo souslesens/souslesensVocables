@@ -24,7 +24,7 @@ Chaque adapter doit fournir `countTokens`, utilisé par `waitForBudget` pour le 
 
 ## Tool calling : la traduction vit dans l'adapter
 
-La route [`/ai/complete`](../../../api/v1/paths/ai/complete.js) parle un seul dialecte, les blocs de contenu Anthropic, quel que soit le provider. Un provider OpenAI-compatible diverge sur trois points, tous absorbés par `openRouterAdapter.js` et non par l'appelant :
+La route [`/ai/modelAnswer`](../../../../api/v1/paths/ai/modelAnswer.js) parle un seul dialecte, les blocs de contenu Anthropic, quel que soit le provider. Un provider OpenAI-compatible diverge sur trois points, tous absorbés par `openRouterAdapter.js` et non par l'appelant :
 
 |                  | Anthropic                                       | OpenAI / OpenRouter                                                 |
 | ---------------- | ----------------------------------------------- | ------------------------------------------------------------------- |

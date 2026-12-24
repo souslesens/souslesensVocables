@@ -8,7 +8,7 @@
  * operation, a sub-SELECT nested in an update, an update chained behind a leading SELECT.
  *
  * The chaining case carries the most weight. `filterSparqlRequest` returns early for admins, and
- * /ai/complete is admin-only, so the sparqljs parse inside `checkSelectQuery` never runs for an
+ * /ai/modelAnswer is admin-only, so the sparqljs parse inside `checkSelectQuery` never runs for an
  * agent turn. This veto is then the only thing standing between the agent and the triple store.
  *
  * Run: node scripts/tests/test-sparql-select-veto.js

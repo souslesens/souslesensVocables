@@ -264,15 +264,16 @@ var MainController = (function () {
         if (event) {
             var clickedElement = event.target;
             // if class
+            // the row shows the label of the tool, its value attribute holds the id
             if (clickedElement.className == "Lineage_PopUpStyleDiv") {
-                var toolId = $(clickedElement).children()[1].innerHTML;
+                var toolId = $(clickedElement).children()[1].getAttribute("value");
             } else {
                 if (clickedElement.id == "toolsSelect") {
                     return;
                 } else if (clickedElement.innerHTML) {
-                    toolId = clickedElement.innerHTML;
+                    toolId = clickedElement.getAttribute("value");
                 } else {
-                    toolId = clickedElement.nextSibling.innerHTML;
+                    toolId = clickedElement.nextSibling.getAttribute("value");
                 }
             }
         }
@@ -308,11 +309,11 @@ var MainController = (function () {
             $("#Lineage_graphEditionButtons").hide();
         }
         $("#currentToolTitle").html("");
-
+        var toolLabel = Config.userTools[toolId].label || toolId;
         if (UI.currentTheme["@" + toolId + "-logo"]) {
-            $("#currentToolTitle").prepend(`<button class="${toolId}-logo slsv-invisible-button" style="height:41px;width:41px;"> </button> <div style='margin-bottom:5px;'>${toolId} </div>`);
+            $("#currentToolTitle").prepend(`<button class="${toolId}-logo slsv-invisible-button" style="height:41px;width:41px;"> </button> <div style='margin-bottom:5px;'>${toolLabel} </div>`);
         } else {
-            $("#currentToolTitle").html(toolId);
+            $("#currentToolTitle").html(toolLabel);
         }
         MainController.currentTool = toolId;
 

@@ -1,5 +1,5 @@
 import { readMainConfig } from "../../../../model/config.js";
-import llmClient from "../../../../bin/AI/llm/llmClient.js";
+import { createMessage } from "../../../../bin/AI/llm/modelAnswer.js";
 import { normalizeCompletion, normalizersByProvider } from "../../../../bin/AI/llm/normalizeCompletion.js";
 
 export default function () {
@@ -24,7 +24,7 @@ export default function () {
             if (!normalizersByProvider[provider]) {
                 const supportedProviders = Object.keys(normalizersByProvider);
                 return res.status(501).json({
-                    error: `This route is not implemented for LLM provider "${provider}". Set llm.provider to one of ${supportedProviders.join(", ")} in config/mainConfig.json. Other routes, alignment included, are unaffected.`,
+                    error: `This route is not implemented for LLM provider "${provider}". Set llm.provider to one of ${supportedProviders.join(", ")} in config/mainConfig.json. The alignment route is unaffected.`,
                     provider: provider,
                     supportedProviders: supportedProviders,
                 });
@@ -46,8 +46,70 @@ export default function () {
             const requestedMaxTokens = req.body.maxTokens;
             const maxTokens = requestedMaxTokens && configuredMaxTokens ? Math.min(requestedMaxTokens, configuredMaxTokens) : (requestedMaxTokens ?? configuredMaxTokens);
 
-            return llmClient.createMessage({ system: req.body.system, messages: messages, tools: tools, maxTokens: maxTokens, model: req.body.model }, function (error, completion) {
-                if (error) {
+            const isStreamed = Boolean(req.body.stream);
+            function sendProgress(progressEvent) {
+                if (!res.headersSent) {
+                    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+                    res.flushHeaders();
+                }
+                res.write(JSON.stringify(progressEvent) + "\n");
+            }
+            function sendModelError(status, errorBody) {
+                // the status left with the first words of the answer: the error is then the last event
+                if (res.headersSent) {
+                    sendProgress({ type: "error", ...errorBody });
+                    return res.end();
+                }
+                return res.status(status).json(errorBody);
+            }
+
+            // a caller gone, its page closed or its Stop clicked, stops the model: an answer nobody reads is paid all the same
+            const modelAbortController = new AbortController();
+            res.on("close", function () {
+                modelAbortController.abort();
+            });
+
+            const messageParams = {
+                system: req.body.system,
+                messages: messages,
+                tools: tools,
+                maxTokens: maxTokens,
+                model: req.body.model,
+                abortSignal: modelAbortController.signal,
+            };
+            if (isStreamed) {
+                messageParams.onTextDelta = function (textDelta) {
+                    sendProgress({ type: "textDelta", text: textDelta });
+                };
+            }
+
+            return createMessage(messageParams).then(
+                function (completion) {
+                    if (modelAbortController.signal.aborted) {
+                        return;
+                    }
+                    // Guarded rather than left to throw: normalising a completion whose shape the
+                    // adapter did not guarantee must answer the request, not reject a promise with the
+                    // HTTP call still open.
+                    try {
+                        // The ceiling travels with the answer: `stopReason: "max_tokens"` alone tells the
+                        // caller the text is cut without telling it at what, and the caller cannot read
+                        // the server configuration to find out.
+                        const modelTurn = { ...normalizeCompletion(provider, completion), model: completion.model, maxTokens: maxTokens };
+                        if (isStreamed) {
+                            sendProgress({ type: "completion", completion: modelTurn });
+                            return res.end();
+                        }
+                        return res.status(200).json(modelTurn);
+                    } catch (normalizationError) {
+                        console.error(`[ai/modelAnswer] could not normalize the ${provider} completion:`, normalizationError.message);
+                        return sendModelError(502, { error: `The ${provider} answer could not be read: ${normalizationError.message}` });
+                    }
+                },
+                function (error) {
+                    if (modelAbortController.signal.aborted) {
+                        return;
+                    }
                     // The upstream status is reported in the body rather than as the response
                     // status: a 401 from the provider means the platform's API key is wrong, and
                     // returning it as-is would tell the browser its own session expired. The two
@@ -57,24 +119,10 @@ export default function () {
                     const upstreamStatus = error.status ?? null;
                     const isCallerActionable = upstreamStatus === 429 || upstreamStatus === 413;
                     const status = isCallerActionable ? upstreamStatus : 502;
-                    console.warn(`[ai/complete] ${status}: ${error.message}`);
-                    return res.status(status).json({ error: error.message, upstreamStatus: upstreamStatus });
-                }
-
-                // Guarded rather than left to throw into the callback: normalising a completion whose
-                // shape the adapter did not guarantee must answer the request, not reject a promise
-                // inside llmClient with the HTTP call still open.
-                try {
-                    const normalized = normalizeCompletion(provider, completion);
-                    // The ceiling travels with the answer: `stopReason: "max_tokens"` alone tells the
-                    // caller the text is cut without telling it at what, and the caller cannot read
-                    // the server configuration to find out.
-                    return res.status(200).json({ ...normalized, model: completion.model, maxTokens: maxTokens });
-                } catch (normalizationError) {
-                    console.error(`[ai/complete] could not normalize the ${provider} completion:`, normalizationError.message);
-                    return res.status(502).json({ error: `The ${provider} answer could not be read: ${normalizationError.message}` });
-                }
-            });
+                    console.warn(`[ai/modelAnswer] ${status}: ${error.message}`);
+                    return sendModelError(status, { error: error.message, upstreamStatus: upstreamStatus });
+                },
+            );
         } catch (error) {
             res.status(500).json({ error: error.message });
             return next(error);
@@ -82,22 +130,25 @@ export default function () {
     }
 
     POST.apiDoc = {
-        // Admin like `alignment`, the other admin route that spends the platform's LLM key,
-        // plus the per-account quota because one call here is one turn of a loop, not one
+        // Admin like `alignment`, the other route that spends the platform's LLM
+        // key, plus the per-account quota because one call here is one turn of a loop, not one
         // answer. `restrictQuota` is declared first: it is the handler that reads the Bearer token
         // into `req.user`, which `restrictAdmin` then reads to check the group.
         security: [{ restrictQuota: [], restrictAdmin: [] }],
         summary: "Run one LLM turn, with optional tool calling",
         description:
-            "Forwards `{system, messages, tools}` to the configured LLM provider through `bin/AI/llm/llmClient.js`, which applies the shared rate limiter and " +
+            "Forwards `{system, messages, tools}` to the configured LLM provider through `bin/AI/llm/modelAnswer.js` and `llmClient.js`, which applies the shared rate limiter and " +
             "decrypts the API key. Exists so that an agent loop can run in the browser without the API key ever leaving the server: the caller drives the " +
             "conversation and executes the tools, this route only produces the model's next turn. " +
-            'The wire format is Anthropic content blocks whatever the provider: `llm.provider` may be "anthropic" or "openrouter" (which fronts any tool-calling ' +
-            "model it serves, Kimi and DeepSeek included), and the OpenRouter adapter translates both directions so the caller's loop never changes. Any other " +
+            'The wire format is Anthropic content blocks whatever the provider: `llm.provider` may be "anthropic", "openrouter" (which fronts any tool-calling ' +
+            'model it serves, Kimi and DeepSeek included), "claudeCode", "openCode" or "codex", and the adapters translate both directions so the loop of the caller never changes. Any other ' +
             "provider answers 501, with the supported list in the body. `alignment` is unaffected by that restriction. " +
             "`content` is returned unchanged and must be echoed back verbatim as the next assistant message, tool_use blocks included, or the provider " +
-            "rejects the tool results that follow it.",
-        operationId: "aiComplete",
+            "rejects the tool results that follow it. " +
+            "With `stream`, the answer is one JSON event per line: `textDelta { text }` while the model writes, then `completion { completion }`, the same object as without it, " +
+            "or `error { error, upstreamStatus }`. An error met before the first event keeps its status and its JSON body. " +
+            "Closing the request stops the model.",
+        operationId: "aiModelAnswer",
         // Deliberately no `x-mcp`: this route is what *drives* an MCP client, exposing it as an MCP
         // tool would let an agent spend the platform's LLM budget on its own initiative.
         parameters: [
@@ -135,6 +186,12 @@ export default function () {
                         model: {
                             type: "string",
                             description: "Model override. Defaults to the provider's configured defaultModel.",
+                        },
+                        stream: {
+                            type: "boolean",
+                            description:
+                                'Send the text while the model writes it, as described above. The "anthropic" provider writes nothing before its last event, ' +
+                                '"codex" and "openCode" send their text in whole parts.',
                         },
                     },
                     example: {

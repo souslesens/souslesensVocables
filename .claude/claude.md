@@ -7,6 +7,8 @@ Repo + worktrees = trusted local env. No confirmation for editing files or apply
 
 Git: see `# Claude Permissions`, local ops only.
 
+Local server port: 3010 in the main checkout. In a worktree, `PORT=3100 node ./bin/www` (next free port from 3100) and never start, stop or restart anything on 3010, which is Karim's. `.claude/launch.json` is read only by preview_start, `bin/www` falls back to 3010.
+
 
 # Claude Permissions
 
@@ -75,6 +77,23 @@ fix(users): an account edit no longer wipes the token or the password
 ```
 
 Several unrelated changes make several commits, each with its own sentence, rather than one message listing them.
+
+## GitHub issues
+
+Created only on Karim's request (see `# Claude Permissions`), in `souslesens/souslesensVocables`.
+
+- Title: `<Tool or area>: <what>`, a few words, global scope rather than one case (`UI: all popups use delayPopupOnMouseLeave`).
+- Body: one sentence stating the problem, an example in parentheses if needed.
+- Assigned to `ounnoughikarim`.
+- Added to the `kanban` project (number 2, owner `souslesens`) with Status `Backlog`:
+
+```bash
+gh issue create -R souslesens/souslesensVocables --assignee ounnoughikarim --title "..." --body "..."
+ITEM=$(gh project item-add 2 --owner souslesens --url <issue url> --format json --jq .id)
+gh project item-edit --id "$ITEM" --project-id PVT_kwDOAhkRys4AmfC5 --field-id PVTSSF_lADOAhkRys4AmfC5zgeYDgk --single-select-option-id f23957a4
+```
+
+The project commands need the `project` scope on the gh token (`gh auth refresh -s project`).
 
 ## Project Description
 
@@ -339,6 +358,28 @@ self.isBlankNodeColumn = function (columnNodeData) { ... };
 ```
 
 Variables local to a function body stay local, this rule is not about them.
+
+The `current*` state of a module (the open card, the current source, the current node) stays a `self` member, as everywhere in SLS: `self.currentClassCard`, not data stored on a DOM element.
+
+### No named function inside a function (MANDATORY)
+
+Never declare a function in a variable inside another function. A handler that needs the state of one call is a `self` method taking that state as a parameter, passed down by the caller. Anonymous callbacks handed straight to an API (`.then`, `$.ajax` success/error, `forEach`, async.js steps) stay inline.
+
+```javascript
+// WRONG: handlers declared inside send, to reach its local variables
+self.send = function () {
+    var requestState = { ... };
+    var onStreamEnd = function (errorText) { ... requestState ... };
+    self.postStream(route, body, onStreamEnd);
+};
+
+// RIGHT: the per-call state travels as a parameter
+self.send = function () {
+    var requestState = { ... };
+    self.postStream(requestState);
+};
+self.handleStreamEnd = function (errorText, errorBody, requestState) { ... };
+```
 
 ### No UPPER_CASE identifiers (MANDATORY)
 

@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import async from "async";
 import httpProxy from "./httpProxy.js";
 import UserRequestFiltering from "./userRequestFiltering.js";
+import { describeExecutionError } from "./errorText.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -169,7 +170,7 @@ if (typeof globalThis.window === "undefined") {
 
     // jQuery mock with ajax support that routes to backend code directly (only for sparqlProxy calls)
     const jQueryMock = function (_selector) {
-        return { remove: () => {}, html: () => {}, css: () => {}, on: () => {}, off: () => {}, prop: () => {} };
+        return { remove: () => {}, html: () => {}, css: () => {}, on: () => {}, off: () => {}, prop: () => {}, attr: () => {}, width: () => {} };
     };
 
     // $.ajax implementation that calls backend code directly (only for sparqlProxy calls)
@@ -198,7 +199,19 @@ if (typeof globalThis.window === "undefined") {
     globalThis.alert = (msg) => console.log("[alert]", msg);
     globalThis.vis = {
         DataSet: class {
-            add() {}
+            constructor(items) {
+                this.itemsById = new Map();
+                this.add(items || []);
+            }
+            add(items) {
+                items.forEach((item) => this.itemsById.set(item.id, item));
+            }
+            get() {
+                return Array.from(this.itemsById.values());
+            }
+            getIds() {
+                return Array.from(this.itemsById.keys());
+            }
         },
     };
     globalThis.MainController = { errorAlert: (err) => console.error("[MainController]", err) };
@@ -258,6 +271,10 @@ async function loadConfig() {
         }
     }
 
+    // read by Lineage_whiteboard.drawModel, for the display only
+    globalThis.Config.Lineage = { showSourceNodesInGraph: false, logicalOperatorsMap: {} };
+    globalThis.Config.topLevelOntologies = {};
+
     // Set default source
     globalThis.Config._defaultSource = {
         graphUri: null,
@@ -286,6 +303,15 @@ async function loadConfig() {
             globalThis.Config.sources[sourceName].controller = controllerModules[controllerName];
         }
     }
+
+    // Lineage_whiteboard reads it as a global, without importing it
+    await import(pathToFileURL(path.join(projectRoot, "public/vocables/modules/graph/visjsUtil.js")).href);
+    // no screen here: the whiteboard keeps its data, without a vis.js network
+    const whiteboardGraph = globalThis.Lineage_whiteboard.lineageVisjsGraph;
+    whiteboardGraph.network = { getSelectedNodes: () => [], selectNodes: () => {}, getPositions: () => ({}), focus: () => {} };
+    globalThis.Lineage_whiteboard.drawNewGraph = function (visjsData) {
+        whiteboardGraph.data = { nodes: new globalThis.vis.DataSet(visjsData.nodes), edges: new globalThis.vis.DataSet(visjsData.edges) };
+    };
 
     configLoaded = true;
 }
@@ -333,6 +359,7 @@ const VOCABLES_MODULE_PATHS = {
     Sparql_generic: pathToFileURL(path.join(projectRoot, "public/vocables/modules/sparqlProxies/sparql_generic.js")).href,
     OntologyModels: pathToFileURL(path.join(projectRoot, "public/vocables/modules/shared/ontologyModels.js")).href,
     AxiomExtractor: pathToFileURL(path.join(projectRoot, "public/vocables/modules/tools/axioms/axiomExtractor.js")).href,
+    Lineage_whiteboard: pathToFileURL(path.join(projectRoot, "public/vocables/modules/tools/lineage/lineage_whiteboard.js")).href,
 };
 
 const RemoteCodeRunner = {
@@ -407,12 +434,12 @@ const RemoteCodeRunner = {
      * Execute a vocables SPARQL function by name, bypassing the plugins-only restriction.
      * The function is looked up on the module's default export (the IIFE self object).
      * User context is propagated via AsyncLocalStorage for concurrent-safe SPARQL filtering.
-     * @param {object} request - { moduleName, functionName, args }
+     * @param {object} request - { moduleName, functionName, args, activeSource }, activeSource: source of the empty whiteboard a Lineage function runs on
      * @param {object} userContext - { user, userSources } for SPARQL access filtering
      * @param {function} callback - Error-first callback (err, result, sparqlExecution)
      */
     runVocablesFn: function (request, userContext, callback) {
-        const { moduleName, functionName, args = [] } = request;
+        const { moduleName, functionName, args = [], activeSource } = request;
 
         const modulePath = VOCABLES_MODULE_PATHS[moduleName];
         if (!modulePath) {
@@ -445,6 +472,10 @@ const RemoteCodeRunner = {
                     }
 
                     try {
+                        if (activeSource) {
+                            globalThis.Lineage_sources.activeSource = activeSource;
+                            globalThis.Lineage_whiteboard.initWhiteBoard(true);
+                        }
                         targetFn(...args, safeCallback);
                     } catch (e) {
                         safeCallback(e);
@@ -480,7 +511,8 @@ function callVocablesFunction(moduleName, functionName, args, userContext) {
     return new Promise(function (resolve, reject) {
         RemoteCodeRunner.runVocablesFn({ moduleName, functionName, args }, userContext, function (error, result) {
             if (error) {
-                return reject(error);
+                const runError = new Error(moduleName + "." + functionName + ": " + describeExecutionError(error));
+                return reject(runError);
             }
             resolve(result);
         });

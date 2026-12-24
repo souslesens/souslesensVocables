@@ -130,6 +130,7 @@ data/**/*.pdf
 data/**/*.zip
 data/**/*.txt
 data/**/*.csv
+data/**/*.sql
 data/**/*.png
 
 docker-data/

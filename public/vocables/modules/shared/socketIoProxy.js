@@ -14,6 +14,13 @@ socket.on("disconnect", () => {
 });
 
 socket.on("KGbuilder", function (message) {
+    // none before a tool is chosen
+    var currentTool = Config.userTools ? Config.userTools[MainController.currentTool] : null;
+    var currentToolController = currentTool ? currentTool.controller : null;
+    if (currentToolController && currentToolController.socketMessage) {
+        currentToolController.socketMessage(message);
+        return;
+    }
     MappingModeler.socketMessage(message);
 });
 

@@ -982,61 +982,15 @@ var Lineage_createRelation = (function () {
                         callbackSeries(err);
                     });
                 },
-                //create restriction
+                //create restriction and update cache
                 function (callbackSeries) {
-                    var allTriples = [];
-
-                    var restrictionTriples = self.getRestrictionTriples(sourceNode.id, targetNode.id, constraintType, cardinality, type);
-                    blankNodeId = restrictionTriples.blankNode;
-
-                    var metadataOptions = {
-                        domainSourceLabel: sourceNode.source,
-                        rangeSourceLabel: targetNode.source,
-                    };
-                    if (!options) {
-                        options = {};
-                    }
-                    var origin = options.origin || "manual";
-                    var status = options.status || "candidate";
-
-                    var metaDataTriples = self.getCommonMetaDataTriples(blankNodeId, origin, status, metadataOptions);
-                    restrictionTriples = restrictionTriples.concat(metaDataTriples);
-
-                    allTriples = allTriples.concat(restrictionTriples);
-                    if (options.additionalTriples) {
-                        allTriples = allTriples.concat(options.additionalTriples);
-                    }
-
-                    Sparql_generic.insertTriples(inSource, allTriples, null, function (err, _result) {
-                        return callbackSeries(err);
-                    });
-                },
-                //update cache
-                function (callbackSeries) {
-                    var modelData = {
-                        restrictions: {
-                            [type]: [
-                                {
-                                    domain: sourceNode.id,
-                                    range: targetNode.id,
-                                    domainLabel: sourceNode.label,
-                                    rangeLabel: targetNode.label,
-                                    constraintType: constraintType,
-                                    constraintTypeLabel: Sparql_common.getLabelFromURI(constraintType),
-                                    blankNodeId: blankNodeId,
-                                },
-                            ],
-                        },
-                    };
-                    if (cardinality && cardinality.value) {
-                        modelData.restrictions[type][0].cardinalityValue = cardinality.value;
-                    }
-                    if (!Config.ontologiesVocabularyModels[inSource].restrictions[type]) {
-                        Config.ontologiesVocabularyModels[inSource].restrictions[type] = [];
-                    }
-                    OntologyModels.updateModel(inSource, modelData, {}, function (err, result) {
-                        console.log(err || "ontologyModelCache updated");
-                        return callbackSeries(err);
+                    var restriction = { propertyIri: type, domain: sourceNode, range: targetNode, constraintType: constraintType, cardinality: cardinality };
+                    self.createRestrictions(inSource, [restriction], options || {}, function (err, blankNodeIds) {
+                        if (err) {
+                            return callbackSeries(err);
+                        }
+                        blankNodeId = blankNodeIds[0];
+                        callbackSeries();
                     });
                 },
             ],
@@ -1053,6 +1007,69 @@ var Lineage_createRelation = (function () {
                 }
             },
         );
+    };
+
+    /**
+     * Writes restrictions in one insert, with their metadata, and adds them to the ontology model cache: what
+     * createRestrictionRelation does once its dialog has given the constraint type.
+     * @function
+     * @name createRestrictions
+     * @memberof Lineage_createRelation
+     * @param {string} inSource - The source the restrictions are written in.
+     * @param {Object[]} restrictions - { propertyIri, domain: { id, label, source }, range: { id, label, source }, constraintType, cardinality: { type, value } or null }
+     * @param {Object} options - origin and status of the metadata ("manual" and "candidate" by default), additionalTriples written with them.
+     * @param {Function} callback - Receives an error or the blank node ids of the restrictions, in their order.
+     */
+    self.createRestrictions = function (inSource, restrictions, options, callback) {
+        var origin = options.origin || "manual";
+        var status = options.status || "candidate";
+        var allTriples = [];
+        var modelData = { restrictions: {} };
+        var blankNodeIds = [];
+        restrictions.forEach(function (restriction) {
+            var restrictionTriples = self.getRestrictionTriples(restriction.domain.id, restriction.range.id, restriction.constraintType, restriction.cardinality, restriction.propertyIri);
+            var blankNodeId = restrictionTriples.blankNode;
+            var metadataOptions = { domainSourceLabel: restriction.domain.source, rangeSourceLabel: restriction.range.source };
+            var metaDataTriples = self.getCommonMetaDataTriples(blankNodeId, origin, status, metadataOptions);
+            allTriples = allTriples.concat(restrictionTriples, metaDataTriples);
+            blankNodeIds.push(blankNodeId);
+
+            var modelRestriction = {
+                domain: restriction.domain.id,
+                range: restriction.range.id,
+                domainLabel: restriction.domain.label,
+                rangeLabel: restriction.range.label,
+                constraintType: restriction.constraintType,
+                constraintTypeLabel: Sparql_common.getLabelFromURI(restriction.constraintType),
+                blankNodeId: blankNodeId,
+            };
+            if (restriction.cardinality && restriction.cardinality.value) {
+                modelRestriction.cardinalityValue = restriction.cardinality.value;
+            }
+            if (!modelData.restrictions[restriction.propertyIri]) {
+                modelData.restrictions[restriction.propertyIri] = [];
+            }
+            modelData.restrictions[restriction.propertyIri].push(modelRestriction);
+        });
+        if (options.additionalTriples) {
+            allTriples = allTriples.concat(options.additionalTriples);
+        }
+        Sparql_generic.insertTriples(inSource, allTriples, null, function (err, _result) {
+            if (err) {
+                return callback(err);
+            }
+            // updateModel appends only to a property the model already lists
+            var modelRestrictions = Config.ontologiesVocabularyModels[inSource].restrictions;
+            Object.keys(modelData.restrictions).forEach(function (propertyIri) {
+                if (!modelRestrictions[propertyIri]) {
+                    modelRestrictions[propertyIri] = [];
+                }
+            });
+            OntologyModels.updateModel(inSource, modelData, {}, function (err, _result) {
+                console.log(err || "ontologyModelCache updated");
+                callback(err, blankNodeIds);
+            });
+        });
     };
 
     /**

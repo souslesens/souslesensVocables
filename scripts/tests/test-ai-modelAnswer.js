@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Checks the tool-calling plumbing behind POST /api/v1/ai/complete.
+ * Checks the tool-calling plumbing behind POST /api/v1/ai/modelAnswer.
  *
  * Runs offline: a local HTTP server stands in for api.anthropic.com, so nothing here depends on a
  * valid API key, on the configured provider, or on a running SLS backend. What it proves is that
@@ -8,7 +8,7 @@
  * payload the existing callers read (`alignment.js` and the rate limiter inside
  * `llmClient.js`) is untouched by the passthrough.
  *
- * Run: node scripts/tests/test-ai-complete.js
+ * Run: node scripts/tests/test-ai-modelAnswer.js
  */
 
 import http from "node:http";

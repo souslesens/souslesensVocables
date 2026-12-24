@@ -5,7 +5,7 @@
  * Runs offline: a local HTTP server stands in for api.anthropic.com, so nothing here depends on a
  * valid API key, on the configured provider, or on a running SLS backend. What it proves is that
  * `tools` reaches the provider, that the reply is flattened correctly, and above all that the
- * payload the existing callers read (`classify.js`, `alignment.js`, and the rate limiter inside
+ * payload the existing callers read (`alignment.js` and the rate limiter inside
  * `llmClient.js`) is untouched by the passthrough.
  *
  * Run: node scripts/tests/test-ai-complete.js
@@ -101,7 +101,7 @@ await callAdapter({ system: "sys", messages: messages });
 record("createMessage omits the key when no tool is passed", !("tools" in lastRequest()), Object.keys(lastRequest()).join(","));
 
 // The reason the adapter still returns the provider's raw payload.
-record("raw payload preserved for classify/alignment", toolCallingResponse.content?.[0]?.text === "Je compte les sources.", String(toolCallingResponse.content?.[0]?.text));
+record("raw payload preserved for alignment", toolCallingResponse.content?.[0]?.text === "Je compte les sources.", String(toolCallingResponse.content?.[0]?.text));
 record("raw payload preserved for the rate limiter", toolCallingResponse.usage?.input_tokens === 6120, String(toolCallingResponse.usage?.input_tokens));
 
 const normalized = normalizeCompletion("anthropic", toolCallingResponse);

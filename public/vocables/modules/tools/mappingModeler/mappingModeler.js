@@ -845,7 +845,7 @@ var MappingModeler = (function () {
                             rdfsLabel: params.rdfsLabel,
                             type: "URI",
                             rdfType: params.rdfType,
-                            uriType: "fromLabel",
+                            uriType: "fromColumnContent",
                             dataTable: self.currentTable.name,
                             datasource: self.currentDataSource,
                         },

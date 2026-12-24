@@ -1524,6 +1524,10 @@ var MappingColumnsGraph = (function () {
                     node.data.datasource = dataSources[node.id];
                 }
             }
+            // former name, still present in saved mappings
+            if (node?.data?.uriType == "fromLabel") {
+                node.data.uriType = "fromColumnContent";
+            }
         });
         if (true || !isHierarchical) {
             var tables = {};

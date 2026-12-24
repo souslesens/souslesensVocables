@@ -15,7 +15,7 @@ function createAnthropicAdapter(anthropicConfig) {
                 messages,
             };
             // Set `tools` only when the caller declared some: the API rejects an empty array, and the
-            // existing callers (classify, alignment) never pass any.
+            // callers other than ai/complete never pass any.
             if (tools && tools.length > 0) {
                 requestBody.tools = tools;
             }

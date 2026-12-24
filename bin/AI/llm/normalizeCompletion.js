@@ -1,10 +1,10 @@
 /**
  * Turn a provider-specific completion into the single shape the agent loop consumes.
  *
- * The adapters deliberately keep returning their provider's raw payload: `classify.js` and
- * `alignment.js` read `result.content[0].text` and `result.usage` directly, and `llmClient` reads
+ * The adapters deliberately keep returning their provider's raw payload: `alignment.js`
+ * reads `result.content[0].text` and `result.usage` directly, and `llmClient` reads
  * `result.usage.input_tokens` to feed its rate limiter. Normalising inside an adapter would break
- * all three. So the translation lives here, applied by the caller that wants a uniform shape.
+ * both. So the translation lives here, applied by the caller that wants a uniform shape.
  */
 
 /**

@@ -169,8 +169,8 @@ function toAnthropicResponse(openRouterResponse) {
     const toolCalls = responseMessage.tool_calls ?? [];
 
     const contentBlocks = [];
-    // The text block stays present even when empty if the model calls no tool: classify.js and
-    // alignment.js read `content[0].text` without a guard.
+    // The text block stays present even when empty if the model calls no tool: alignment.js and
+    // sourceDescription.js read `content[0].text`.
     if (responseMessage.content || toolCalls.length === 0) {
         contentBlocks.push({ type: "text", text: responseMessage.content ?? "" });
     }
@@ -330,7 +330,7 @@ function createOpenRouterAdapter(openRouterConfig) {
                 messages: toOpenAiMessages(system, messages, isSystemCached),
             };
             // Set only when the caller declares tools: an empty array puts
-            // some models in error, and classify/alignment never pass any.
+            // some models in error, and the callers other than ai/complete never pass any.
             if (tools && tools.length > 0) {
                 requestBody.tools = toOpenAiTools(tools);
             }

@@ -567,7 +567,7 @@ var TriplesMaker = {
         if (str && str.indexOf("http") === 0) {
             // URI
             return "<" + str + ">";
-        } else if (columnParams.uriType == "fromLabel") {
+        } else if (columnParams.uriType == "fromColumnContent") {
             // cross lines value for the column
 
             if (dataItem[columnParams.id]) {

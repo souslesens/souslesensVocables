@@ -57,7 +57,7 @@ value (string, integer, date...). Datatype properties are set in the
 
 Each column gets the URI of its resources in one of three ways:
 
-- **fromLabel**: the URI is built from the value of the column (Base URI + value).
+- **fromColumnContent**: the URI is built from the value of the column (Base URI + value).
 - **blankNode**: the resources have no URI, they are blank nodes.
 - **randomIdentifier**: each resource gets a random URI (Base URI + random identifier).
 
@@ -191,10 +191,10 @@ its technical mappings are listed. Right-click a technical mapping to
 
 Click a node of the tree to open its form:
 
-- **URI syntax\***: **fromLabel**, **blankNode** or **randomIdentifier**
+- **URI syntax\***: **fromColumnContent**, **blankNode** or **randomIdentifier**
   (see *Terms*).
 - **Base URI**, **URI prefix** and **URI suffix**: the parts of the URI, around
-  the value of the column. They are only shown for **fromLabel**. If the Base
+  the value of the column. They are only shown for **fromColumnContent**. If the Base
   URI is empty, the graph URI of the source is used.
 - **rdf:type\***: **owl:NamedIndividual** or **owl:Class**. It can also be
   left empty for specific uses.
@@ -368,7 +368,7 @@ To begin, click on *Employee*.
 ![](images/media/mappingModeler/image37.png)
 
 The form of the column will appear. The URI syntax will be set
-to *fromLabel*, meaning that for each specific value in the Employee
+to *fromColumnContent*, meaning that for each specific value in the Employee
 column, the URI created will be the baseURI (equivalent to graphURI if
 not filled) + the cell value.
 
@@ -613,7 +613,7 @@ rdfs:subClassOf.
 ![](images/media/mappingModeler/image74.png)![](images/media/mappingModeler/image75.png)
 
 Then select the Technical Mappings tab. For both of them, designate them
-as owl:Class for rdf:type, fromLabel for URI syntax, and set their
+as owl:Class for rdf:type, fromColumnContent for URI syntax, and set their
 rdfs:label to themselves.
 
 ![](images/media/mappingModeler/image76.png)

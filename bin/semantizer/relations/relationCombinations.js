@@ -156,7 +156,10 @@ function describeClassAnchors(stepViews, isIgnoringRelationChoices) {
             } else if (classification.superClassOptions.length > 0) {
                 const optionTexts = classification.superClassOptions.map((superClassOption) => superClassOption.superClassLabel + " " + superClassOption.probability + "%");
                 anchorTexts[classLabel] = classLabel + " not decided, subClassOf one of: " + optionTexts.join(", ");
-                superClassesByClass[classLabel] = classification.superClassOptions.map((superClassOption) => ({ classIri: superClassOption.superClassId, superClass: superClassOption.superClassLabel }));
+                superClassesByClass[classLabel] = classification.superClassOptions.map((superClassOption) => ({
+                    classIri: superClassOption.superClassId,
+                    superClass: superClassOption.superClassLabel,
+                }));
             }
         });
     });

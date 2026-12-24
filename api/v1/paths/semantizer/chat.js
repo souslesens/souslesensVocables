@@ -34,7 +34,13 @@ export default function () {
                 return res.status(found.status).json({ error: found.error });
             }
             const userContext = { user: found.userInfo, userSources: found.userSources };
-            const answered = await answerChat(req.body, userContext, (progressEvent) => sendProgress(res, progressEvent), () => isRequestClosed, modelAbortController.signal);
+            const answered = await answerChat(
+                req.body,
+                userContext,
+                (progressEvent) => sendProgress(res, progressEvent),
+                () => isRequestClosed,
+                modelAbortController.signal,
+            );
             if (answered.error) {
                 return res.status(answered.status).json({ error: answered.error, isSourceNotPrepared: answered.isSourceNotPrepared });
             }

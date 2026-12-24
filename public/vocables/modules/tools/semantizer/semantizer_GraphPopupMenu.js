@@ -452,7 +452,8 @@ var Semantizer_GraphPopupMenu = (function () {
         }
         var superClassOptions = classification.classKind == "newClass" ? classification.superClassOptions : [];
         superClassOptions.forEach(function (superClassOption, superClassOptionIndex) {
-            var superClassOptionText = "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(superClassOption.superClassSource, superClassOption.superClassLabel) + common.getProbabilityText(superClassOption);
+            var superClassOptionText =
+                "subclass of " + Semantizer_Classes.getSourcePrefixedLabel(superClassOption.superClassSource, superClassOption.superClassLabel) + common.getProbabilityText(superClassOption);
             aiProposalTreeNodes.push({
                 id: "aiProposal|" + superClassOptionIndex,
                 parent: "aiProposal",

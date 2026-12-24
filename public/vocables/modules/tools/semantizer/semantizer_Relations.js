@@ -74,7 +74,9 @@ var Semantizer_Relations = (function () {
                 var hasChosenReading = Boolean(entity.decision && entity.decision.readingId);
                 stepClasses.push({
                     classLabel: classLabel,
-                    nodeLabel: decidedSuperClassOption ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedSuperClassOption.superClassSource, decidedSuperClassOption.superClassLabel) : nodeLabel,
+                    nodeLabel: decidedSuperClassOption
+                        ? nodeLabel + "\nis a " + Semantizer_Classes.getSourcePrefixedLabel(decidedSuperClassOption.superClassSource, decidedSuperClassOption.superClassLabel)
+                        : nodeLabel,
                     stepName: stepName,
                     isDecided: Boolean(entity.decision) && !entity.decision.isLeftToRelations,
                     definition: hasChosenReading ? Semantizer_Classes.getDecidedReading(entity).definition : entity.definition,

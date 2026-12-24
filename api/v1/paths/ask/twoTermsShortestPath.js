@@ -1,15 +1,21 @@
 import Ask from "../../../../bin/ask.js";
+import userManager from "../../../../bin/user.js";
 
 export default function () {
-    function GET(req, res, _next) {
-        const { sourceLabel, term1, term2 } = req.query;
+    async function GET(req, res, _next) {
+        try {
+            const userInfo = await userManager.getUser(req.user);
+            const { sourceLabel, term1, term2 } = req.query;
 
-        Ask.getTwoTermsShortestPath(sourceLabel, term1, term2, function (err, pathSteps) {
-            if (err) {
-                return res.status(500).json({ message: "" + err });
-            }
-            return res.status(200).json(pathSteps);
-        });
+            Ask.getTwoTermsShortestPath(userInfo.user, sourceLabel, term1, term2, function (err, pathSteps) {
+                if (err) {
+                    return res.status(500).json({ message: "" + err });
+                }
+                return res.status(200).json(pathSteps);
+            });
+        } catch (err) {
+            return res.status(500).json({ message: "" + err });
+        }
     }
 
     GET.apiDoc = {
@@ -29,7 +35,7 @@ export default function () {
                         "Ask it whenever a question is about a relation rather than a definition, for instance how a failure relates to an equipment: it answers from plain words, with no URI needed. " +
                         "The walk is undirected over the source's model graph and stops at twenty paths, so treat the answer as the ways they connect, not as an exhaustive list.",
                     params: {
-                        sourceLabel: { type: "string", required: true, description: "Source to walk. A model graph must be saved for it." },
+                        sourceLabel: { type: "string", required: true, description: "Source to walk." },
                         term1: { type: "string", required: true, description: "Term the paths start from, in plain words." },
                         term2: { type: "string", required: true, description: "Term the paths end at, in plain words." },
                     },
@@ -43,7 +49,7 @@ export default function () {
                 in: "query",
                 type: "string",
                 required: true,
-                description: "Source name. Its lowercase form names the ElasticSearch index, and a whiteboard must be saved for it. Example: `ISO-14224-IOF`.",
+                description: "Source name. Its lowercase form names the ElasticSearch index. Example: `ISO-14224-IOF`.",
             },
             { name: "term1", in: "query", type: "string", required: true, description: "Term the path starts from. Example: `failure mode`." },
             { name: "term2", in: "query", type: "string", required: true, description: "Term the path ends at. Example: `centrifugal pump`." },
@@ -78,7 +84,7 @@ export default function () {
                 schema: { type: "object", properties: { message: { type: "string" } } },
             },
             500: {
-                description: "ElasticSearch returned an error, or no whiteboard is saved for that source.",
+                description: "Source unknown or not allowed, or error from ElasticSearch or the triple store.",
                 schema: { type: "object", properties: { message: { type: "string" } } },
             },
         },

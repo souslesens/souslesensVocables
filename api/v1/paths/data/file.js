@@ -39,7 +39,7 @@ export default function () {
                     name: "sls_kgquery_model",
                     access: "read",
                     description:
-                        "KGquery model of a source: the class and relation graph built in the KGquery tool and saved as JSON. " +
+                        "A model inferred from the individuals of an ABox: the classes they belong to, their datatype properties and the relations they really use. It tells how to query the individuals. An ABox is built by applying a TBox model, but it can depart from it to fit the constraints of the data: where they differ, this model shows what the individuals really do. Saved as JSON by the KGquery tool. " +
                         "Nodes carry their datatype properties, edges their object properties and cardinalities. " +
                         "The most compact description of how a source is actually queried.",
                     params: { sourceLabel: { type: "string", required: true, description: "SLS source name." } },
@@ -50,8 +50,7 @@ export default function () {
                         status: 404,
                         notice:
                             "No KGquery model has been built for this source yet: nothing has been misconfigured, this model only exists once a user builds it in the KGquery tool. " +
-                            "This says nothing about the source's real classes or relations: it is unknown, not zero. " +
-                            "Explore the source with sls_source_taxonomy or sls_ontology_model instead.",
+                            "This says nothing about the source's real classes or relations: it is unknown, not zero.",
                     },
                 },
                 {

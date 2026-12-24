@@ -708,6 +708,9 @@ var Sparql_common = (function () {
             sourcesInScope.push(mainSource);
             var graphUrisMap = [];
             sourcesInScope.forEach(function (source) {
+                if (!Config.sources[source]) {
+                    return;
+                }
                 graphUrisMap[Config.sources[source].graphUri] = source;
             });
             return graphUrisMap[graphUri];

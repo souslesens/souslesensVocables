@@ -61,7 +61,7 @@ function toToolResultText(toolResultContent) {
 //   - the tool_result blocks, carried by a `user` message on the Anthropic side, become as many
 //     separate `role: "tool"` messages.
 // This translation of the *request*, not only of the response, is what lets the
-// /ai/complete route keep a single contract in Anthropic blocks whatever the provider.
+// /ai/modelAnswer route keep a single contract in Anthropic blocks whatever the provider.
 function toOpenAiMessages(system, messages, isSystemCached) {
     const openAiMessages = [];
     // the cache point on the system also covers the tools that precede it in the Anthropic prefix
@@ -116,7 +116,7 @@ function toOpenAiMessages(system, messages, isSystemCached) {
 }
 
 // Default HTTP status of an error reported in a 200 body without a usable code: 502, the
-// same value the /ai/complete route gives to a provider that refuses.
+// same value the /ai/modelAnswer route gives to a provider that refuses.
 const openRouterBodyErrorStatus = 502;
 
 /**
@@ -330,7 +330,7 @@ function createOpenRouterAdapter(openRouterConfig) {
                 messages: toOpenAiMessages(system, messages, isSystemCached),
             };
             // Set only when the caller declares tools: an empty array puts
-            // some models in error, and the callers other than ai/complete never pass any.
+            // some models in error, and the callers other than ai/modelAnswer never pass any.
             if (tools && tools.length > 0) {
                 requestBody.tools = toOpenAiTools(tools);
             }

@@ -5,7 +5,14 @@ import ConfigManager from "./configManager.js";
 import path from "path";
 
 import httpProxy from "./httpProxy.js";
+import RemoteCodeRunner, { setRunnerSource } from "./remoteCodeRunner.js";
+import { describeExecutionError } from "./sparqlQueriesRunner.js";
 import { sourceModel } from "../model/sources.js";
+
+// the server has a single whiteboard, two sources drawn together would be mixed
+var whiteboardQueue = async.queue(function (drawing, callbackQueue) {
+    RemoteCodeRunner.runVocablesFn(drawing.request, drawing.userContext, callbackQueue);
+}, 1);
 
 var Ask = {
     getTermClassesInfos: function (user, source, term, callback) {
@@ -28,12 +35,33 @@ var Ask = {
             Ask.fillClassesInfos(user, source, termUrisMap, callback);
         });
     },
-    getUriClassesInfos: function (user, source, uri, callback) {
-        // characters that cannot sit inside a SPARQL IRIREF, so the uri cannot break out of <...>
-        if (!Ask.isValidIri(uri)) {
-            return callback("uri is not a valid IRI: " + uri);
+    // keeps the GET query string far under the 16 KB header limit of Node, and the rows of one query under its limit
+    uriClassesInfosMaxUris: 50,
+    getUriClassesInfos: function (user, source, uris, callback) {
+        if (uris.length > Ask.uriClassesInfosMaxUris) {
+            var tooManyUrisMessage = "at most " + Ask.uriClassesInfosMaxUris + " uris per call, " + uris.length + " given: split the list";
+            return callback(tooManyUrisMessage);
         }
-        var uriInfos = { id: uri, label: null, ancestors: [], predicates: [], relations: [] };
+        // characters that cannot sit inside a SPARQL IRIREF, so a uri cannot break out of <...>
+        var invalidUris = uris.filter(function (uri) {
+            return !Ask.isValidIri(uri);
+        });
+        if (invalidUris.length > 0) {
+            var invalidUrisMessage = "uri is not a valid IRI: " + invalidUris.join(", ");
+            return callback(invalidUrisMessage);
+        }
+        var uriInfosMap = {};
+        var labelsByUri = {};
+        uris.forEach(function (uri) {
+            uriInfosMap[uri] = { id: uri, label: null, ancestors: [], predicates: [], relations: [] };
+            labelsByUri[uri] = [];
+        });
+        var distinctUris = Object.keys(uriInfosMap);
+        var urisInBrackets = distinctUris.map(function (uri) {
+            return "<" + uri + ">";
+        });
+        // in a subquery: bound in the same group as the path, Virtuoso answers "transitive start not given"
+        var classValuesSubquery = "{ select ?class where { values ?class { " + urisInBrackets.join(" ") + " } } } ";
         Ask.getSourceInfos(user, source, function (err, sourceInfos) {
             if (err) {
                 return callback(err);
@@ -43,31 +71,30 @@ var Ask = {
             }
             var query =
                 "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> " +
-                "select distinct ?label ?ancestor from <" +
+                "select distinct ?class ?label ?ancestor from <" +
                 sourceInfos.graphUri +
-                "> where { { <" +
-                uri +
-                "> rdfs:label ?label } UNION { <" +
-                uri +
-                "> rdfs:subClassOf+ ?ancestor filter (!isBlank(?ancestor)) } } limit 10000";
+                "> where { " +
+                classValuesSubquery +
+                "{ ?class rdfs:label ?label } UNION { ?class rdfs:subClassOf+ ?ancestor filter (!isBlank(?ancestor)) } } limit 10000";
             Ask.executeSparqlQuery(source, query, function (err, sparqlResult) {
                 if (err) {
                     return callback(err);
                 }
-                var labels = [];
                 sparqlResult.results.bindings.forEach(function (binding) {
-                    if (binding.label && labels.indexOf(binding.label.value) < 0) {
-                        labels.push(binding.label.value);
+                    var classUri = binding.class.value;
+                    if (binding.label && labelsByUri[classUri].indexOf(binding.label.value) < 0) {
+                        labelsByUri[classUri].push(binding.label.value);
                     }
-                    if (binding.ancestor && uriInfos.ancestors.indexOf(binding.ancestor.value) < 0) {
-                        uriInfos.ancestors.push(binding.ancestor.value);
+                    if (binding.ancestor && uriInfosMap[classUri].ancestors.indexOf(binding.ancestor.value) < 0) {
+                        uriInfosMap[classUri].ancestors.push(binding.ancestor.value);
                     }
                 });
                 // one label per language, sorted so the pick does not follow the endpoint row order
-                labels.sort();
-                uriInfos.label = labels.length > 0 ? labels[0] : null;
-                var uriInfosMap = {};
-                uriInfosMap[uri] = uriInfos;
+                distinctUris.forEach(function (uri) {
+                    var labels = labelsByUri[uri];
+                    labels.sort();
+                    uriInfosMap[uri].label = labels.length > 0 ? labels[0] : null;
+                });
                 Ask.fillClassesInfos(user, source, uriInfosMap, callback);
             });
         });
@@ -155,7 +182,7 @@ var Ask = {
         async.series(
             [
                 function (callbackSeries) {
-                    Ask.getTopConceptsGraphData(source, function (err, result) {
+                    Ask.getTopConceptsGraphData(user, source, function (err, result) {
                         if (err) {
                             return callbackSeries(err);
                         }
@@ -165,7 +192,7 @@ var Ask = {
                             nodesMap[node.id] = node.data;
                         });
                         result.edges.forEach(function (edge) {
-                            var newEdge = edge.data;
+                            var newEdge = edge.data || {};
                             newEdge.from = edge.from;
                             newEdge.to = edge.to;
                             graph.edges.push(newEdge);
@@ -189,6 +216,9 @@ var Ask = {
 
                 //add node Descriptions
                 function (callbackSeries) {
+                    if (graph.nodes.length == 0) {
+                        return callbackSeries();
+                    }
                     var filter = "filter (?sub in (";
                     Object.keys(nodesMap).forEach(function (item, index) {
                         if (index > 0) {
@@ -292,13 +322,14 @@ var Ask = {
     },
     /**
      * build a path between  classes that are linked together including inherited from the class hierrachy
+     * @param user
      * @param source
      * @param term1
      * @param term2
      * @param callback
      */
 
-    getTwoTermsShortestPath: function (source, term1, term2, callback) {
+    getTwoTermsShortestPath: function (user, source, term1, term2, callback) {
         var indexName = source.toLowerCase(source);
 
         var term1Uris = [];
@@ -341,7 +372,7 @@ var Ask = {
                 },
                 // load the data model visjs
                 function (callbackSeries) {
-                    Ask.getTopConceptsGraphData(source, function (err, result) {
+                    Ask.getTopConceptsGraphData(user, source, function (err, result) {
                         if (err) {
                             return callbackSeries(err);
                         }
@@ -867,13 +898,56 @@ var Ask = {
             return callback(null, query);
         });
     },
-    getTopConceptsGraphData: function (source, callback) {
-        var myPath = path.resolve("data/graphs/" + source + "_KGmodelGraph.json");
-        try {
-            return callback(null, JSON.parse(fs.readFileSync(myPath, "utf8")));
-        } catch (err) {
-            return callback(err);
-        }
+    /**
+     * the top classes of a source and their restrictions, read from its whiteboard file, or drawn and saved there when it has none
+     * @param user
+     * @param source
+     * @param callback : (err, {nodes, edges})
+     */
+    getTopConceptsGraphData: function (user, source, callback) {
+        sourceModel
+            .getUserSources(user)
+            .then(function (userSources) {
+                var sourceInfos = userSources[source];
+                if (!sourceInfos) {
+                    return callback("source not found or not allowed: " + source);
+                }
+                var whiteboardPath = path.resolve("data/graphs/" + source + "_whiteBoard.json");
+                if (fs.existsSync(whiteboardPath)) {
+                    var savedWhiteboard = null;
+                    try {
+                        savedWhiteboard = JSON.parse(fs.readFileSync(whiteboardPath, "utf8"));
+                    } catch (parsingError) {
+                        return callback(parsingError);
+                    }
+                    return callback(null, savedWhiteboard);
+                }
+                // without a graph URI the queries would read the whole triple store
+                if (!Ask.isValidIri(sourceInfos.graphUri)) {
+                    return callback("source graph URI is not a valid IRI: " + sourceInfos.graphUri);
+                }
+                setRunnerSource(source, sourceInfos);
+                // the Relations button of Lineage
+                var request = { moduleName: "Lineage_whiteboard", functionName: "drawModel", args: [null, null, { all: true }], activeSource: source };
+                var userContext = { user: { user: user }, userSources: userSources };
+                whiteboardQueue.push({ request: request, userContext: userContext }, function (err) {
+                    if (err) {
+                        return callback(describeExecutionError(err));
+                    }
+                    var whiteboard = globalThis.Lineage_whiteboard.serializeWhiteboard();
+                    // not saved, the source may be filled later
+                    if (!whiteboard) {
+                        return callback(null, { nodes: [], edges: [] });
+                    }
+                    try {
+                        fs.writeFileSync(whiteboardPath, JSON.stringify(whiteboard, null, 2));
+                    } catch (writingError) {
+                        console.error("cannot save " + whiteboardPath, writingError);
+                    }
+                    return callback(null, whiteboard);
+                });
+            })
+            .catch(callback);
     },
     /**
      * To be implemented
@@ -1050,7 +1124,7 @@ var Ask = {
 
                     resultArray.push([
                         { id: edge.fromNode.id, label: edge.fromNode.label },
-                        { id: edge.data.propertyId, label: edge.data.propertyLabel },
+                        { id: edge.data?.propertyId, label: edge.data?.propertyLabel },
                         { id: edge.toNode.id, label: edge.toNode.label },
                     ]);
                 }
@@ -1073,5 +1147,5 @@ if (false) {
 
     Ask.getKnowledgeModelGraph({ login: "admin" }, "ISO-14224-IOF", function (err, result) {});
 
-    Ask.getTwoTermsShortestPath("ISO-14224-IOF", " failure mode", "centrifugal pump", function (err, result) {});
+    Ask.getTwoTermsShortestPath({ login: "admin" }, "ISO-14224-IOF", " failure mode", "centrifugal pump", function (err, result) {});
 }

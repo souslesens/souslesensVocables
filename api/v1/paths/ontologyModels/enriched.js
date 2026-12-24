@@ -35,6 +35,18 @@ export default function () {
             "and to each class and object property `definitions` and `examples` (English or untagged skos:definition, IOF naturalLanguageDefinition, skos:example). " +
             "The enriched model is cached in the server process and emptied whenever POST, PUT or DELETE /ontologyModels changes the model of the source.",
         operationId: "getEnrichedOntologyModel",
+        "x-mcp": {
+            tools: [
+                {
+                    name: "sls_ontology_model",
+                    access: "read",
+                    description: "The ontology as declared: every class and property with its domains and ranges, restrictions, axioms, definitions and examples. In one payload.",
+                    params: { sourceLabel: { type: "string", required: true, description: "SLS source name." } },
+                    query: { source: "{sourceLabel}" },
+                    navigableDocument: true,
+                },
+            ],
+        },
         parameters: [{ name: "source", in: "query", type: "string", required: true, description: "Source name. Example: `IOF-CORE-202401`." }],
         responses: {
             200: {

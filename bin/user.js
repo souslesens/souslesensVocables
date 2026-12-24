@@ -1,6 +1,7 @@
 import { config } from "../model/config.js";
 import { userModel } from "../model/users.js";
 import { profileModel, defaultQuotaLimits } from "../model/profiles.js";
+import { sourceModel } from "../model/sources.js";
 
 const user = {
     getUser: async (reqUser) => {
@@ -89,4 +90,15 @@ const user = {
     },
 };
 
+// the source config of the user, or the HTTP error to answer
+async function findUserSource(req, sourceName) {
+    const userInfo = await user.getUser(req.user);
+    const userSources = await sourceModel.getUserSources(userInfo.user);
+    if (!userSources[sourceName]) {
+        return { status: 404, error: sourceName + " not found" };
+    }
+    return { userInfo: userInfo, userSources: userSources, sourceConfig: userSources[sourceName] };
+}
+
 export default user;
+export { findUserSource };

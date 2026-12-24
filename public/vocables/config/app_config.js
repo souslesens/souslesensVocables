@@ -44,6 +44,8 @@ var Config = (function () {
     self.slicedArrayLength = 100;
 
     self.dataTableOutputLimit = 500;
+    // past conversations listed by the history menu of every chat
+    self.chatHistoryLength = 5;
     self.defaultGraphTheme = "white"; //dark
     self.predicatesSource = "TSF-PREDICATES";
     self.dictionarySource = "TSF-DICTIONARY";

@@ -40,6 +40,9 @@ var MappingColumnsGraph = (function () {
      */
     self.visjsGraph = {};
 
+    // false until the mappings file is read: saving before would overwrite it
+    self.isMappingsLoaded = false;
+
     /**
      * ID of the HTML container where the graph is rendered.
      * @memberof module:MappingColumnsGraph
@@ -1034,6 +1037,17 @@ var MappingColumnsGraph = (function () {
      * @returns {void}
      */
     self.loadVisjsGraph = function (callback) {
+        var openingNumber = MappingModeler.openingNumber;
+        var endLoading = function () {
+            if (openingNumber != MappingModeler.openingNumber) {
+                return;
+            }
+            self.isMappingsLoaded = true;
+            if (callback) {
+                return callback();
+            }
+        };
+        self.isMappingsLoaded = false;
         MappingModeler.clearMappings();
         //   return callback()
         setTimeout(function () {
@@ -1041,10 +1055,18 @@ var MappingColumnsGraph = (function () {
                 "mappings_" + MappingModeler.currentSLSsource + "_ALL" + ".json",
                 false,
                 function (err, result, rawText) {
+                    if (openingNumber != MappingModeler.openingNumber) {
+                        return;
+                    }
                     if (err) {
-                        // no rawText: request error, e.g. a source without mappings file yet
-                        if (rawText) {
+                        if (err.responseJSON == "file does not exist") {
+                            return endLoading();
+                        }
+                        // an empty file is corrupted too
+                        if (rawText !== undefined) {
                             self.handleCorruptedMappingsFile(err, rawText);
+                        } else {
+                            MainController.errorAlert(err);
                         }
                         if (callback) {
                             return callback(err);
@@ -1063,9 +1085,7 @@ var MappingColumnsGraph = (function () {
                     if (result.nodes.length == 0) {
                         return MappingColumnsGraph.visjsGraph.draw(function () {
                             MappingColumnsGraph.refreshLegend(MappingColumnsGraph.graphDiv);
-                            if (callback) {
-                                return callback();
-                            }
+                            return endLoading();
                         });
                     }
                     // Draw graph by DataTable batches
@@ -1091,9 +1111,7 @@ var MappingColumnsGraph = (function () {
                         self.adjustEdgeCurvatures();
                         UI.resetWindowSize();
 
-                        if (callback) {
-                            return callback();
-                        }
+                        return endLoading();
                     });
                 },
                 true,
@@ -1156,6 +1174,9 @@ var MappingColumnsGraph = (function () {
      * @returns {void}
      */
     self.saveVisjsGraph = function (callback) {
+        if (!self.isMappingsLoaded) {
+            return UI.message("Mappings not loaded, nothing saved", true);
+        }
         var fileName = "mappings_" + MappingModeler.currentSLSsource + "_ALL" + ".json";
         var graph = MappingColumnsGraph.visjsGraph;
         if (graph.data?.nodes?.length == 0) {

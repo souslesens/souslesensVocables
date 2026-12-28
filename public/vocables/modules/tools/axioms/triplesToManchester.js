@@ -211,6 +211,14 @@ var TriplesToManchester = (function () {
             return { type: "union", operands: operands };
         }
 
+        var oneOf = predicates.find(function (predicateEntry) {
+            return predicateEntry.predicate === OWL + "oneOf";
+        });
+        if (oneOf) {
+            var enumerationMembers = self._resolveList(oneOf.object, subjectIndex, visited);
+            return { type: "enumeration", operands: enumerationMembers };
+        }
+
         var complementOf = predicates.find(function (p) {
             return p.predicate === OWL + "complementOf";
         });
@@ -289,7 +297,7 @@ var TriplesToManchester = (function () {
             if (match) {
                 var cardValue = self._parseLiteral(match.object);
                 var onClassTriple = predicates.find(function (p) {
-                    return p.predicate === OWL + "onClass";
+                    return p.predicate === OWL + "onClass" || p.predicate === OWL + "onDataRange";
                 });
                 var onClass = onClassTriple ? self._resolveNode(onClassTriple.object, subjectIndex, visited) : null;
                 return {
@@ -300,6 +308,13 @@ var TriplesToManchester = (function () {
                     filler: onClass,
                 };
             }
+        }
+
+        var hasSelf = predicates.some(function (predicateEntry) {
+            return predicateEntry.predicate === OWL + "hasSelf";
+        });
+        if (hasSelf) {
+            return { type: "restriction", property: resolvedProperty, restrictionType: "Self" };
         }
 
         return {
@@ -350,16 +365,20 @@ var TriplesToManchester = (function () {
         if (labelsMap && labelsMap[uri]) {
             return labelsMap[uri];
         }
+        // a literal, value of a hasValue or member of an enumeration
+        if (uri.indexOf('"') === 0) {
+            return uri;
+        }
         return "<" + uri + ">";
     };
 
     self._isComplex = function (expr) {
-        return expr.type !== "namedClass" && expr.type !== "inverseOf";
+        return expr.type !== "namedClass" && expr.type !== "inverseOf" && expr.type !== "enumeration";
     };
 
     self._wrapIfComplex = function (expr) {
         var rendered = self._renderExpression(expr);
-        if (self._isComplex(expr)) {
+        if (expr && self._isComplex(expr)) {
             return "(" + rendered + ")";
         }
         return rendered;
@@ -379,6 +398,9 @@ var TriplesToManchester = (function () {
 
             case "restriction": {
                 var propStr = typeof expr.property === "string" ? self._formatUri(expr.property) : self._renderExpression(expr.property);
+                if (expr.restrictionType === "Self") {
+                    return propStr + " Self";
+                }
                 var fillerStr = self._wrapIfComplex(expr.filler);
 
                 if (expr.cardinality !== undefined) {
@@ -406,8 +428,15 @@ var TriplesToManchester = (function () {
                 return parts.join(" or ");
             }
 
+            case "enumeration": {
+                var members = expr.operands.map(function (member) {
+                    return self._renderExpression(member);
+                });
+                return "{" + members.join(", ") + "}";
+            }
+
             case "complement":
-                return "not " + self._renderExpression(expr.operand);
+                return "not " + self._wrapIfComplex(expr.operand);
 
             case "disjointClasses": {
                 var parts = expr.operands.map(function (op) {

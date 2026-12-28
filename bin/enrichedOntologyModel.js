@@ -112,6 +112,10 @@ async function getEnrichedOntologyModel(source, userContext) {
                 if (restrictionRow.type != "Restriction" || restrictionRow.p.indexOf("http") != 0) {
                     continue;
                 }
+                // no range: a cardinality alone, hasSelf or a literal value
+                if (!restrictionRow.o || restrictionRow.o.indexOf('"') == 0) {
+                    continue;
+                }
                 if (!enrichedModel.restrictions[restrictionRow.p]) {
                     enrichedModel.restrictions[restrictionRow.p] = [];
                 }

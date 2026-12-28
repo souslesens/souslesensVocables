@@ -58,12 +58,13 @@ var AxiomExtractor = (function () {
                 "\n" +
                 "WHERE { ?subject rdf:type owl:Restriction." +
                 "  ?subject owl:onProperty ?prop .\n" +
-                "   ?subject ?constraintType ?object." +
-                " ?object rdf:type ?objectType." +
+                // the target may carry no type in the queried graphs, and a cardinality may have no target at all
+                "optional {?subject ?constraintType ?object " +
+                " FILTER (?constraintType in (owl:someValuesFrom,owl:allValuesFrom,owl:hasValue,owl:onClass,owl:onDataRange,owl:hasSelf))} " +
                 "optional {?subject ?cardinalityType ?cardinalityValue " +
                 " FILTER (?cardinalityType in (owl:maxCardinality,owl:minCardinality,owl:cardinality,owl:qualifiedCardinality,owl:maxQualifiedCardinality,owl:minQualifiedCardinality ))} " +
-                " filter (?constraintType in (owl:someValuesFrom, owl:allValuesFrom,owl:hasValue,owl:onClass)) " +
-                "" +
+                " filter (bound(?constraintType) || bound(?cardinalityType)) " +
+                " bind(if(bound(?object) && isLiteral(?object), 'literal', 'resource') as ?objectKind)" +
                 " } ";
             self.execQuery(query, function (err, result) {
                 if (err) {
@@ -76,7 +77,8 @@ var AxiomExtractor = (function () {
                     restrictions.push({
                         s: item.subject,
                         p: item.prop,
-                        o: item.object,
+                        // quoted, as Axioms_graph and TriplesToManchester recognize a literal
+                        o: item.objectKind == "literal" ? '"' + item.object + '"' : item.object,
                         type: "Restriction",
                         cardinalityType: item.cardinalityType,
                         cardinalityValue: item.cardinalityValue,
@@ -387,11 +389,13 @@ var AxiomExtractor = (function () {
                             object: "http://www.w3.org/2002/07/owl#Restriction",
                         });
 
-                        triples.push({
-                            subject: child.s,
-                            predicate: child.constraintType,
-                            object: child.o,
-                        });
+                        if (child.constraintType) {
+                            triples.push({
+                                subject: child.s,
+                                predicate: child.constraintType,
+                                object: child.o,
+                            });
+                        }
                         if (child.cardinalityType) {
                             triples.push({
                                 subject: child.s,
@@ -400,11 +404,14 @@ var AxiomExtractor = (function () {
                             });
                         }
 
-                        triples.push({
-                            subject: child.o,
-                            predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
-                            object: "http://www.w3.org/2002/07/owl#Class",
-                        });
+                        var isTargetResource = child.o && child.o.indexOf('"') != 0;
+                        if (isTargetResource) {
+                            triples.push({
+                                subject: child.o,
+                                predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                                object: "http://www.w3.org/2002/07/owl#Class",
+                            });
+                        }
 
                         triples.push({
                             subject: child.s,
@@ -412,11 +419,13 @@ var AxiomExtractor = (function () {
                             object: child.p,
                         });
 
-                        triples.push({
-                            subject: child.o,
-                            predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
-                            object: "http://www.w3.org/2002/07/owl#Class",
-                        });
+                        if (isTargetResource) {
+                            triples.push({
+                                subject: child.o,
+                                predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                                object: "http://www.w3.org/2002/07/owl#Class",
+                            });
+                        }
 
                         if (!distinctNodes[child.p]) {
                             distinctNodes[child.p] = 1;
@@ -430,7 +439,7 @@ var AxiomExtractor = (function () {
                                 recurse(child.p, level + 1, owlClassUri);
                             }
                         }
-                        if (!distinctNodes[child.o] && child.o.indexOf("http") < 0) {
+                        if (isTargetResource && !distinctNodes[child.o] && child.o.indexOf("http") < 0) {
                             recurse(child.o, level + 1, owlClassUri);
                         }
                     } else {

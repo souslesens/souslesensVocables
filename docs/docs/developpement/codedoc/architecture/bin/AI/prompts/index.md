@@ -5,7 +5,6 @@
 
 Prompt files consumed by AI API routes.
 
--   `classify_tests.md`: used by `GET /api/v1/classify`.
 -   `semantic_alignment_prompt.md`: used by `POST /api/v1/alignment`.
 
 <!-- AUTO-DESC:END -->
@@ -14,8 +13,6 @@ Prompt files consumed by AI API routes.
 
 ## Files in this directory
 
-- `alignement_semantique.md`
-- `classify_tests.md`
 - `semantic_alignment_prompt.md`
 
 <!-- AUTO-INLINE-FILES:END -->

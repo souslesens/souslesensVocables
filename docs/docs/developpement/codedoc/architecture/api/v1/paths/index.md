@@ -64,7 +64,6 @@ users/index
 - `alignment.js`
 - `annotate.js`
 - `blenderSources.js`
-- `classify.js`
 - `config.js`
 - `copygraph.js`
 - `databases.js`

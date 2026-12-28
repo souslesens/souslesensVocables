@@ -997,7 +997,7 @@ var MappingTransform = (function () {
                 //   Fix: join on the canonical source entity's column (fromNode.data.id),
                 //   e.g. "DataActor = DataActor" links each actor to only its own rows' roles.
                 //
-                // Case C — normal fromLabel-to-fromLabel join (e.g. MainEntity → DataActor):
+                // Case C: normal fromColumnContent-to-fromColumnContent join (e.g. MainEntity → DataActor):
                 //   Use toData.id as before.
                 var fromNodeData = fromNode && fromNode.data ? fromNode.data : null;
                 if (fromNodeData && fromNodeData.type === "VirtualColumn") {

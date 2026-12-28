@@ -1,11 +1,23 @@
+import fs from "fs";
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import { jest } from "@jest/globals";
 
-import { ToolModel } from "../../model/tools.js";
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// the tests write pluginsConfig.json and run git, so both target a temporary copy, never the repository
+const realConfig = await import("../../model/config.js");
+const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "sls-tools-test-"));
+const temporaryPluginsConfig = path.join(temporaryDirectory, "pluginsConfig.json");
+fs.copyFileSync(realConfig.configPluginsConfig, temporaryPluginsConfig);
+jest.unstable_mockModule("../../model/config.js", () => ({
+    ...realConfig,
+    configPluginsConfig: temporaryPluginsConfig,
+    directoryPluginsRepositories: path.join(temporaryDirectory, "plugins.available"),
+}));
+const { ToolModel } = await import("../../model/tools.js");
 
 const TEST_PLUGINS_PATH = path.join(__dirname, "../data/plugins");
 
@@ -14,6 +26,10 @@ describe("ToolModel", () => {
 
     beforeAll(() => {
         toolModel = new ToolModel(TEST_PLUGINS_PATH);
+    });
+
+    afterAll(() => {
+        fs.rmSync(temporaryDirectory, { recursive: true, force: true });
     });
 
     test("Can create the instance of ToolModel", async () => {

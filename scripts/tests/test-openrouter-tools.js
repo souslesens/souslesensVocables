@@ -6,7 +6,7 @@
  * configured provider, or a running SLS backend. What it proves is the round trip the browser
  * agent loop depends on: Anthropic-shaped tools and content blocks go out as OpenAI function
  * calling and `role: "tool"` messages, the OpenAI reply comes back as Anthropic content blocks,
- * and the payload `classify.js` / `alignment.js` / the rate limiter read is left untouched.
+ * and the payload `alignment.js` and the rate limiter read is left untouched.
  *
  * Run: node scripts/tests/test-openrouter-tools.js
  */
@@ -140,7 +140,7 @@ const plainCompletion = await new Promise(function (resolve, reject) {
     });
 });
 record("no tools passed means no tools key in the request", !("tools" in lastRequestBody()), Object.keys(lastRequestBody()).join(","));
-record("classify/alignment still read content[0].text", plainCompletion.content?.[0]?.text === "réponse simple", JSON.stringify(plainCompletion.content?.[0]?.text));
+record("alignment still reads content[0].text", plainCompletion.content?.[0]?.text === "réponse simple", JSON.stringify(plainCompletion.content?.[0]?.text));
 
 // Tool schemas dominate an agent turn's input, so the rate limiter must see them.
 const tokensWithoutTools = await adapter.countTokens({ system: "sys", messages: [{ role: "user", content: "hello" }] });

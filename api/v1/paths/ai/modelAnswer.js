@@ -24,7 +24,7 @@ export default function () {
             if (!normalizersByProvider[provider]) {
                 const supportedProviders = Object.keys(normalizersByProvider);
                 return res.status(501).json({
-                    error: `This route is not implemented for LLM provider "${provider}". Set llm.provider to one of ${supportedProviders.join(", ")} in config/mainConfig.json. Other routes (classify, alignment) are unaffected.`,
+                    error: `This route is not implemented for LLM provider "${provider}". Set llm.provider to one of ${supportedProviders.join(", ")} in config/mainConfig.json. The alignment route is unaffected.`,
                     provider: provider,
                     supportedProviders: supportedProviders,
                 });
@@ -130,7 +130,7 @@ export default function () {
     }
 
     POST.apiDoc = {
-        // Admin like `classify` and `alignment`, the two other routes that spend the platform's LLM
+        // Admin like `alignment`, the other route that spends the platform's LLM
         // key, plus the per-account quota because one call here is one turn of a loop, not one
         // answer. `restrictQuota` is declared first: it is the handler that reads the Bearer token
         // into `req.user`, which `restrictAdmin` then reads to check the group.
@@ -142,7 +142,7 @@ export default function () {
             "conversation and executes the tools, this route only produces the model's next turn. " +
             'The wire format is Anthropic content blocks whatever the provider: `llm.provider` may be "anthropic", "openrouter" (which fronts any tool-calling ' +
             'model it serves, Kimi and DeepSeek included), "claudeCode", "openCode" or "codex", and the adapters translate both directions so the loop of the caller never changes. Any other ' +
-            "provider answers 501, with the supported list in the body. `classify` and `alignment` are unaffected by that restriction. " +
+            "provider answers 501, with the supported list in the body. `alignment` is unaffected by that restriction. " +
             "`content` is returned unchanged and must be echoed back verbatim as the next assistant message, tool_use blocks included, or the provider " +
             "rejects the tool results that follow it. " +
             "With `stream`, the answer is one JSON event per line: `textDelta { text }` while the model writes, then `completion { completion }`, the same object as without it, " +

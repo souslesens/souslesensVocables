@@ -29,7 +29,6 @@ checks with `rateLimitTPM`, decrypts encrypted API keys when needed, and exposes
 
 ### Prompts
 
--   `prompts/classify_tests.md`: prompt used by `GET /api/v1/classify`.
 -   `prompts/semantic_alignment_prompt.md`: prompt used by `POST /api/v1/alignment`.
 
 <!-- AUTO-DESC:END -->

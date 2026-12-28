@@ -390,7 +390,7 @@ var MappingsDetails = (function () {
 
         $("#" + divId).html(html);
 
-        var URITType = ["fromLabel", "blankNode", "randomIdentifier"];
+        var URITType = ["fromColumnContent", "blankNode", "randomIdentifier"];
 
         var rdfObjectsType = ["owl:NamedIndividual", "owl:Class"];
 
@@ -494,7 +494,7 @@ var MappingsDetails = (function () {
         currentGraphNode.data.rdfsLabel = $("#columnDetails-rdfsLabel").val();
         currentGraphNode.data.rdfType = $("#columnDetails-rdfType").val();
         var prefix = $("#columnDetails-prefixURI").val();
-        if (prefix && currentGraphNode.data.uriType == "fromLabel") {
+        if (prefix && currentGraphNode.data.uriType == "fromColumnContent") {
             currentGraphNode.data.prefixURI = prefix;
         }
         if (currentGraphNode.data.prefixURI && !prefix) {
@@ -502,7 +502,7 @@ var MappingsDetails = (function () {
         }
 
         var suffix = $("#columnDetails-suffixURI").val();
-        if (suffix && currentGraphNode.data.uriType == "fromLabel") {
+        if (suffix && currentGraphNode.data.uriType == "fromColumnContent") {
             currentGraphNode.data.suffixURI = suffix;
         }
         if (currentGraphNode.data.suffixURI && !suffix) {
@@ -1114,7 +1114,7 @@ var MappingsDetails = (function () {
     };
     self.onChangeUriType = function () {
         var uriType = $("#columnDetails-UriType").val();
-        if (uriType == "fromLabel") {
+        if (uriType == "fromColumnContent") {
             $("#columnDetails-baseUri").show();
             $("#columnDetails-baseUri-label").show();
             $("#columnDetails-prefixURI").show();

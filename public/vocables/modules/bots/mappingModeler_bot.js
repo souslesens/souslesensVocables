@@ -119,7 +119,7 @@ var MappingModeler_bot = (function () {
             self.myBotEngine.nextStep();
         },
         URItypeFn: function () {
-            var choices = ["fromLabel", "blankNode", "randomIdentifier"];
+            var choices = ["fromColumnContent", "blankNode", "randomIdentifier"];
             self.myBotEngine.showList(choices, "URItype");
         },
         rdfTypeFn: function () {

@@ -360,7 +360,8 @@ var Semantizer = (function () {
             success: function (result) {
                 var schemaError = result.databaseErrors[databaseId] || null;
                 if (schemaError) {
-                    self.endAiWait("Schema not read: " + schemaError);
+                    self.endAiWait("");
+                    self.showHelpMessage("Schema not read: " + schemaError);
                 }
                 if (callback) {
                     callback(schemaError);
@@ -368,7 +369,8 @@ var Semantizer = (function () {
             },
             error: function (error) {
                 var preparationError = common.getErrorText(error);
-                self.endAiWait("Preparation failed: " + preparationError);
+                self.endAiWait("");
+                MainController.errorAlert("Upper ontologies not prepared, the AI cannot classify: " + preparationError);
                 if (callback) {
                     callback(preparationError);
                 }
@@ -409,14 +411,30 @@ var Semantizer = (function () {
             var masterDataProposals = proposals.semantizerState ? proposals.semantizerState.masterData : null;
             if (proposals.databaseAnalysisStatus == "done" && masterDataProposals) {
                 self.semantizerState = proposals.semantizerState;
-                return self.showStep(0);
+                self.showStep(0);
+                self.appendAnalysisWarnings(proposals.databaseAnalysisWarnings);
+                return;
             }
             if (proposals.databaseAnalysisStatus == "done") {
                 self.endAiWait("");
-                return self.showHelpMessage("The AI found the keys of this database but proposed no master data: open it again to retry.");
+                self.showHelpMessage("The AI found the keys of this database but proposed no master data. Delete all starts the analysis again.");
+                self.appendAnalysisWarnings(proposals.databaseAnalysisWarnings);
+                return;
             }
             // running, or not started yet while the preparation is on its way: the end of the analysis comes by socket, see showDatabaseAnalysisStep
         });
+    };
+
+    // what the analysis could not do, under the help of the step
+    self.appendAnalysisWarnings = function (analysisWarnings) {
+        if (analysisWarnings.length == 0) {
+            return;
+        }
+        var warningsNote = $("<div class='semantizer-note'><div>Not done by the analysis:</div></div>");
+        analysisWarnings.forEach(function (analysisWarning) {
+            warningsNote.append($("<div>").text("- " + analysisWarning));
+        });
+        $("#semantizer_helpPanel").append(warningsNote);
     };
 
     // databaseAnalysisStep: { databaseId, message }, isFinished at the end of the analysis, or relationsProposedAgainText once the

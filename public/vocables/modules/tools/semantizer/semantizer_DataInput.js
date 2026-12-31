@@ -327,7 +327,7 @@ var Semantizer_DataInput = (function () {
         Semantizer.readProposals(databaseId);
         self.loadCurrentDatabaseColumns(function (error) {
             if (error) {
-                return UI.message("Tables of the database not read: " + error);
+                return MainController.errorAlert("Tables of the database not read: " + error);
             }
             self.loadDataSourcesJstree();
         });

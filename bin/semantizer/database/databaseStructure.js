@@ -15,6 +15,7 @@ import {
 } from "../../AI/databaseReading/databaseReading.js";
 import { getSemantizerState } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
+import { describeExecutionError } from "../../errorText.js";
 
 // the groups the tree shows apart from the main list of tables, named as in definition_and_computed_tables.md
 const tableGroupNames = ["definition", "computed"];
@@ -263,15 +264,14 @@ function describeKeyedDatabase(database, schema, columnsByTable, tableInspection
     return keyedDatabaseText;
 }
 
-// the definition and computed tables the model names, [{ table, group, reason }], one per known table; null when the model
-// failed: the keys are kept without groups, asked again at the next server start
+// the definition and computed tables the model names, { tableGroups: [{ table, group, reason }] }, one per known table; { error } when the
+// model failed: the keys are kept without groups, asked again at the next server start
 async function suggestTableGroups(database, schema, columnsByTable, tableInspections, proposedKeys, tellStep) {
     const tableGroupsPrompt = readSemantizerPrompt("definition_and_computed_tables") + "\n\n# Database\n\n" + describeKeyedDatabase(database, schema, columnsByTable, tableInspections, proposedKeys);
     tellStep("Database analysis 4/6: the model groups the " + Object.keys(columnsByTable).length + " tables, about a minute");
     const groupsAnswer = await askJsonAnswer(tableGroupsPrompt, semantizerModelId, semantizerReasoningEffort);
     if (groupsAnswer.error) {
-        console.warn("[semantizer/databaseStructure] " + database.database + ": tables not grouped by the AI: " + groupsAnswer.error);
-        return null;
+        return { error: groupsAnswer.error };
     }
     const answeredGroups = Array.isArray(groupsAnswer.answer?.tableGroups) ? groupsAnswer.answer.tableGroups : [];
     const tableGroups = [];
@@ -283,7 +283,24 @@ async function suggestTableGroups(database, schema, columnsByTable, tableInspect
         }
         tableGroups.push({ table: answeredGroup.table, group: answeredGroup.group, reason: String(answeredGroup.reason || "") });
     });
-    return tableGroups;
+    return { tableGroups: tableGroups };
+}
+
+// what the readings of the database could not do, told to the user: the model decided the keys without it
+function getReadingWarnings(tableInspections, relationCandidatesError, measuredOverlaps) {
+    const readingWarnings = [];
+    for (const [tableName, inspection] of Object.entries(tableInspections)) {
+        const inspectionError = inspection.sampleError || inspection.profileError;
+        if (inspectionError) {
+            readingWarnings.push("table " + tableName + " not read: " + inspectionError);
+        }
+    }
+    if (relationCandidatesError) {
+        readingWarnings.push("relations between the tables not proposed by the first model: " + relationCandidatesError);
+    }
+    const failedOverlaps = measuredOverlaps.filter((overlap) => overlap.error);
+    failedOverlaps.forEach((overlap) => readingWarnings.push("pair " + overlap.left + " = " + overlap.right + " not measured: " + overlap.error));
+    return readingWarnings;
 }
 
 // the database, its schema and the samples of its tables, those of earlier runs read from the saved database measures
@@ -354,7 +371,7 @@ async function askKeyDecisions(keyPrompt, tablesToDecide, pairsToDecide, columns
     return { keyDecisions, missingDecisionsError };
 }
 
-// { semantizer } or { error }: the readings of the ontology generation, profiles, relation candidates and overlaps, kept in the same
+// { semantizer, warnings } or { error }: the readings of the ontology generation, profiles, relation candidates and overlaps, kept in the same
 // databaseMeasures.json, then a model reasoning on them, without any ontology: the identifiers first, checked on the rows,
 // then the foreign keys referring to them; tellStep(text) tells each step to the pages waiting for the keys
 async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
@@ -385,12 +402,13 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         relationCandidatesPrompt: getRelationCandidatesPrompt(database, schema, columnsByTable, tableInspections),
         givenRelationCandidates: null,
     });
+    const warnings = getReadingWarnings(tableInspections, measuredRelationCandidates.relationCandidatesError, measuredRelationCandidates.measuredOverlaps);
     try {
         if (connection) {
             await saveTableInspections(databaseFolder, databaseMeasures, tableInspections);
         }
     } catch (writeError) {
-        console.warn("[semantizer/databaseStructure] database measures not saved: " + writeError.message);
+        warnings.push("database measures not saved: " + writeError.message);
     }
     const sharingOverlaps = measuredRelationCandidates.measuredOverlaps.filter((overlap) => overlap.sharedDistinctValues > 0);
     const pairsToDecide = sharingOverlaps.map((overlap, pairIndex) => ({ id: "P" + (pairIndex + 1), left: overlap.left, right: overlap.right }));
@@ -433,21 +451,24 @@ async function detectDatabaseKeys(source, databaseId, userInfo, tellStep) {
         foreignKeys: foreignKeys,
         rejectedPairs: rejectedPairs,
     };
-    const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(semantizer), tellStep);
-    if (!tableGroups) {
-        return { semantizer: semantizer };
+    const suggestedGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(semantizer), tellStep);
+    if (suggestedGroups.error) {
+        warnings.push("tables not grouped, so no master data proposed: " + suggestedGroups.error);
+        return { semantizer, warnings };
     }
-    semantizer.aiProposals.tableGroups = tableGroups;
+    semantizer.aiProposals.tableGroups = suggestedGroups.tableGroups;
     // the keys found so far are saved whatever happens to the master data
     try {
         const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getSemantizerState(semantizer), tellStep);
-        if (masterDataProposal) {
+        if (masterDataProposal.error) {
+            warnings.push("master data not proposed: " + masterDataProposal.error);
+        } else {
             semantizer.aiProposals.masterData = masterDataProposal;
         }
     } catch (proposalError) {
-        console.warn("[semantizer/databaseStructure] " + database.database + ": master data not proposed: " + proposalError.message);
+        warnings.push("master data not proposed: " + describeExecutionError(proposalError));
     }
-    return { semantizer: semantizer };
+    return { semantizer, warnings };
 }
 
 // the schema with its AI keys, then the tables a first reading set apart, as the proposal prompts read them

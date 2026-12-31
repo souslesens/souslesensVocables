@@ -2,9 +2,12 @@ import { getUpperOntologyClassesText, getUpperOntologyModelText } from "./ontolo
 import { getImportedOntologies } from "./ontologyText/ontologyModelReading.js";
 import { callVocablesFunction } from "../remoteCodeRunner.js";
 import { readDatabaseSchema } from "./databaseReading/databaseSchema.js";
+import { describeExecutionError } from "../errorText.js";
 
 // per source, as a promise: a request asked during the preparation waits for its end
 const preparedSources = {};
+// per source, why its last preparation failed
+const preparationErrors = {};
 
 async function readDatabaseSchemas(source, databaseIds, userInfo) {
     const schemasByDatabaseId = {};
@@ -14,7 +17,7 @@ async function readDatabaseSchemas(source, databaseIds, userInfo) {
             const { database, schema } = await readDatabaseSchema(source, databaseId, userInfo);
             schemasByDatabaseId[databaseId] = { database: database, schema: schema };
         } catch (databaseError) {
-            databaseErrors[databaseId] = databaseError.message;
+            databaseErrors[databaseId] = describeExecutionError(databaseError);
         }
     }
     return { schemasByDatabaseId, databaseErrors };
@@ -45,10 +48,12 @@ async function buildPreparedSource(source, upperOntologies, databaseIds, userCon
 function prepareSource(source, upperOntologies, databaseIds, userContext) {
     const preparedSource = buildPreparedSource(source, upperOntologies, databaseIds, userContext);
     preparedSources[source] = preparedSource;
+    delete preparationErrors[source];
     // a failed preparation is reported to its caller and must not answer the clicks that follow
-    preparedSource.catch(function () {
+    preparedSource.catch(function (preparationError) {
         if (preparedSources[source] === preparedSource) {
             delete preparedSources[source];
+            preparationErrors[source] = describeExecutionError(preparationError);
         }
     });
     return preparedSource;
@@ -61,6 +66,10 @@ function isSourcePrepared(source) {
 }
 
 function getNotPreparedError(source) {
+    if (preparationErrors[source]) {
+        const failedPreparationError = "the ontologies of " + source + " could not be prepared: " + preparationErrors[source];
+        return failedPreparationError;
+    }
     const notPreparedError = "the ontologies of " + source + " are not prepared, open the tool again";
     return notPreparedError;
 }

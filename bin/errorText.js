@@ -17,6 +17,11 @@ function describeExecutionError(executionError) {
     if (executionError && typeof executionError.message === "string" && executionError.message.length > 0) {
         return executionError.message;
     }
+    // Node gives an AggregateError, its message empty, when no address of a host answers
+    if (executionError && Array.isArray(executionError.errors) && executionError.errors.length > 0) {
+        const attemptTexts = executionError.errors.map(describeExecutionError);
+        return attemptTexts.join("; ");
+    }
     try {
         return JSON.stringify(executionError);
     } catch (_circularStructureError) {

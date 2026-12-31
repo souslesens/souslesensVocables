@@ -65,6 +65,11 @@ async function layOutReadings(entities, domain, connection, clientDriver, tellSt
             }
             delete reading.exampleQueryNumber;
         });
+        if (!entity.readings && testedEntity.error) {
+            const untestedReading = getDefaultReading(entity);
+            untestedReading.testError = testedEntity.error;
+            entity.readings = [untestedReading];
+        }
     });
     entities.forEach(function (entity) {
         if (!entity.readings) {
@@ -73,7 +78,7 @@ async function layOutReadings(entities, domain, connection, clientDriver, tellSt
     });
 }
 
-// { answer, queries } of one class: the model runs at most maxReadingQueries queries, numbered from 1, then answers its
+// { answer, queries, error } of one class: the model runs at most maxReadingQueries queries, numbered from 1, then answers its
 // readings; an answer the model could not give is null
 async function testEntityReadings(entity, domain, connection, clientDriver) {
     const readingLabels = (entity.readings || []).map((reading) => reading.label);
@@ -95,6 +100,7 @@ async function testEntityReadings(entity, domain, connection, clientDriver) {
         "\n";
     const queries = [];
     let answerText = null;
+    let testError = null;
     try {
         answerText = await runAgentLoop({
             system: system,
@@ -121,13 +127,13 @@ async function testEntityReadings(entity, domain, connection, clientDriver) {
             reasoningEffort: semantizerReasoningEffort,
         });
     } catch (loopError) {
-        console.warn("[semantizer/classReadings] readings of " + entity.label + " not tested by the AI: " + loopError.message);
+        testError = loopError.message;
     }
-    const readAnswer = answerText ? readJsonAnswer(answerText) : { error: "no answer" };
+    const readAnswer = answerText ? readJsonAnswer(answerText) : { error: testError || "no answer" };
     if (readAnswer.error) {
-        console.warn("[semantizer/classReadings] readings of " + entity.label + " not read: " + readAnswer.error);
+        console.warn("[semantizer/classReadings] readings of " + entity.label + " not tested by the AI: " + readAnswer.error);
     }
-    const testedEntity = { answer: readAnswer.answer || null, queries: queries };
+    const testedEntity = { answer: readAnswer.answer || null, queries: queries, error: readAnswer.error || null };
     return testedEntity;
 }
 

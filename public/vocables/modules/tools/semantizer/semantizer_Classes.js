@@ -370,6 +370,10 @@ var Semantizer_Classes = (function () {
         // readings sharing one class are listed only; readings with a class each are picked first
         var readingClassLabels = new Set(readings.map((reading) => reading.classKey));
         var hasClassPerReading = readingClassLabels.size > 1;
+        // a class whose test failed holds one reading
+        if (readings.length == 1 && readings[0].testError) {
+            cardDiv.append($("<div class='semantizer-note'>").text("What a row is was not tested in the data, the AI call failed: " + readings[0].testError));
+        }
         if (readings.length > 1 && !hasClassPerReading) {
             var readingListDiv = $("<div class='semantizer-cardSection'>");
             readingListDiv.append($("<div class='semantizer-cardSectionTitle'>").text("One row is"));

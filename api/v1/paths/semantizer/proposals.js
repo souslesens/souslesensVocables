@@ -1,5 +1,5 @@
 import userManager, { findUserSource } from "../../../../bin/user.js";
-import { startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
+import { analysesByDatabaseId, startDatabaseAnalysis, followDatabaseAnalysis, getDatabaseAnalysis, clearDatabaseAnalysis } from "../../../../bin/semantizer/database/databaseAnalysis.js";
 import { readDatabaseSchema } from "../../../../bin/AI/databaseReading/databaseSchema.js";
 import { getDeclaredKeyMultiplicities } from "../../../../bin/semantizer/database/databaseStructure.js";
 import { getSemantizerState } from "../../../../bin/semantizer/semantizerState.js";
@@ -39,6 +39,7 @@ export default function () {
                 semantizerState: getSemantizerState(databaseAnalysis.semantizer),
                 databaseAnalysisStatus: databaseAnalysis.status,
                 databaseAnalysisError: databaseAnalysis.error,
+                databaseAnalysisWarnings: analysesByDatabaseId[req.query.databaseId]?.warnings || [],
             });
         } catch (error) {
             console.error(error);
@@ -74,7 +75,7 @@ export default function () {
                     "masterData: { domain, entities: [{ id, label, definition, reason, tables, evidence: { purpose, sql, columns, rows, error } ?, readings: [{ id, label, rowIs, inData, askBusiness, definition, classKey }], decision: { status: retained | replaced, readingId, superClassId } | null, isUserAddition ?, isClassReplaced ? }], " +
                     "classificationByClass: { classKey: { classKind: existingClass | newClass | unclassified, classId, classLabel, classSource, superClassOptions: [{ id, superClassId, superClassLabel, superClassSource, definition, probability, impact }], reason } }, localClasses, changeLog, model, proposedAt }, " +
                     "coreReferenceData: step 2 of Semantizer, the same shape as masterData, orchestrations, relations, mapping: steps 3, 4 and 6 } " +
-                    "or null, databaseAnalysisStatus, databaseAnalysisError }",
+                    "or null, databaseAnalysisStatus, databaseAnalysisError, databaseAnalysisWarnings: what the analysis run since the server start could not do, with the cause }",
             },
             403: { description: "The user may not read this database." },
             404: { description: "The source is unknown to the user." },

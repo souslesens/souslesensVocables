@@ -285,6 +285,8 @@ async function classifyClasses(source, domain, entities, decidedClasses, prepare
         if (!correctionAnswer.error) {
             const correctionDeclaredClasses = declaredClasses.concat(getDeclaredClasses(correctionAnswer.answer));
             correctedClassifications = readClassClassifications(refusedLabels, correctionAnswer.answer, preparedSource, source, correctionDeclaredClasses);
+        } else {
+            refusedLabels.forEach((label) => (correctedClassifications.refusalByLabel[label] += ", and the second call to the model failed: " + correctionAnswer.error));
         }
     }
     const classificationByLabel = { ...firstClassifications.classificationByLabel, ...correctedClassifications.classificationByLabel };

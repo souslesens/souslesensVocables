@@ -1,5 +1,6 @@
 import * as dbConnector from "../../../../bin/databases/dbConnector.js";
 import { databaseModel } from "../../../../model/databases.js";
+import { describeExecutionError } from "../../../../bin/errorText.js";
 
 export default function () {
     let operations = {
@@ -40,14 +41,14 @@ export default function () {
                 (error) => {
                     console.error(error);
                     res.status(503).json({
-                        message: "The connection to the database was refused",
+                        message: "The schema of the database could not be read: " + describeExecutionError(error),
                     });
                 },
                 withTypes,
             );
         } catch (error) {
             console.error(error);
-            res.status(500).json({ message: error });
+            res.status(500).json({ message: describeExecutionError(error) });
         }
     }
 

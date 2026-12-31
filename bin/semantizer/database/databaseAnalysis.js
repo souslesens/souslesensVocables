@@ -4,8 +4,9 @@ import { getSemantizerState, hasProposedKeys } from "../semantizerState.js";
 import { generateMasterDataProposals } from "../steps/masterData.js";
 import { readSavedSemantizer, changeMappingSemantizer, writeMappingSemantizer } from "../semantizer.js";
 import SocketManager from "../../socketManager.js";
+import { describeExecutionError } from "../../errorText.js";
 
-// per database, its analysis, run once per server start: { isRunning, semantizer, error, clientSocketIds, lastStepText }
+// per database, its analysis, run once per server start: { isRunning, semantizer, error, warnings, clientSocketIds, lastStepText }
 const analysesByDatabaseId = {};
 // the socket channel of the steps, read by socketIoProxy.js
 const databaseAnalysisChannel = "aiDatabaseAnalysis";
@@ -15,8 +16,8 @@ function hasEveryAiStep(semantizer) {
     return isComplete;
 }
 
-// the steps a semantizer saved before them misses, null when none of them got an answer: the groups read the samples, the
-// master data read the groups
+// { semantizer, warnings }: the steps a semantizer saved before them misses, semantizer null when none of them got an answer:
+// the groups read the samples, the master data read the groups
 async function completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep) {
     const completedSemantizer = structuredClone(savedSemantizer);
     const aiProposals = completedSemantizer.aiProposals;
@@ -24,20 +25,24 @@ async function completeSavedSemantizer(source, databaseId, userInfo, savedSemant
     const databaseReading = aiProposals.tableGroups ? await readDatabaseSchema(source, databaseId, userInfo) : await readDatabaseSamples(source, databaseId, userInfo, tellStep);
     const { database, connection, schema, columnsByTable, tableInspections } = databaseReading;
     if (!aiProposals.tableGroups) {
-        const tableGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(completedSemantizer), tellStep);
-        if (!tableGroups) {
-            return null;
+        const suggestedGroups = await suggestTableGroups(database, schema, columnsByTable, tableInspections, getSemantizerState(completedSemantizer), tellStep);
+        if (suggestedGroups.error) {
+            const groupsWarning = "tables not grouped, so no master data proposed: " + suggestedGroups.error;
+            return { semantizer: null, warnings: [groupsWarning] };
         }
-        aiProposals.tableGroups = tableGroups;
+        aiProposals.tableGroups = suggestedGroups.tableGroups;
         isCompleted = true;
     }
     const masterDataProposal = await generateMasterDataProposals(source, database, connection, schema, columnsByTable, getSemantizerState(completedSemantizer), tellStep);
-    if (masterDataProposal) {
+    const warnings = [];
+    if (masterDataProposal.error) {
+        warnings.push("master data not proposed: " + masterDataProposal.error);
+    } else {
         aiProposals.masterData = masterDataProposal;
         isCompleted = true;
     }
     const completedOrNull = isCompleted ? completedSemantizer : null;
-    return completedOrNull;
+    return { semantizer: completedOrNull, warnings: warnings };
 }
 
 function getAiStepsText(semantizer) {
@@ -48,7 +53,7 @@ function getAiStepsText(semantizer) {
     return aiStepsText;
 }
 
-// { semantizer } or { error }: the semantizer a mapping already holds, completed by the steps added after its keys were
+// { semantizer, warnings } or { error }: the semantizer a mapping already holds, completed by the steps added after its keys were
 // found, otherwise an analysis whose semantizer goes in the mapping
 async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis) {
     const savedSemantizer = await readSavedSemantizer(source, databaseId);
@@ -58,15 +63,16 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
     }
     if (hasSavedKeys) {
         analysis.semantizer = savedSemantizer;
-        let completedSemantizer = null;
+        let completed = null;
         try {
-            completedSemantizer = await completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep);
+            completed = await completeSavedSemantizer(source, databaseId, userInfo, savedSemantizer, tellStep);
         } catch (completionError) {
-            console.warn("[semantizer/databaseAnalysis] " + databaseId + ": the AI steps after the keys failed: " + completionError.message);
+            completed = { semantizer: null, warnings: ["the AI steps after the keys failed: " + describeExecutionError(completionError)] };
         }
+        const { semantizer: completedSemantizer, warnings } = completed;
         if (!completedSemantizer) {
             tellStep("Saved AI keys not completed: " + getAiStepsText(savedSemantizer));
-            return { semantizer: savedSemantizer };
+            return { semantizer: savedSemantizer, warnings: warnings };
         }
         tellStep("Database analysis 6/6: saving in the mapping");
         // added to the semantizer read again: it holds the decisions taken while the steps ran, and a step proposed again meanwhile
@@ -76,7 +82,7 @@ async function findDatabaseKeys(source, databaseId, userInfo, tellStep, analysis
             return { semantizer: semantizer };
         });
         tellStep("Saved AI keys completed: " + getAiStepsText(completedChange.semantizer));
-        return completedChange;
+        return { semantizer: completedChange.semantizer, warnings: warnings };
     }
     const detected = await detectDatabaseKeys(source, databaseId, userInfo, tellStep);
     if (!detected.semantizer) {
@@ -100,21 +106,23 @@ function startDatabaseAnalysis(source, databaseId, userInfo) {
         return;
     }
     // registered before the first await: a page opening meanwhile joins this analysis instead of paying for another one
-    const analysis = { isRunning: true, semantizer: null, error: null, clientSocketIds: new Set(), lastStepText: null };
+    const analysis = { isRunning: true, semantizer: null, error: null, warnings: [], clientSocketIds: new Set(), lastStepText: null };
     analysesByDatabaseId[databaseId] = analysis;
     findDatabaseKeys(source, databaseId, userInfo, (stepText) => tellAnalysisStep(analysis, databaseId, stepText), analysis)
         .then(function (foundKeys) {
             analysis.semantizer = foundKeys.semantizer || null;
             analysis.error = foundKeys.error || null;
+            analysis.warnings = foundKeys.warnings || [];
         })
         .catch(function (analysisError) {
-            analysis.error = analysisError.message;
+            analysis.error = describeExecutionError(analysisError);
         })
         .finally(function () {
             analysis.isRunning = false;
             if (analysis.error) {
                 console.warn("[semantizer/databaseAnalysis] " + databaseId + ": " + analysis.error);
             }
+            analysis.warnings.forEach((warning) => console.warn("[semantizer/databaseAnalysis] " + databaseId + ": " + warning));
             // the pages read the keys once, instead of polling
             analysis.clientSocketIds.forEach((clientSocketId) => SocketManager.message(clientSocketId, databaseAnalysisChannel, { databaseId: databaseId, isFinished: true }));
         });

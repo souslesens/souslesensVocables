@@ -17,15 +17,27 @@ register("./remoteCodeRunnerLoader.js", import.meta.url);
 // invocation without leaking into concurrent calls.
 const callContextStorage = new AsyncLocalStorage();
 
+// as in app_config.js
+const apiUrl = "/api/v1";
+
 // Global handler for unhandled rejections during module execution.
 // callContextStorage lets us find the right callback even under concurrency.
 process.on("unhandledRejection", (reason, _promise) => {
     console.error("[RemoteCodeRunner] Unhandled rejection caught:", reason);
     const context = callContextStorage.getStore();
     if (context && context.resolve) {
-        context.resolve(reason instanceof Error ? reason : new Error(String(reason)), null);
+        const runError = reason instanceof Error ? reason : new Error(String(reason));
+        context.resolve(runError, null);
+        failOntologyModelLoads(runError);
     }
 });
+
+// A load that threw never ends: the next calls on its source would wait for it forever.
+function failOntologyModelLoads(loadError) {
+    if (globalThis.OntologyModels) {
+        globalThis.OntologyModels.failLoadingSources(loadError);
+    }
+}
 
 /**
  * Format an error for jQuery ajax error callback
@@ -188,6 +200,11 @@ if (typeof globalThis.window === "undefined") {
                 console.error("[$.ajax] Error:", e);
                 if (error) error({ responseText: e.message });
             }
+        } else if (url && url.startsWith(apiUrl + "/ontologyModels") && options.type === "GET") {
+            // no cache here: Config already keeps the models as long as the server runs
+            if (error) error({ status: 404, responseText: "No ontology model cached in server context" });
+        } else if (url === apiUrl + "/ontologyModels" && options.type === "POST") {
+            if (success) success("done", "success", {});
         } else {
             console.warn("[$.ajax] Unhandled URL:", url);
             if (error) error({ responseText: "Unhandled ajax URL in server context: " + url });
@@ -227,6 +244,7 @@ async function loadConfig() {
     // Load mainConfig
     const { mainConfigModel } = await import("../model/mainConfig.js");
     globalThis.Config = await mainConfigModel.getConfig();
+    globalThis.Config.apiUrl = apiUrl;
 
     // Load sources
     const { sourceModel } = await import("../model/sources.js");
@@ -479,6 +497,7 @@ const RemoteCodeRunner = {
                         targetFn(...args, safeCallback);
                     } catch (e) {
                         safeCallback(e);
+                        failOntologyModelLoads(e);
                     }
                 })
                 .catch((e) => safeCallback(e));

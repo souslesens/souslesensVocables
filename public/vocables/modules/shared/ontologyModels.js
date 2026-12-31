@@ -565,6 +565,26 @@ var OntologyModels = (function () {
     };
 
     /**
+     * @function failLoadingSources
+     * @name failLoadingSources
+     * @memberof OntologyModels
+     * Ends with an error the calls waiting for a model whose load threw, so that the next call loads it again.
+     *
+     * @param {Error} loadError - what the load threw
+     */
+    self.failLoadingSources = function (loadError) {
+        for (var source in self.loadingSources) {
+            var callbacksAtLoadEnd = self.loadingSources[source];
+            delete self.loadingSources[source];
+            // emptied: a load still running must not call them a second time
+            var waitingCallbacks = callbacksAtLoadEnd.splice(0);
+            waitingCallbacks.forEach(function (waitingCallback) {
+                waitingCallback(loadError);
+            });
+        }
+    };
+
+    /**
      * @function setInversePropertiesConstaints
      * @name setInversePropertiesConstaints
      * @memberof OntologyModels
